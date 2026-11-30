@@ -3,8 +3,7 @@
     <description>Grants the Salesforce Sites guest user the minimum access required to complete the Weave e-signature signing flow. Assign to the Site guest user profile.</description>
     <hasActivationRequired>false</hasActivationRequired>
     <label>Weave Signature Guest</label>
-    <license>Guest User</license>
-    <objectPermissions>
+<objectPermissions>
         <allowCreate>false</allowCreate>
         <allowDelete>false</allowDelete>
         <allowEdit>false</allowEdit>
