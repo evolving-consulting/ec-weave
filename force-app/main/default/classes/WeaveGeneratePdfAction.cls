@@ -45,13 +45,13 @@ public with sharing class WeaveGeneratePdfAction {
 
     private static GeneratePdfResult processRequest(GeneratePdfRequest req) {
         GeneratePdfResult result = new GeneratePdfResult();
+        result.success = false;
         try {
             Id resolvedTemplateId = resolveTemplateId(req, result);
-            if (!result.success) return result;
+            if (resolvedTemplateId == null) return result;
 
             ContentVersion cv = WeavePdfService.generatePdf(resolvedTemplateId, req.recordId);
             if (cv == null || cv.ContentDocumentId == null) {
-                result.success = false;
                 result.errorMessage = 'PDF generation returned no document. Please contact your administrator.';
                 return result;
             }
