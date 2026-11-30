@@ -1,12 +1,13 @@
 /* eslint-disable @salesforce-ux/slds/no-hardcoded-values-slds2, @salesforce-ux/slds/no-slds-class-overrides */
 :host {
-    --ec-brand-teal:        #1f5f5b;
-    --ec-brand-teal-mid:    #2d7a73;
-    --ec-brand-teal-light:  #4f9b93;
-    --ec-brand-teal-bg:     #ebf4f3;
-    --ec-brand-teal-border: #c0deda;
-    --ec-brand-ink:         #2b2b29;
-    --ec-brand-muted:       #6b7280;
+    --weave-gradient: linear-gradient(135deg, #00CFD8 0%, #2261D5 55%, #5948F1 100%);
+    --weave-accent: #2261D5;
+    --weave-accent-hover: #1b4fb0;
+    --weave-accent-light: #4f86e0;
+    --weave-accent-bg: #eaf0fc;
+    --weave-accent-border: #c7d6f7;
+    --weave-ink: #121214;
+    --weave-muted: #6b7280;
     display: block;
 }
 
@@ -19,20 +20,20 @@
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--ec-brand-teal);
+    color: var(--weave-accent);
     margin: 0 0 var(--slds-g-spacing-1, 4px);
 }
 
 .dse-title {
     font-size: var(--slds-g-font-scale-4, 24px);
     font-weight: var(--slds-g-font-weight-7, 700);
-    color: var(--ec-brand-ink);
+    color: var(--weave-ink);
     margin: 0 0 6px;
 }
 
 .dse-subtitle {
     font-size: var(--slds-g-font-scale-base, 13px);
-    color: var(--ec-brand-muted);
+    color: var(--weave-muted);
     margin: 0;
 }
 
@@ -54,7 +55,7 @@
 .dse-card-title {
     font-size: var(--slds-g-font-scale-base, 13px);
     font-weight: var(--slds-g-font-weight-6, 600);
-    color: var(--ec-brand-ink);
+    color: var(--weave-ink);
     margin: 0 0 var(--slds-g-spacing-2, 8px);
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -62,18 +63,18 @@
 
 .dse-card-hint {
     font-size: var(--slds-g-font-scale-neg-1, 12px);
-    color: var(--ec-brand-muted);
+    color: var(--weave-muted);
     margin: 0 0 var(--slds-g-spacing-3, 12px);
 }
 
 .dse-empty {
     font-size: var(--slds-g-font-scale-base, 13px);
-    color: var(--ec-brand-muted);
+    color: var(--weave-muted);
     padding: var(--slds-g-spacing-2, 8px) 0;
 }
 
 .btn-primary {
-    background: var(--ec-brand-teal);
+    background: var(--weave-accent);
     color: #fff;
     border: none;
     border-radius: var(--slds-g-radius-border-2, 8px);
@@ -82,30 +83,30 @@
     font-weight: var(--slds-g-font-weight-6, 600);
     cursor: pointer;
 }
-.btn-primary:hover:not([disabled]) { background: var(--ec-brand-teal-mid); }
+.btn-primary:hover:not([disabled]) { background: var(--weave-accent-hover); }
 .btn-primary[disabled] { opacity: 0.6; cursor: not-allowed; }
 
 .btn-add-small {
     background: transparent;
-    border: var(--slds-g-sizing-border-1, 1px) solid var(--ec-brand-teal);
+    border: var(--slds-g-sizing-border-1, 1px) solid var(--weave-accent);
     border-radius: 6px;
-    color: var(--ec-brand-teal);
+    color: var(--weave-accent);
     font-size: var(--slds-g-font-scale-neg-1, 12px);
     font-weight: var(--slds-g-font-weight-6, 600);
     padding: var(--slds-g-spacing-1, 4px) 10px;
     cursor: pointer;
 }
-.btn-add-small:hover { background: var(--ec-brand-teal-bg); }
+.btn-add-small:hover { background: var(--weave-accent-bg); }
 
 .dse-table th {
     background: #f3f4f6;
-    color: var(--ec-brand-muted);
+    color: var(--weave-muted);
     font-size: 11px;
     font-weight: var(--slds-g-font-weight-7, 700);
     letter-spacing: 0.06em;
     text-transform: uppercase;
 }
-.dse-table td { font-size: var(--slds-g-font-scale-base, 13px); color: var(--ec-brand-ink); }
+.dse-table td { font-size: var(--slds-g-font-scale-base, 13px); color: var(--weave-ink); }
 .dse-table tr:hover td { background: #f9fafb; }
 
 .action-link  { background: none; border: none; cursor: pointer; font-size: var(--slds-g-font-scale-base, 13px); padding: 0; }
@@ -115,19 +116,19 @@
 .merge-tag-preview {
     font-family: monospace;
     font-size: var(--slds-g-font-scale-neg-1, 12px);
-    color: var(--ec-brand-teal);
-    background: var(--ec-brand-teal-bg);
+    color: var(--weave-accent);
+    background: var(--weave-accent-bg);
     padding: 2px 6px;
     border-radius: 3px;
 }
 
 .info-banner {
-    background: var(--ec-brand-teal-bg);
-    border: var(--slds-g-sizing-border-1, 1px) solid var(--ec-brand-teal-border);
+    background: var(--weave-accent-bg);
+    border: var(--slds-g-sizing-border-1, 1px) solid var(--weave-accent-border);
     border-radius: 6px;
     padding: 10px 14px;
     font-size: var(--slds-g-font-scale-base, 13px);
-    color: var(--ec-brand-teal);
+    color: var(--weave-accent);
     margin-bottom: var(--slds-g-spacing-3, 12px);
 }
 

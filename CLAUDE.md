@@ -147,45 +147,58 @@ All controllers and services use `with sharing`. All SOQL uses `WITH USER_MODE`.
 
 ## UI / Branding Rules
 
+**Brand identity**: Weave is built and maintained by **Atlaz Consulting** (parent company; formerly Evolving Consulting / EC). Current tagline: **"No loose threads. No data leaving the building."** The product scope is intentionally wider than the name suggests — beyond dynamic email templates, Weave also generates PDFs and routes eSignature requests, all natively inside Salesforce with no external callouts (that's the core differentiator — don't build anything that calls out to an external rendering/eSign service).
+
+The logo mark is two crossing "threads": one in the brand gradient (`#00CFD8` → `#2261D5` → `#5948F1`, matching Atlaz's own "A" mark), the other solid ink (`#121214`), passing visibly under the gradient thread. **The wordmark stands alone — never add an "EC" or "Atlaz" badge/chip next to it anywhere in the product UI.** This was explicitly decided and removed from the brand mark; if you see a parent-brand chip anywhere in the sidebar or header, it's stale and should come out.
+
+**Brand assets** live in `branding/` at the repo root — reference material, not deployable Salesforce metadata, so it stays out of any `force-app` deploy:
+- `branding/weave-logo-light.html`, `branding/weave-logo-dark.html` — fixed-theme (non-`prefers-color-scheme`) standalone copies of the logo for reuse outside the app: docs, decks, favicon source.
+- `branding/Main-html/` — the exported brand concept board (`Main.dc.html`, `README.md`, `support.js`, `vendor/`). This is the source presentation artifact the palette and tagline above were decided from, kept for reference/history. `vendor/` here is the exported artifact's own bundled assets, not an npm dependency tree — don't run package tooling against it or mistake it for part of the LWC build.
+
+When the design tokens in the table below drift from what's actually in `weaveTemplateBuilder.css`, `branding/` is the source of truth to reconcile against, not the other way around.
+
 All Weave LWC components must follow the visual language established in `weaveTemplateBuilder`. Do not introduce new color systems, button styles, or layout patterns — extend what already exists.
 
 ### Design tokens (defined in `weaveTemplateBuilder.css` `:host`)
 
+> ⚠️ **Migration note**: these values changed with the Atlaz-aligned rebrand. This table is the *target* state — `weaveTemplateBuilder.css` and any component that copied the old tokens into its own `:host` block (old names: `--ec-brand-teal`, `--ec-brand-teal-mid`, `--ec-brand-teal-light`, `--ec-brand-teal-bg`, `--ec-brand-teal-border`, `--ec-brand-ink`) still needs this applied. Don't assume the CSS already matches this table — check `weaveTemplateBuilder.css` before relying on it.
+
 | Token | Value | Usage |
 |---|---|---|
-| `--ec-brand-teal` | `#1f5f5b` | Sidebar background, primary buttons, active states, eyebrows |
-| `--ec-brand-teal-mid` | `#2d7a73` | Button hover |
-| `--ec-brand-teal-light` | `#4f9b93` | Hover borders, accents |
-| `--ec-brand-teal-bg` | `#ebf4f3` | Info banner background, light teal fills |
-| `--ec-brand-teal-border` | `#c0deda` | Info banner border |
-| `--ec-brand-ink` | `#2b2b29` | Page titles, primary text |
-| `--ec-brand-muted` | `#6b7280` | Table headers, secondary text, placeholder text |
-| Shell background | `#f9fafb` | Page/panel background |
-| Error background | `#fef2f2` / border `#fca5a5` / text `#991b1b` | Error banners only |
+| `--weave-gradient` | `linear-gradient(135deg, #00CFD8 0%, #2261D5 55%, #5948F1 100%)` | Logo mark only — never apply to buttons, banners, or large fills |
+| `--weave-accent` | `#2261D5` | Sidebar background, primary buttons, active states, eyebrows, links *(replaces `--ec-brand-teal`)* |
+| `--weave-accent-hover` | `#1b4fb0` | Button/link hover *(replaces `--ec-brand-teal-mid`)* |
+| `--weave-accent-light` | `#4f86e0` | Hover borders, lighter accents *(replaces `--ec-brand-teal-light`)* |
+| `--weave-accent-bg` | `#eaf0fc` | Info banner background, light accent fills *(replaces `--ec-brand-teal-bg`)* |
+| `--weave-accent-border` | `#c7d6f7` | Info banner border *(replaces `--ec-brand-teal-border`)* |
+| `--weave-ink` | `#121214` | Page titles, primary text, wordmark *(replaces `--ec-brand-ink` / `#2b2b29`)* |
+| `--weave-muted` | `#6b7280` | Table headers, secondary text, placeholder text *(unchanged)* |
+| Shell background | `#f9fafb` | Page/panel background *(unchanged)* |
+| Error background | `#fef2f2` / border `#fca5a5` / text `#991b1b` | Error banners only *(unchanged — semantic, not brand)* |
 
 New components that live outside `weaveTemplateBuilder` should copy these token definitions into their own `:host` block.
 
 ### Layout
 
 - **Shell**: `display: flex; height: 100vh; overflow: hidden` — sidebar + main panel side by side.
-- **Sidebar**: fixed width `220px`, teal background, holds the Weave logo mark + wordmark + "EC" chip + nav items + footer credit.
+- **Sidebar**: fixed width `220px`, `--weave-ink` (dark) background, holds the Weave logo mark + wordmark + nav items + footer credit. No chip, badge, or parent-brand mark next to the wordmark.
 - **Main panel**: `flex: 1`, white/light-gray background, scrollable vertically.
-- **Page header**: eyebrow (`WEAVE`, teal, 11px 800-weight all-caps) + h1 title (ink, 24px 700-weight) on the left; primary action button on the right. `padding: 28px 0 20px`.
+- **Page header**: eyebrow (`WEAVE`, `--weave-accent`, 11px 800-weight all-caps) + h1 title (ink, 24px 700-weight) on the left; primary action button on the right. `padding: 28px 0 20px`.
 - **Content padding**: `0 32px 32px` on the library/list view.
 
 ### Buttons
 
 | Variant | Style |
 |---|---|
-| Primary (create/save) | `background: --ec-brand-teal`, white text, `border-radius: 8px`, `padding: 9px 18px`, `font-size: 13px 600-weight`. Hover → `--ec-brand-teal-mid`. |
+| Primary (create/save) | `background: var(--weave-accent)`, white text, `border-radius: 8px`, `padding: 9px 18px`, `font-size: 13px 600-weight`. Hover → `var(--weave-accent-hover)`. |
 | Filter tab (inactive) | Transparent, `border: 1px solid #e5e7eb`, `border-radius: 20px`, muted text, `padding: 5px 14px`. |
-| Filter tab (active) | `background: --ec-brand-teal`, teal border, white text, 600-weight. |
+| Filter tab (active) | `background: var(--weave-accent)`, matching border, white text, 600-weight. |
 | Destructive / cancel | Use SLDS `lightning-button` variant `destructive` or `neutral` — do not custom-style. |
 
 ### Banners
 
 - **Error**: red strip at top of main panel (`#fef2f2` bg, `#fca5a5` border). Always includes a dismiss (`✕`) button.
-- **Info**: teal-tinted (`--ec-brand-teal-bg` bg, `--ec-brand-teal-border` border, teal text). Dismissable. Use for first-run guidance only.
+- **Info**: accent-tinted (`--weave-accent-bg` bg, `--weave-accent-border` border, `--weave-accent` text). Dismissable. Use for first-run guidance only.
 - **Success feedback**: use `ShowToastEvent` with `variant: 'success'` — do not build custom success banners.
 
 ### Post-mutation page refresh
@@ -233,13 +246,13 @@ Pattern:
 ```
 
 CSS rules:
-- `th`: `background: #f3f4f6`, `color: var(--ec-brand-muted)`, `font-size: 11px`, `font-weight: 700`, `letter-spacing: 0.06em`, uppercase
-- `td`: `color: var(--ec-brand-ink)`, `font-size: 13px`
+- `th`: `background: #f3f4f6`, `color: var(--weave-muted)`, `font-size: 11px`, `font-weight: 700`, `letter-spacing: 0.06em`, uppercase
+- `td`: `color: var(--weave-ink)`, `font-size: 13px`
 - Row hover: `background: #f9fafb`
-- `.row-name-link`: `color: var(--ec-brand-teal)`, no border/bg, underline on hover
-- `.edit-link`: teal, underline on hover
+- `.row-name-link`: `color: var(--weave-accent)`, no border/bg, underline on hover
+- `.edit-link`: accent color, underline on hover
 - `.delete-link`: `#dc2626`, underline on hover
-- `.preview-link` / `.action-link`: muted, `color: var(--ec-brand-ink)` on hover
+- `.preview-link` / `.action-link`: muted, `color: var(--weave-ink)` on hover
 
 **Filter row** (always above the table):
 ```html
@@ -289,9 +302,9 @@ Inline edit forms (without a full view switch) use the `.edit-panel` card:
 </div>
 ```
 
-- `.edit-panel`: `background: var(--ec-brand-teal-bg)`, `border: 1px solid var(--ec-brand-teal-border)`, `border-radius: 8px`, `padding: 1.25rem`, `margin-bottom: 1rem`
+- `.edit-panel`: `background: var(--weave-accent-bg)`, `border: 1px solid var(--weave-accent-border)`, `border-radius: 8px`, `padding: 1.25rem`, `margin-bottom: 1rem`
 - `.edit-panel-header`: flex row, space-between, with title on left and `✕` close button on right
-- `.edit-panel-title`: 13px, 600-weight, teal, uppercase, letter-spacing 0.04em
+- `.edit-panel-title`: 13px, 600-weight, accent color, uppercase, letter-spacing 0.04em
 - `.edit-panel-close`: no bg/border, muted color, hover → ink
 - `.form-row`: `margin-bottom: 0.75rem`
 - `.field-hint`: 11px muted text below an input
@@ -302,7 +315,7 @@ Always use `<lightning-input>`, `<lightning-combobox>`, `<lightning-textarea>` �
 ### Typography
 
 - Font stack: `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`
-- Eyebrow labels: 11px, 800-weight, letter-spacing 0.1em, all-caps, teal color
+- Eyebrow labels: 11px, 800-weight, letter-spacing 0.1em, all-caps, `--weave-accent` color
 - Section headings: 13–14px, 600-weight, muted or ink color
 - Body / table cells: 13px, 400–500-weight
 

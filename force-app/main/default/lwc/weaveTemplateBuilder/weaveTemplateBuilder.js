@@ -81,7 +81,7 @@ const ASSIGNED_TO_OPTIONS = [
 ];
 const DUE_DATE_OPTIONS = [
   { label: 'Same Day as Send', value: 'Same Day' },
-  { label: 'Days After Send', value: 'Days After' }
+  { label: 'Days After Send', value: 'N Days After Send' }
 ];
 const TASK_STATUS_OPTIONS = [
   { label: 'Completed', value: 'Completed' },
@@ -192,6 +192,9 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track showQueryModal = false;
   @track editingQuery = {};
   @track editingQueryKey = null;
+  @track editingQueryRelatedObjectOptions = [];
+  @track editingQueryRelatedObjectMeta = {};
+  @track editingQueryParentObjectApiName = null;
   @track showComponentModal = false;
   @track editingComponent = {};
   @track editingComponentKey = null;
@@ -687,7 +690,11 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     // Query fields (for related records — single-record lookups)
     (this.draftTemplate.queries || []).forEach(q => {
       const rawFields = this._parseFieldsFromSoql(q.soqlQuery || '');
-      const tagPrefix = q.name || 'Query';
+      // Self-relationship (parent record) queries use the 'Parent' prefix so {{Parent.Field}} resolves.
+      // Other query names may contain spaces — use queryApiName (no spaces) as the resolver-safe prefix.
+      const tagPrefix = (q.relationshipType === 'self' || q.queryApiName === 'ParentRecord')
+        ? 'Parent'
+        : (q.queryApiName || (q.name || 'Query').replace(/\s+/g, '_'));
       const fields = rawFields
         .map(f => ({ label: f, apiName: f, tag: '{{' + tagPrefix + '.' + f + '}}' }))
         .filter(f => !term || f.label.toLowerCase().includes(term));
@@ -834,7 +841,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   }
   get editingActionIsUpdateField() { return (this.editingAction.actionType || '') === 'Update Field'; }
   get editingActionIsCreateTask() { return (this.editingAction.actionType || '') === 'Create Task'; }
-  get editingActionDueDateIsDays() { return (this.editingAction.dueDateStrategy || '') === 'Days After'; }
+  get editingActionDueDateIsDays() { return (this.editingAction.dueDateStrategy || '') === 'N Days After Send'; }
   get editingActionAssignedSpecific() { return (this.editingAction.assignedToType || '') === 'Specific User'; }
   get editingActionShowsMergeTags() {
     return this.editingActionIsCreateTask || this.editingActionIsUpdateField;
@@ -1118,6 +1125,37 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       .catch(() => { this.relatedObjectOptions = []; this.relatedObjectMeta = {}; });
   }
 
+  // Loads related objects for the query modal — scoped to whatever object acts as the parent
+  // for the query being edited (the template parent OR a child-query object for grandchildren).
+  loadRelatedObjectsForQueryEditor(effectiveParentObjectApiName) {
+    if (!effectiveParentObjectApiName) {
+      this.editingQueryRelatedObjectOptions = [];
+      this.editingQueryRelatedObjectMeta = {};
+      return;
+    }
+    this.editingQueryParentObjectApiName = effectiveParentObjectApiName;
+    getRelatedObjectsForQuery({ parentObjectApiName: effectiveParentObjectApiName })
+      .then(objects => {
+        const list = objects || [];
+        this.editingQueryRelatedObjectOptions = list.map(o => {
+          let label = o.label + ' (' + o.apiName + ')';
+          if (o.relationshipType === 'up') label += ' ↑ via ' + o.connectorField;
+          return { label, value: o.apiName };
+        });
+        const meta = {};
+        list.forEach(o => { meta[o.apiName] = { type: o.relationshipType || 'down', connectorField: o.connectorField || '' }; });
+        this.editingQueryRelatedObjectMeta = meta;
+      })
+      .catch(() => { this.editingQueryRelatedObjectOptions = []; this.editingQueryRelatedObjectMeta = {}; });
+  }
+
+  // Returns the soqlObject of the query identified by the given localKey.
+  _getQuerySoqlObject(localKey) {
+    if (!localKey) return null;
+    const q = (this.draftTemplate.queries || []).find(x => (x.localKey || x.queryApiName || '') === localKey);
+    return q ? (q.soqlObject || null) : null;
+  }
+
   handleFieldChange(event) {
     const field = event.target.dataset.field;
     const value = event.detail.value;
@@ -1294,6 +1332,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       localKey: nextKey()
     };
     this.editingQueryKey = this.editingQuery.localKey;
+    this.loadRelatedObjectsForQueryEditor(parentObj);
     this.showQueryModal = true;
   }
 
@@ -1303,6 +1342,11 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     if (q) {
       this.editingQuery = { ...q };
       this.editingQueryKey = key;
+      // For grandchild queries, load related objects relative to the parent query's object
+      const effectiveParent = q.parentQueryLocalKey
+        ? (this._getQuerySoqlObject(q.parentQueryLocalKey) || this.draftTemplate.parentObjectApiName)
+        : this.draftTemplate.parentObjectApiName;
+      this.loadRelatedObjectsForQueryEditor(effectiveParent);
       this.showQueryModal = true;
     }
   }
@@ -1321,7 +1365,16 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   }
 
   handleQueryEditorChange(event) {
+    const prev = this.editingQuery.parentQueryLocalKey;
     this.editingQuery = { ...this.editingQuery, ...event.detail };
+    const next = this.editingQuery.parentQueryLocalKey;
+    if (next !== prev) {
+      // Parent query changed: reload the object picker for the new parent's context
+      const effectiveParent = next
+        ? (this._getQuerySoqlObject(next) || this.draftTemplate.parentObjectApiName)
+        : this.draftTemplate.parentObjectApiName;
+      this.loadRelatedObjectsForQueryEditor(effectiveParent);
+    }
   }
 
   handleQueryModalSave() {
