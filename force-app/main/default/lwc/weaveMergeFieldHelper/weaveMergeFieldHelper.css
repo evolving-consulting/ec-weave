@@ -1,12 +1,13 @@
 /* eslint-disable @salesforce-ux/slds/no-hardcoded-values-slds2, @salesforce-ux/slds/no-slds-class-overrides */
 :host {
-    --ec-brand-teal:        #1f5f5b;
-    --ec-brand-teal-mid:    #2d7a73;
-    --ec-brand-teal-light:  #4f9b93;
-    --ec-brand-teal-bg:     #ebf4f3;
-    --ec-brand-teal-border: #c0deda;
-    --ec-brand-ink:         #2b2b29;
-    --ec-brand-muted:       #6b7280;
+    --weave-gradient: linear-gradient(135deg, #00CFD8 0%, #2261D5 55%, #5948F1 100%);
+    --weave-accent: #2261D5;
+    --weave-accent-hover: #1b4fb0;
+    --weave-accent-light: #4f86e0;
+    --weave-accent-bg: #eaf0fc;
+    --weave-accent-border: #c7d6f7;
+    --weave-ink: #121214;
+    --weave-muted: #6b7280;
     display: block;
 }
 
@@ -25,7 +26,7 @@
 }
 
 .btn-insert {
-    background: var(--ec-brand-teal);
+    background: var(--weave-accent);
     color: #fff;
     border: none;
     border-radius: var(--slds-g-radius-border-2, 8px);
@@ -35,7 +36,7 @@
     cursor: pointer;
     white-space: nowrap;
 }
-.btn-insert:hover { background: var(--ec-brand-teal-mid); }
+.btn-insert:hover { background: var(--weave-accent-hover); }
 
 .mfh-suggestions {
     position: absolute;
@@ -43,7 +44,7 @@
     left: 0;
     right: 0;
     background: #fff;
-    border: var(--slds-g-sizing-border-1, 1px) solid var(--ec-brand-teal-border);
+    border: var(--slds-g-sizing-border-1, 1px) solid var(--weave-accent-border);
     border-radius: 6px;
     box-shadow: 0 4px 12px rgba(0,0,0,0.1);
     margin: 2px 0 0;
@@ -61,17 +62,17 @@
     cursor: pointer;
     font-size: var(--slds-g-font-scale-base, 13px);
 }
-.mfh-suggestion-item:hover { background: var(--ec-brand-teal-bg); }
+.mfh-suggestion-item:hover { background: var(--weave-accent-bg); }
 
 .suggestion-tag {
     font-family: monospace;
     font-size: var(--slds-g-font-scale-neg-1, 12px);
-    color: var(--ec-brand-teal);
+    color: var(--weave-accent);
     flex-shrink: 0;
 }
 
 .suggestion-label {
-    color: var(--ec-brand-ink);
+    color: var(--weave-ink);
     flex: 1;
     white-space: nowrap;
     overflow: hidden;
@@ -109,7 +110,7 @@
 .mfh-syntax-hint {
     margin-top: 6px;
     font-size: 11px;
-    color: var(--ec-brand-muted);
+    color: var(--weave-muted);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -121,5 +122,5 @@ code {
     padding: 1px 5px;
     border-radius: 3px;
     font-size: 11px;
-    color: var(--ec-brand-teal);
+    color: var(--weave-accent);
 }

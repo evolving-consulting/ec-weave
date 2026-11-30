@@ -1,12 +1,13 @@
 /* eslint-disable @salesforce-ux/slds/no-hardcoded-values-slds2, @salesforce-ux/slds/no-slds-class-overrides */
 :host {
-  --ec-brand-teal: #1f5f5b;
-  --ec-brand-teal-mid: #2d7a73;
-  --ec-brand-teal-light: #4f9b93;
-  --ec-brand-teal-bg: #ebf4f3;
-  --ec-brand-teal-border: #c0deda;
-  --ec-brand-ink: #2b2b29;
-  --ec-brand-muted: #6b7280;
+  --weave-gradient: linear-gradient(135deg, #00CFD8 0%, #2261D5 55%, #5948F1 100%);
+    --weave-accent: #2261D5;
+  --weave-accent-hover: #1b4fb0;
+  --weave-accent-light: #4f86e0;
+  --weave-accent-bg: #eaf0fc;
+  --weave-accent-border: #c7d6f7;
+  --weave-ink: #121214;
+  --weave-muted: #6b7280;
   display: block;
 }
 
@@ -24,8 +25,8 @@
   padding: 28px 0 20px;
 }
 .page-header-left { display: flex; flex-direction: column; gap: 2px; }
-.page-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; color: var(--ec-brand-teal); text-transform: uppercase; margin: 0; }
-.page-title   { font-size: var(--slds-g-font-scale-4, 24px); font-weight: var(--slds-g-font-weight-7, 700); color: var(--ec-brand-ink); margin: 0; }
+.page-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; color: var(--weave-accent); text-transform: uppercase; margin: 0; }
+.page-title   { font-size: var(--slds-g-font-scale-4, 24px); font-weight: var(--slds-g-font-weight-7, 700); color: var(--weave-ink); margin: 0; }
 
 /* Error banner */
 .error-banner {
@@ -37,13 +38,13 @@
 
 /* Primary btn */
 .btn-primary {
-  background: var(--ec-brand-teal); color: #fff; border: none; border-radius: var(--slds-g-radius-border-2, 8px);
+  background: var(--weave-accent); color: #fff; border: none; border-radius: var(--slds-g-radius-border-2, 8px);
   padding: 9px 18px; font-size: var(--slds-g-font-scale-base, 13px); font-weight: var(--slds-g-font-weight-6, 600); cursor: pointer;
 }
-.btn-primary:hover:not(:disabled) { background: var(--ec-brand-teal-mid); }
+.btn-primary:hover:not(:disabled) { background: var(--weave-accent-hover); }
 .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-cancel {
-  background: none; border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb; color: var(--ec-brand-ink);
+  background: none; border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb; color: var(--weave-ink);
   border-radius: var(--slds-g-radius-border-2, 8px); padding: 9px 18px; font-size: var(--slds-g-font-scale-base, 13px); cursor: pointer;
 }
 .btn-cancel:hover { background: #f3f4f6; }
@@ -67,19 +68,19 @@
 .accordion-btn {
   width: 100%; display: flex; align-items: center; justify-content: space-between;
   padding: 12px var(--slds-g-spacing-4, 16px)s-g-spacing-3, 12px) 16px; border: none; background: none; cursor: pointer;
-  font-size: var(--slds-g-font-scale-base, 13px); font-weight: var(--slds-g-font-weight-6, 600); color: var(--ec-brand-ink); text-align: left;
+  font-size: var(--slds-g-font-scale-base, 13px); font-weight: var(--slds-g-font-weight-6, 600); color: var(--weave-ink); text-align: left;
 }
 .accordion-btn:hover { background: #f9fafb; }
-.accordion-btn_open { color: var(--ec-brand-teal); background: var(--ec-brand-teal-bg); }
-.accordion-btn_open:hover { background: var(--ec-brand-teal-bg); }
+.accordion-btn_open { color: var(--weave-accent); background: var(--weave-accent-bg); }
+.accordion-btn_open:hover { background: var(--weave-accent-bg); }
 .accordion-label { flex: 1; }
-.accordion-chevron { font-size: var(--slds-g-font-scale-neg-2, 10px); color: var(--ec-brand-muted); }
+.accordion-chevron { font-size: var(--slds-g-font-scale-neg-2, 10px); color: var(--weave-muted); }
 .accordion-body { padding: var(--slds-g-spacing-4, 16px); border-top: 1px solid #e5e7eb; }
 
 /* Settings section */
 .settings-section { padding: 20px; }
 .section-eyebrow {
-  font-size: 11px; font-weight: var(--slds-g-font-weight-7, 700); color: var(--ec-brand-muted);
+  font-size: 11px; font-weight: var(--slds-g-font-weight-7, 700); color: var(--weave-muted);
   letter-spacing: 0.06em; text-transform: uppercase; margin: 0 0 var(--slds-g-spacing-4, 16px);
 }
 .form-row { margin-bottom: 14px; }
@@ -104,9 +105,9 @@
 .check-icon_pass { background: #d1fae5; color: #065f46; }
 .check-icon_fail { background: #fef2f2; color: #991b1b; }
 .check-content { flex: 1; }
-.check-label { color: var(--ec-brand-ink); line-height: 1.4; }
+.check-label { color: var(--weave-ink); line-height: 1.4; }
 .check-action {
-  display: inline-block; margin-top: var(--slds-g-spacing-1, 4px); font-size: var(--slds-g-font-scale-neg-1, 12px); color: var(--ec-brand-teal);
+  display: inline-block; margin-top: var(--slds-g-spacing-1, 4px); font-size: var(--slds-g-font-scale-neg-1, 12px); color: var(--weave-accent);
   text-decoration: none;
 }
 .check-action:hover { text-decoration: underline; }
@@ -115,10 +116,10 @@
 }
 .btn-recheck {
   background: none; border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb; border-radius: var(--slds-g-radius-border-4, 20px);
-  padding: 6px 14px; font-size: var(--slds-g-font-scale-neg-1, 12px); cursor: pointer; color: var(--ec-brand-ink);
+  padding: 6px 14px; font-size: var(--slds-g-font-scale-neg-1, 12px); cursor: pointer; color: var(--weave-ink);
 }
 .btn-recheck:hover { background: #f3f4f6; }
-.check-read-link { font-size: var(--slds-g-font-scale-neg-1, 12px); color: var(--ec-brand-teal); text-decoration: none; }
+.check-read-link { font-size: var(--slds-g-font-scale-neg-1, 12px); color: var(--weave-accent); text-decoration: none; }
 .check-read-link:hover { text-decoration: underline; }
 
 /* Email panel */
@@ -127,18 +128,18 @@
 }
 .email-panel-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .email-panel-icon { font-size: 18px; }
-.email-panel-title { font-size: var(--slds-g-font-scale-2, 16px); font-weight: var(--slds-g-font-weight-7, 700); color: var(--ec-brand-ink); margin: 0; }
-.email-panel-desc { font-size: var(--slds-g-font-scale-base, 13px); color: var(--ec-brand-muted); margin: 0 0 var(--slds-g-spacing-4, 16px); }
+.email-panel-title { font-size: var(--slds-g-font-scale-2, 16px); font-weight: var(--slds-g-font-weight-7, 700); color: var(--weave-ink); margin: 0; }
+.email-panel-desc { font-size: var(--slds-g-font-scale-base, 13px); color: var(--weave-muted); margin: 0 0 var(--slds-g-spacing-4, 16px); }
 
 /* Email type tabs */
 .email-type-tabs { display: flex; gap: 6px; margin: var(--slds-g-spacing-3, 12px) 0; }
 .email-type-btn {
   padding: 5px 14px; border-radius: var(--slds-g-radius-border-4, 20px); border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb;
-  background: none; font-size: var(--slds-g-font-scale-neg-1, 12px); font-weight: var(--slds-g-font-weight-5, 500); cursor: pointer; color: var(--ec-brand-muted);
+  background: none; font-size: var(--slds-g-font-scale-neg-1, 12px); font-weight: var(--slds-g-font-weight-5, 500); cursor: pointer; color: var(--weave-muted);
 }
-.email-type-btn:hover { border-color: var(--ec-brand-teal-light); color: var(--ec-brand-teal); }
+.email-type-btn:hover { border-color: var(--weave-accent-light); color: var(--weave-accent); }
 .email-type-btn_active {
-  background: var(--ec-brand-teal); border-color: var(--ec-brand-teal); color: #fff; font-weight: var(--slds-g-font-weight-6, 600);
+  background: var(--weave-accent); border-color: var(--weave-accent); color: #fff; font-weight: var(--slds-g-font-weight-6, 600);
 }
 
 /* Editor/preview columns */
@@ -147,18 +148,18 @@
 
 /* Token chips */
 .token-panel {
-  background: var(--ec-brand-teal-bg); border: var(--slds-g-sizing-border-1, 1px) solid var(--ec-brand-teal-border);
+  background: var(--weave-accent-bg); border: var(--slds-g-sizing-border-1, 1px) solid var(--weave-accent-border);
   border-radius: 6px; padding: var(--slds-g-spacing-3, 12px) 14px; margin: var(--slds-g-spacing-3, 12px) 0;
 }
-.token-panel-label { font-size: 11px; font-weight: var(--slds-g-font-weight-7, 700); color: var(--ec-brand-muted); margin: 0 0 var(--slds-g-spacing-2, 8px); letter-spacing: 0.04em; text-transform: uppercase; }
+.token-panel-label { font-size: 11px; font-weight: var(--slds-g-font-weight-7, 700); color: var(--weave-muted); margin: 0 0 var(--slds-g-spacing-2, 8px); letter-spacing: 0.04em; text-transform: uppercase; }
 .token-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--slds-g-spacing-2, 8px); }
 .token-chip {
-  background: #fff; border: var(--slds-g-sizing-border-1, 1px) solid var(--ec-brand-teal-border); border-radius: var(--slds-g-radius-border-1, 4px);
+  background: #fff; border: var(--slds-g-sizing-border-1, 1px) solid var(--weave-accent-border); border-radius: var(--slds-g-radius-border-1, 4px);
   padding: 3px var(--slds-g-spacing-2, 8px); font-size: 11px; font-family: 'SF Mono', monospace; cursor: pointer;
-  color: var(--ec-brand-teal);
+  color: var(--weave-accent);
 }
-.token-chip:hover { background: var(--ec-brand-teal); color: #fff; }
-.token-hint { font-size: 11px; color: var(--ec-brand-muted); margin: 0; }
+.token-chip:hover { background: var(--weave-accent); color: #fff; }
+.token-hint { font-size: 11px; color: var(--weave-muted); margin: 0; }
 
 /* Overrides section */
 .overrides-section { background: #f9fafb; border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb; border-radius: 6px; padding: 14px; margin: var(--slds-g-spacing-3, 12px) 0; }
@@ -170,11 +171,11 @@
 .email-preview-col { background: #f9fafb; border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb; border-radius: var(--slds-g-radius-border-2, 8px); overflow: hidden; }
 .preview-header {
   display: flex; align-items: center; gap: 8px; padding: 10px 14px;
-  border-bottom: 1px solid #e5e7eb; font-size: var(--slds-g-font-scale-base, 13px); font-weight: var(--slds-g-font-weight-6, 600); color: var(--ec-brand-ink);
+  border-bottom: 1px solid #e5e7eb; font-size: var(--slds-g-font-scale-base, 13px); font-weight: var(--slds-g-font-weight-6, 600); color: var(--weave-ink);
 }
 .preview-eye { font-size: var(--slds-g-font-scale-2, 16px); }
 .preview-title { flex: 1; }
 .btn-refresh-preview {
-  background: none; border: none; cursor: pointer; color: var(--ec-brand-muted); font-size: var(--slds-g-font-scale-1, 14px);
+  background: none; border: none; cursor: pointer; color: var(--weave-muted); font-size: var(--slds-g-font-scale-1, 14px);
 }
 .email-preview-frame { padding: var(--slds-g-spacing-4, 16px); min-height: 300px; font-size: var(--slds-g-font-scale-base, 13px); }
