@@ -351,14 +351,24 @@
                 </div>
                 <!-- Document-only fields -->
                 <template if:true={isDocumentTemplate}>
-                  <lightning-combobox
-                    label="Output Page Size"
-                    value={draftTemplate.pdfPageSize}
-                    options={pdfPageSizeOptions}
-                    data-field="pdfPageSize"
-                    onchange={handleFieldChange}
-                    required
-                  ></lightning-combobox>
+                  <div class="form-row-2">
+                    <lightning-combobox
+                      label="Output Page Size"
+                      value={draftTemplate.pdfPageSize}
+                      options={pdfPageSizeOptions}
+                      data-field="pdfPageSize"
+                      onchange={handleFieldChange}
+                      required
+                    ></lightning-combobox>
+                    <lightning-combobox
+                      label="Page Orientation"
+                      value={draftTemplate.canvasOrientation}
+                      options={pageOrientationOptions}
+                      data-field="canvasOrientation"
+                      onchange={handleFieldChange}
+                      required
+                    ></lightning-combobox>
+                  </div>
                   <template if:true={showCustomPdfSize}>
                     <div class="form-row-2">
                       <lightning-input
@@ -460,6 +470,7 @@
                 pdf-page-size={draftTemplate.pdfPageSize}
                 pdf-page-width-in={draftTemplate.pdfPageWidthIn}
                 pdf-page-height-in={draftTemplate.pdfPageHeightIn}
+                canvas-orientation={draftTemplate.canvasOrientation}
                 oncomponentschanged={handleCanvasComponentsChanged}
                 oncomponentedit={handleEditComponent}
                 oncomponentdelete={handleDeleteComponent}

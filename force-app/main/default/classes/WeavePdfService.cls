@@ -181,20 +181,25 @@ public with sharing class WeavePdfService {
     private static String resolvePageSizeProperty(Id templateId) {
         try {
             List<Weave_Template_Config__c> rows = [
-                SELECT Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c
+                SELECT Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c, Canvas_Orientation__c
                 FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
             ];
             if (rows.isEmpty()) return '';
             Weave_Template_Config__c t = rows[0];
-            String size = (String) t.get('Pdf_Page_Size__c');
-            if (String.isBlank(size) || size == 'Letter') return '';
+            String size   = (String) t.get('Pdf_Page_Size__c');
+            String orient = (String) t.get('Canvas_Orientation__c');
+            Boolean landscape = orient == 'Landscape';
             Decimal w, h;
-            if      (size == 'Legal')  { w = 8.5;   h = 14.0;  }
+            if (String.isBlank(size) || size == 'Letter') { w = 8.5; h = 11.0; }
+            else if (size == 'Legal')  { w = 8.5;   h = 14.0;  }
             else if (size == 'A4')     { w = 8.27;  h = 11.69; }
             else if (size == 'A3')     { w = 11.69; h = 16.54; }
             else if (size == 'A5')     { w = 5.83;  h = 8.27;  }
             else if (size == 'Custom') { w = t.Pdf_Page_Width_In__c; h = t.Pdf_Page_Height_In__c; }
             if (w == null || h == null) return '';
+            if (landscape) { Decimal tmp = w; w = h; h = tmp; }
+            // Skip the CSS @page rule entirely for Letter portrait (browser/renderer default)
+            if (!landscape && (size == 'Letter' || String.isBlank(size))) return '';
             return 'size:' + w + 'in ' + h + 'in;';
         } catch (Exception e) { return ''; }
     }

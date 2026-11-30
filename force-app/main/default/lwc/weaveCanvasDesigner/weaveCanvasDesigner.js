@@ -40,6 +40,7 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @api pdfPageSize = 'Letter'; // 'Letter' | 'Legal' | 'A4' | 'A3' | 'A5' | 'Custom'
     @api pdfPageWidthIn = null;  // used when pdfPageSize === 'Custom'
     @api pdfPageHeightIn = null;
+    @api canvasOrientation = 'Portrait'; // 'Portrait' | 'Landscape'
 
     _draftTemplate = {};
 
@@ -283,22 +284,29 @@ export default class WeaveCanvasDesigner extends LightningElement {
 
     get isPdfTemplate() { return this.outputType === 'Document'; }
 
-    // Returns { label, widthIn, maxPx } for the current page size selection
+    // Returns { label, widthIn, maxPx } for the current page size + orientation selection
     get pdfPageDimensions() {
         const PAGE_SIZES = {
-            Letter: { label: 'US Letter (8.5 × 11 in)', widthIn: 8.5 },
-            Legal:  { label: 'US Legal (8.5 × 14 in)',  widthIn: 8.5 },
-            A4:     { label: 'A4 (8.27 × 11.69 in)',    widthIn: 8.27 },
-            A3:     { label: 'A3 (11.69 × 16.54 in)',   widthIn: 11.69 },
-            A5:     { label: 'A5 (5.83 × 8.27 in)',     widthIn: 5.83 }
+            Letter: { label: 'US Letter (8.5 × 11 in)', widthIn: 8.5,   heightIn: 11.0  },
+            Legal:  { label: 'US Legal (8.5 × 14 in)',  widthIn: 8.5,   heightIn: 14.0  },
+            A4:     { label: 'A4 (8.27 × 11.69 in)',    widthIn: 8.27,  heightIn: 11.69 },
+            A3:     { label: 'A3 (11.69 × 16.54 in)',   widthIn: 11.69, heightIn: 16.54 },
+            A5:     { label: 'A5 (5.83 × 8.27 in)',     widthIn: 5.83,  heightIn: 8.27  }
         };
+        const landscape = this.canvasOrientation === 'Landscape';
+        let widthIn, heightIn, label;
         if (this.pdfPageSize === 'Custom') {
-            const w = parseFloat(this.pdfPageWidthIn) || 8.5;
-            const h = parseFloat(this.pdfPageHeightIn) || 11;
-            return { label: `Custom (${w} × ${h} in)`, widthIn: w, maxPx: Math.round(w * 96) - 60 };
+            widthIn  = parseFloat(this.pdfPageWidthIn)  || 8.5;
+            heightIn = parseFloat(this.pdfPageHeightIn) || 11;
+            label = `Custom (${widthIn} × ${heightIn} in)`;
+        } else {
+            const def = PAGE_SIZES[this.pdfPageSize] || PAGE_SIZES.Letter;
+            widthIn  = def.widthIn;
+            heightIn = def.heightIn;
+            label = def.label;
         }
-        const def = PAGE_SIZES[this.pdfPageSize] || PAGE_SIZES.Letter;
-        return { ...def, maxPx: Math.round(def.widthIn * 96) - 60 };
+        if (landscape) { const tmp = widthIn; widthIn = heightIn; heightIn = tmp; }
+        return { label, widthIn, heightIn, maxPx: Math.round(widthIn * 96) - 60 };
     }
 
     get pdfConstraintsChevron() { return this.pdfConstraintsExpanded ? '▴' : '▾'; }
