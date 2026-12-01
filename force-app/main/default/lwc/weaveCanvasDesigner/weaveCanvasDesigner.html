@@ -808,7 +808,8 @@
                         <li>Footer rows include <code>page-break-inside:avoid; break-inside:avoid</code></li>
                         <li>No <code>position:fixed</code> or <code>position:absolute</code></li>
                         <li>No <code>min-height</code> — padding used instead</li>
-                        <li>Max outer table width: 756px (US Letter)</li>
+                        <li>Page size: {pdfPageDimensions.label} — max outer table width: {pdfPageDimensions.maxPx}px</li>
+                        <li>Outer wrapper table adds <code>padding: 40px 48px</code> so content is never flush to the page edge</li>
                       </ul>
                     </div>
                   </template>

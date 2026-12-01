@@ -7,11 +7,24 @@ public with sharing class GenericDynamicQueryService {
     private static final String IDENTIFIER_REGEX = '^[A-Za-z_][A-Za-z0-9_]*(__(c|r))?$';
     private static final String FIELD_PATH_REGEX = '^[A-Za-z_][A-Za-z0-9_]*(__(c|r))?(\\.[A-Za-z_][A-Za-z0-9_]*(__(c|r))?){0,2}$';
 
+    // Transaction-level caches — Schema.getGlobalDescribe() is the most expensive schema call
+    // in Apex; repeating it per field validation blows CPU on templates with many merge tags.
+    private static Map<String, Schema.SObjectType> globalDescribeCache;
+    private static Map<String, Schema.DescribeSObjectResult> objectDescribeCache = new Map<String, Schema.DescribeSObjectResult>();
+    private static Map<String, Map<String, Schema.SObjectField>> fieldMapCache = new Map<String, Map<String, Schema.SObjectField>>();
+
+    private static Map<String, Schema.SObjectType> getGlobalDescribe() {
+        if (globalDescribeCache == null) {
+            globalDescribeCache = Schema.getGlobalDescribe();
+        }
+        return globalDescribeCache;
+    }
+
     public static Boolean isValidObject(String objectApiName) {
         if (isBlank(objectApiName) || !isSafeIdentifier(objectApiName)) {
             return false;
         }
-        return Schema.getGlobalDescribe().containsKey(objectApiName);
+        return getGlobalDescribe().containsKey(objectApiName);
     }
 
     public static void assertValidObject(String objectApiName) {
@@ -30,8 +43,7 @@ public with sharing class GenericDynamicQueryService {
             return false;
         }
 
-        Map<String, Schema.SObjectField> fields = getObjectDescribe(objectApiName).fields.getMap();
-        return fields.containsKey(fieldApiName);
+        return getFieldMap(objectApiName).containsKey(fieldApiName);
     }
 
     public static void assertValidField(String objectApiName, String fieldApiName) {
@@ -314,15 +326,25 @@ public with sharing class GenericDynamicQueryService {
     }
 
     private static Schema.DescribeSObjectResult getObjectDescribe(String objectApiName) {
-        return Schema.getGlobalDescribe().get(objectApiName).getDescribe();
+        if (!objectDescribeCache.containsKey(objectApiName)) {
+            objectDescribeCache.put(objectApiName, getGlobalDescribe().get(objectApiName).getDescribe());
+        }
+        return objectDescribeCache.get(objectApiName);
+    }
+
+    private static Map<String, Schema.SObjectField> getFieldMap(String objectApiName) {
+        if (!fieldMapCache.containsKey(objectApiName)) {
+            fieldMapCache.put(objectApiName, getObjectDescribe(objectApiName).fields.getMap());
+        }
+        return fieldMapCache.get(objectApiName);
     }
 
     private static Schema.DescribeFieldResult getFieldDescribe(String objectApiName, String fieldApiName) {
-        return getObjectDescribe(objectApiName).fields.getMap().get(fieldApiName).getDescribe();
+        return getFieldMap(objectApiName).get(fieldApiName).getDescribe();
     }
 
     private static RelationshipDescribe getRelationshipDescribe(String objectApiName, String relationshipName) {
-        Map<String, Schema.SObjectField> fields = getObjectDescribe(objectApiName).fields.getMap();
+        Map<String, Schema.SObjectField> fields = getFieldMap(objectApiName);
 
         for (Schema.SObjectField fieldToken : fields.values()) {
             Schema.DescribeFieldResult fieldDescribe = fieldToken.getDescribe();

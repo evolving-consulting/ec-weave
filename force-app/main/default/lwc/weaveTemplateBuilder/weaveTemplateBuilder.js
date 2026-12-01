@@ -126,6 +126,10 @@ const PDF_PAGE_SIZE_OPTIONS = [
   { label: 'A5 (5.83 × 8.27 in)', value: 'A5' },
   { label: 'Custom', value: 'Custom' }
 ];
+const PAGE_ORIENTATION_OPTIONS = [
+  { label: 'Portrait', value: 'Portrait' },
+  { label: 'Landscape', value: 'Landscape' }
+];
 const ATTACHMENT_SOURCE_OPTIONS = [
   { label: 'Static File', value: 'Static File' },
   { label: 'Source Record Files', value: 'Source Record Files' },
@@ -292,6 +296,7 @@ export default class WeaveTemplateBuilder extends LightningElement {
   scheduleOutputTypeOptions = SCHEDULE_OUTPUT_TYPE_OPTIONS;
   documentFormatOptions = DOCUMENT_FORMAT_OPTIONS;
   pdfPageSizeOptions = PDF_PAGE_SIZE_OPTIONS;
+  pageOrientationOptions = PAGE_ORIENTATION_OPTIONS;
   componentTypeOptions = COMPONENT_TYPE_OPTIONS;
   regionOptions = REGION_OPTIONS;
   actionTypeOptions = ACTION_TYPE_OPTIONS;

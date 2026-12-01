@@ -254,10 +254,10 @@ public with sharing class WeaveEmailTemplateRenderer {
         Set<String> fieldPaths = collectParentFieldPaths(components, template);
         fieldPaths.add('Id');
         fieldPaths.add('Name');
-        // Always try to load Owner for Sender.Owner merge tags
-        try {
+        // Load OwnerId only when the object supports it (master-detail objects don't have OwnerId)
+        if (GenericDynamicQueryService.isValidField(template.Parent_Object_API_Name__c, 'OwnerId')) {
             fieldPaths.add('OwnerId');
-        } catch (Exception ignored) {}
+        }
         return GenericDynamicQueryService.queryRecordById(
             template.Parent_Object_API_Name__c, recordId, fieldPaths
         );

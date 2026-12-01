@@ -37,6 +37,10 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @api previewRecordId;
     @api brandDetails; // {displayName, logoUrl, primaryColor, secondaryColor, headerHtml, footerHtml}
     @api outputType = 'Email'; // 'Email' | 'Document'
+    @api pdfPageSize = 'Letter'; // 'Letter' | 'Legal' | 'A4' | 'A3' | 'A5' | 'Custom'
+    @api pdfPageWidthIn = null;  // used when pdfPageSize === 'Custom'
+    @api pdfPageHeightIn = null;
+    @api canvasOrientation = 'Portrait'; // 'Portrait' | 'Landscape'
 
     _draftTemplate = {};
 
@@ -280,6 +284,31 @@ export default class WeaveCanvasDesigner extends LightningElement {
 
     get isPdfTemplate() { return this.outputType === 'Document'; }
 
+    // Returns { label, widthIn, maxPx } for the current page size + orientation selection
+    get pdfPageDimensions() {
+        const PAGE_SIZES = {
+            Letter: { label: 'US Letter (8.5 × 11 in)', widthIn: 8.5,   heightIn: 11.0  },
+            Legal:  { label: 'US Legal (8.5 × 14 in)',  widthIn: 8.5,   heightIn: 14.0  },
+            A4:     { label: 'A4 (8.27 × 11.69 in)',    widthIn: 8.27,  heightIn: 11.69 },
+            A3:     { label: 'A3 (11.69 × 16.54 in)',   widthIn: 11.69, heightIn: 16.54 },
+            A5:     { label: 'A5 (5.83 × 8.27 in)',     widthIn: 5.83,  heightIn: 8.27  }
+        };
+        const landscape = this.canvasOrientation === 'Landscape';
+        let widthIn, heightIn, label;
+        if (this.pdfPageSize === 'Custom') {
+            widthIn  = parseFloat(this.pdfPageWidthIn)  || 8.5;
+            heightIn = parseFloat(this.pdfPageHeightIn) || 11;
+            label = `Custom (${widthIn} × ${heightIn} in)`;
+        } else {
+            const def = PAGE_SIZES[this.pdfPageSize] || PAGE_SIZES.Letter;
+            widthIn  = def.widthIn;
+            heightIn = def.heightIn;
+            label = def.label;
+        }
+        if (landscape) { const tmp = widthIn; widthIn = heightIn; heightIn = tmp; }
+        return { label, widthIn, heightIn, maxPx: Math.round(widthIn * 96) - 60 };
+    }
+
     get pdfConstraintsChevron() { return this.pdfConstraintsExpanded ? '▴' : '▾'; }
     get sfRulesChevron() { return this.sfRulesExpanded ? '▴' : '▾'; }
 
@@ -401,7 +430,10 @@ PDF RENDERING RULES (this template outputs to PDF — these rules are mandatory)
 • Add page-break-inside:avoid to any section that must stay on one page (e.g. a signature block, a totals row)
 • Do NOT use position:fixed or position:absolute — unsupported in PDF renderers
 • Do NOT use min-height — use padding instead
-• Max outer table width: 756px (US Letter minus ~0.5 in side margins)` : '';
+• Page size: ${this.pdfPageDimensions.label} — max outer table width: ${this.pdfPageDimensions.maxPx}px (page width minus ~0.5 in side margins)
+• ALWAYS wrap ALL content in a single outer table with 40px top/bottom and 48px left/right padding so content is never flush against the page edge:
+  <table border="0" cellpadding="0" cellspacing="0" width="100%"><tbody><tr><td style="padding:40px 48px;">…all content here…</td></tr></tbody></table>
+  This outer wrapper is mandatory — without it the PDF will have no margins.` : '';
 
         return `You are building an HTML template for Weave, a Salesforce Dynamic Communication Engine.
 
@@ -433,7 +465,7 @@ OUTPUT REQUIREMENTS:
 • All CSS must be inline style="…" on each element — no <style> blocks anywhere
 • Use HTML tables for layout (no flexbox or CSS grid) — required for PDF/email rendering
 • Web-safe fonts only: Arial, Helvetica, Georgia, Times New Roman, Courier New
-• Design for US Letter (8.5 × 11 in) with ~0.5 in margins
+• Design for ${this.pdfPageDimensions.label} with ~0.5 in margins
 • All colors as hex values (#rrggbb)
 • No JavaScript
 • Images: use a direct https:// URL in the src attribute (no data: URIs)

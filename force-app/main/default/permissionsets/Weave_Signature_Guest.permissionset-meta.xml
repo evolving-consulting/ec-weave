@@ -3,8 +3,7 @@
     <description>Grants the Salesforce Sites guest user the minimum access required to complete the Weave e-signature signing flow. Assign to the Site guest user profile.</description>
     <hasActivationRequired>false</hasActivationRequired>
     <label>Weave Signature Guest</label>
-    <license>Guest User</license>
-    <objectPermissions>
+<objectPermissions>
         <allowCreate>false</allowCreate>
         <allowDelete>false</allowDelete>
         <allowEdit>false</allowEdit>
@@ -12,7 +11,7 @@
         <modifyAllRecords>false</modifyAllRecords>
         <object>Weave_Signature_Form_Field__c</object>
         <viewAllFields>false</viewAllFields>
-        <viewAllRecords>true</viewAllRecords>
+        <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <objectPermissions>
         <allowCreate>false</allowCreate>
@@ -22,7 +21,7 @@
         <modifyAllRecords>false</modifyAllRecords>
         <object>Weave_Signature_Placement__c</object>
         <viewAllFields>false</viewAllFields>
-        <viewAllRecords>true</viewAllRecords>
+        <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <objectPermissions>
         <allowCreate>false</allowCreate>
@@ -32,7 +31,7 @@
         <modifyAllRecords>false</modifyAllRecords>
         <object>Weave_Signature_Request__c</object>
         <viewAllFields>false</viewAllFields>
-        <viewAllRecords>true</viewAllRecords>
+        <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <objectPermissions>
         <allowCreate>false</allowCreate>
@@ -42,7 +41,7 @@
         <modifyAllRecords>false</modifyAllRecords>
         <object>Weave_Signer__c</object>
         <viewAllFields>false</viewAllFields>
-        <viewAllRecords>true</viewAllRecords>
+        <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <objectPermissions>
         <allowCreate>false</allowCreate>
@@ -52,7 +51,7 @@
         <modifyAllRecords>false</modifyAllRecords>
         <object>Weave_Template_Config__c</object>
         <viewAllFields>false</viewAllFields>
-        <viewAllRecords>true</viewAllRecords>
+        <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <pageAccesses>
         <apexPage>WeaveSignaturePage</apexPage>
