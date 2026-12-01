@@ -338,7 +338,6 @@ public with sharing class WeaveTemplateBuilderController {
             String soql = 'SELECT count() FROM ' + String.escapeSingleQuotes(objectApiName);
             List<String> conditions = new List<String>();
             if (String.isNotBlank(whereClause)) conditions.add(whereClause);
-            if (objectApiName == 'Contact' || objectApiName == 'Lead') conditions.add('HasOptedOutOfEmail = false');
             if (!conditions.isEmpty()) soql += ' WHERE ' + String.join(conditions, ' AND ');
             soql += ' WITH USER_MODE';
             return Database.countQuery(soql);

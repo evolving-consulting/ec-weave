@@ -39,9 +39,6 @@ public with sharing class WeaveBulkEmailBatch
         String soql = 'SELECT Id FROM ' + objectApiName;
         List<String> conditions = new List<String>();
         if (String.isNotBlank(filterClause)) conditions.add(filterClause);
-        if (objectApiName == 'Contact' || objectApiName == 'Lead') {
-            conditions.add('HasOptedOutOfEmail = false');
-        }
         if (!conditions.isEmpty()) soql += ' WHERE ' + String.join(conditions, ' AND ');
         soql += ' WITH USER_MODE';
         return Database.getQueryLocator(soql);

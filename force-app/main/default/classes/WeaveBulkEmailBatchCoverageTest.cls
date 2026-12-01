@@ -50,9 +50,19 @@ private class WeaveBulkEmailBatchCoverageTest {
 
     // ── constructors + start ─────────────────────────────────────────────────
 
-    // Contact/Lead start() cannot be tested: the batch adds `HasOptedOutOfEmail = false` with
-    // WITH USER_MODE, and no Weave permission set grants FLS on that standard field, so the
-    // query throws "No such column 'HasOptedOutOfEmail'" (reported as a production issue).
+    // Emails are transactional, so Contact/Lead bulk sends are not filtered on HasOptedOutOfEmail.
+    @IsTest
+    static void start_contactAndLead_noOptOutCondition() {
+        User u = WeaveTestHelper.getTestUser();
+        System.runAs(u) {
+            for (String obj : new List<String>{ 'Contact', 'Lead' }) {
+                WeaveBulkEmailBatch batch = new WeaveBulkEmailBatch(tpl().Id, send().Id, obj, '', null, null);
+                String q = batch.start(null).getQuery();
+                System.assert(!q.contains('HasOptedOutOfEmail'), obj + ': ' + q);
+                System.assert(q.contains('WITH USER_MODE'), obj + ': ' + q);
+            }
+        }
+    }
 
     @IsTest
     static void start_accountFilterAppliedAndUserMode() {
