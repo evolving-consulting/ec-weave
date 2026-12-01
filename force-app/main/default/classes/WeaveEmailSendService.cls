@@ -5,6 +5,7 @@ public with sharing class WeaveEmailSendService {
     private static final Integer MAX_SENDS_PER_USER_PER_DAY = 200;
     private static final Integer BULK_SEND_THRESHOLD = 10;
     private static final Integer MAX_DESCRIPTION_LENGTH = 32000;
+    private static final Integer MAX_RENDERED_HTML_LENGTH = 1000000;
 
     public static DceEmailSendResultDTO sendEmail(GenericEmailSendRequest request) {
         try {
@@ -106,7 +107,12 @@ public with sharing class WeaveEmailSendService {
         if (String.isBlank(request.subject)) throw new AuraHandledException('Email subject is required.');
         if (String.isBlank(request.htmlBody)) throw new AuraHandledException('Email body is required.');
         DceHtmlPolicy.assertSafeUserHtml(request.htmlBody);
-        DceTemplateContentService.assertRenderedSize(request.htmlBody);
+        if (request.htmlBody != null && request.htmlBody.length() > MAX_RENDERED_HTML_LENGTH) {
+            throw new AuraHandledException(
+                'Rendered email HTML exceeds ' + String.valueOf(MAX_RENDERED_HTML_LENGTH) +
+                ' characters. Move large images or assets to public HTTPS URLs.'
+            );
+        }
     }
 
     private static List<String> normalizeRecipients(List<RecipientInputDTO> recipients, String category) {

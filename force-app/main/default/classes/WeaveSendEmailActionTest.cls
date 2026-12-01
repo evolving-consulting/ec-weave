@@ -50,7 +50,8 @@ private class WeaveSendEmailActionTest {
 
     @IsTest
     static void invalidTemplateId_returnsFalseWithErrorMessage() {
-        Account acct = DceTestDataFactory.createAccount();
+        Account acct = new Account(Name = 'Test Account');
+        insert acct;
 
         WeaveSendEmailAction.SendRequest req = buildRequest(null, acct.Id);
 

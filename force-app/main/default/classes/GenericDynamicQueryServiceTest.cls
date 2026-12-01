@@ -14,9 +14,10 @@ private class GenericDynamicQueryServiceTest {
 
     @IsTest
     static void queriesParentAndChildRecordsWithSafeFilter() {
-        Account account = DceTestDataFactory.createAccount();
-        DceTestDataFactory.createContact(account.Id);
-        DceTestDataFactory.createContact(account.Id, 'Alan', 'Jones', 'alan.jones@example.com');
+        Account account = new Account(Name = 'Test Account');
+        insert account;
+        insert new Contact(FirstName = 'Jane', LastName = 'Smith', Email = 'jane.smith@example.com', AccountId = account.Id);
+        insert new Contact(FirstName = 'Alan', LastName = 'Jones', Email = 'alan.jones@example.com', AccountId = account.Id);
 
         SObject queriedAccount = GenericDynamicQueryService.queryRecordById(
             'Account',
@@ -41,7 +42,8 @@ private class GenericDynamicQueryServiceTest {
 
     @IsTest
     static void rejectsUnsafeFilterAndSortDirection() {
-        Account account = DceTestDataFactory.createAccount();
+        Account account = new Account(Name = 'Test Account');
+        insert account;
 
         assertAuraExceptionThrown(new ThrowingRunnableUnsafeFilter(account.Id));
         assertAuraExceptionThrown(new ThrowingRunnableBadSort(account.Id));

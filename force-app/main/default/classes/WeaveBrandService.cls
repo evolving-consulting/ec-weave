@@ -258,9 +258,10 @@ public with sharing class WeaveBrandService {
             .replaceAll('[^a-z0-9]+', '_')
             .replaceAll('^_+|_+$', '');
         if (String.isBlank(base)) base = 'untitled_brand';
+        String likePattern = base + '%';
         Set<String> existing = new Set<String>();
         for (Weave_Brand__c b : [
-            SELECT API_Name__c FROM Weave_Brand__c WHERE API_Name__c LIKE :base + '%' WITH USER_MODE
+            SELECT API_Name__c FROM Weave_Brand__c WHERE API_Name__c LIKE :likePattern WITH USER_MODE
         ]) {
             existing.add(b.API_Name__c);
         }

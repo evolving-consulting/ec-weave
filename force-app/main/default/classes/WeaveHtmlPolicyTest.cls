@@ -1,6 +1,6 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
-private class DceHtmlPolicyTest {
+private class WeaveHtmlPolicyTest {
     @IsTest
     static void acceptsEmailSafeHtmlAndRejectsExecutableMarkup() {
         Test.startTest();
