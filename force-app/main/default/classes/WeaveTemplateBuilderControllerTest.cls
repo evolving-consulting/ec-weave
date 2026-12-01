@@ -201,9 +201,13 @@ private class WeaveTemplateBuilderControllerTest {
 
     @IsTest
     static void getBrands_returnsList() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
+        List<WeaveBuilderDTOs.WeaveBrandSummaryDTO> brands;
         Test.startTest();
-        List<WeaveBuilderDTOs.WeaveBrandSummaryDTO> brands = WeaveTemplateBuilderController.getBrands();
+        System.runAs(u) {
+            brands = WeaveTemplateBuilderController.getBrands();
+        }
         Test.stopTest();
         System.assertNotEquals(null, brands);
     }
@@ -445,9 +449,13 @@ private class WeaveTemplateBuilderControllerTest {
 
     @IsTest
     static void getActiveSegments_returnsSegments() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
+        List<Weave_Recipient_Segment__c> segments;
         Test.startTest();
-        List<Weave_Recipient_Segment__c> segments = WeaveTemplateBuilderController.getActiveSegments('Account');
+        System.runAs(u) {
+            segments = WeaveTemplateBuilderController.getActiveSegments('Account');
+        }
         Test.stopTest();
         System.assertNotEquals(null, segments);
     }

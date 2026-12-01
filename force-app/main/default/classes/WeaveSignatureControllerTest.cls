@@ -86,8 +86,11 @@ private class WeaveSignatureControllerTest {
         }
         String token = EncodingUtil.base64Encode(Blob.valueOf(signer.Id + ':123456'));
         setPage(token);
+        WeaveSignatureController ctrl;
         Test.startTest();
-        WeaveSignatureController ctrl = new WeaveSignatureController();
+        System.runAs(u) {
+            ctrl = new WeaveSignatureController();
+        }
         Test.stopTest();
         System.assertEquals('Invalid signing link.', ctrl.errorMessage);
         System.assertEquals(true, ctrl.isTerminal);
@@ -122,8 +125,11 @@ private class WeaveSignatureControllerTest {
         }
         String token = EncodingUtil.base64Encode(Blob.valueOf(signer.Id + ':123456'));
         setPage(token);
+        WeaveSignatureController ctrl;
         Test.startTest();
-        WeaveSignatureController ctrl = new WeaveSignatureController();
+        System.runAs(u) {
+            ctrl = new WeaveSignatureController();
+        }
         Test.stopTest();
         System.assertEquals(true, ctrl.isTerminal);
         System.assert(ctrl.errorMessage.containsIgnoreCase('canceled'), 'Expected canceled message, got: ' + ctrl.errorMessage);
@@ -158,8 +164,11 @@ private class WeaveSignatureControllerTest {
         }
         String token = EncodingUtil.base64Encode(Blob.valueOf(signer.Id + ':123456'));
         setPage(token);
+        WeaveSignatureController ctrl;
         Test.startTest();
-        WeaveSignatureController ctrl = new WeaveSignatureController();
+        System.runAs(u) {
+            ctrl = new WeaveSignatureController();
+        }
         Test.stopTest();
         System.assertEquals(true, ctrl.isTerminal);
         System.assert(ctrl.errorMessage.containsIgnoreCase('expired'), 'Expected expired message, got: ' + ctrl.errorMessage);
@@ -194,8 +203,11 @@ private class WeaveSignatureControllerTest {
         }
         String token = EncodingUtil.base64Encode(Blob.valueOf(signer.Id + ':123456'));
         setPage(token);
+        WeaveSignatureController ctrl;
         Test.startTest();
-        WeaveSignatureController ctrl = new WeaveSignatureController();
+        System.runAs(u) {
+            ctrl = new WeaveSignatureController();
+        }
         Test.stopTest();
         System.assertEquals(true, ctrl.isAlreadySigned);
         System.assertEquals(true, ctrl.isPinVerified);
@@ -231,8 +243,11 @@ private class WeaveSignatureControllerTest {
         }
         String token = EncodingUtil.base64Encode(Blob.valueOf(signer.Id + ':123456'));
         setPage(token);
+        WeaveSignatureController ctrl;
         Test.startTest();
-        WeaveSignatureController ctrl = new WeaveSignatureController();
+        System.runAs(u) {
+            ctrl = new WeaveSignatureController();
+        }
         Test.stopTest();
         System.assertEquals(true, ctrl.isTerminal);
         System.assert(ctrl.errorMessage.containsIgnoreCase('canceled'), 'Expected canceled message, got: ' + ctrl.errorMessage);
@@ -266,8 +281,11 @@ private class WeaveSignatureControllerTest {
             insert signer;
             delete signer;
         }
+        String result;
         Test.startTest();
-        String result = WeaveSignatureController.submitSignatures(signer.Id, '{}', '{}');
+        System.runAs(u) {
+            result = WeaveSignatureController.submitSignatures(signer.Id, '{}', '{}');
+        }
         Test.stopTest();
         System.assertEquals('Error: Signer not found.', result);
     }
@@ -300,8 +318,11 @@ private class WeaveSignatureControllerTest {
             insert signer;
             delete signer;
         }
+        String result;
         Test.startTest();
-        String result = WeaveSignatureController.declineRequest(signer.Id, 'No reason');
+        System.runAs(u) {
+            result = WeaveSignatureController.declineRequest(signer.Id, 'No reason');
+        }
         Test.stopTest();
         System.assertEquals('Error: Not found.', result);
     }

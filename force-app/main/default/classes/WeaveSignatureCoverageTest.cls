@@ -1,0 +1,331 @@
+@SuppressWarnings('PMD.MethodNamingConventions,PMD.ApexUnitTestClassShouldHaveRunAs,PMD.ApexDoc,PMD.CyclomaticComplexity,PMD.NcssMethodCount')
+@IsTest
+private class WeaveSignatureCoverageTest {
+
+    private static final String PIN = '123456';
+
+    @TestSetup
+    static void makeData() {
+        User u = WeaveTestHelper.insertTestUser();
+        System.runAs(u) {
+            Weave_Template_Config__c t = new Weave_Template_Config__c(
+                Name                      = 'Sig Coverage Template',
+                Status__c                 = 'Active',
+                Parent_Object_API_Name__c = 'Account',
+                Subject_Template__c       = 'Subject',
+                Signer_Roles__c           = 'Buyer,Seller'
+            );
+            insert t;
+            insert new Weave_Template_Component__c(
+                Weave_Template_Config__c = t.Id,
+                Component_Type__c        = 'HTML Block',
+                Region__c                = 'Body',
+                Display_Order__c         = 1,
+                HTML_Output__c           = '<p>Sign here: {{@Buyer:Full}} {{@Buyer:Initials}} {{@Buyer:Date}} '
+                                         + '{{@Seller:DatePick}} {{@Buyer:Field:Favorite Color}}</p>'
+            );
+            insert new Account(Name = 'Sig Coverage Account');
+        }
+    }
+
+    // ── helpers ───────────────────────────────────────────────────────────────
+
+    private static Weave_Template_Config__c template() {
+        return [SELECT Id FROM Weave_Template_Config__c WHERE Name = 'Sig Coverage Template' LIMIT 1];
+    }
+
+    private static Account acct() {
+        return [SELECT Id FROM Account WHERE Name = 'Sig Coverage Account' LIMIT 1];
+    }
+
+    private static String hashPin(String pin, Id signerId) {
+        return EncodingUtil.convertToHex(Crypto.generateDigest('SHA-256', Blob.valueOf(pin + ':' + signerId)));
+    }
+
+    private static Weave_Signature_Request__c newRequest(String status, String mode) {
+        Weave_Signature_Request__c req = new Weave_Signature_Request__c(
+            Status__c           = status,
+            Source_Record_Id__c = String.valueOf(acct().Id),
+            Template_Id__c      = template().Id,
+            Signing_Mode__c     = mode,
+            Expiry_Date__c      = DateTime.now().addDays(30)
+        );
+        insert req;
+        return req;
+    }
+
+    private static Weave_Signer__c newSigner(Id reqId, String name, String role, String status, Integer order) {
+        Weave_Signer__c s = new Weave_Signer__c(
+            Name                 = name,
+            Signature_Request__c = reqId,
+            Email__c             = name.deleteWhitespace().toLowerCase() + '@example.com',
+            Role__c              = role,
+            Sign_Order__c        = order,
+            Status__c            = status,
+            PIN_Attempts__c      = 0
+        );
+        insert s;
+        s.PIN_Hash__c   = hashPin(PIN, s.Id);
+        s.PIN_Expiry__c = DateTime.now().addMinutes(10);
+        update s;
+        return s;
+    }
+
+    private static Weave_Signature_Placement__c newPlacement(Id reqId, Id signerId, String type, String role, String label) {
+        Weave_Signature_Placement__c p = new Weave_Signature_Placement__c(
+            Signature_Request__c = reqId,
+            Signer__c            = signerId,
+            Type__c              = type,
+            Role__c              = role,
+            Field_Label__c       = label,
+            Page__c              = 1, X_In__c = 1, Y_In__c = 1, W_In__c = 2.5, H_In__c = 0.75
+        );
+        insert p;
+        return p;
+    }
+
+    private static WeaveSignatureService.SignerInput input(String name, String role, Integer order) {
+        WeaveSignatureService.SignerInput si = new WeaveSignatureService.SignerInput();
+        si.name      = name;
+        si.email     = name.deleteWhitespace().toLowerCase() + '@example.com';
+        si.role      = role;
+        si.signOrder = order;
+        return si;
+    }
+
+    private static void setPage(String token) {
+        PageReference page = new PageReference('/apex/WeaveSignaturePage');
+        page.getParameters().put('token', token);
+        Test.setCurrentPage(page);
+    }
+
+    private static String token(Id signerId, String pin, String brandId) {
+        return EncodingUtil.base64Encode(Blob.valueOf(signerId + ':' + pin + (brandId != null ? ':' + brandId : '')));
+    }
+
+    // ── WeaveSignatureService.createRequest ───────────────────────────────────
+
+                    // ── cancelRequest: only outstanding signers are canceled ──────────────────
+
+    @IsTest
+    static void cancelRequest_leavesSignedSignerUntouched() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req;
+        Weave_Signer__c signed;
+        Weave_Signer__c pending;
+        System.runAs(u) {
+            req     = newRequest('Sent', 'Parallel');
+            signed  = newSigner(req.Id, 'Done Signer', 'Buyer', 'Signed', 1);
+            pending = newSigner(req.Id, 'Open Signer', 'Seller', 'Opened', 2);
+        }
+        System.runAs(u) {
+            WeaveSignatureService.cancelRequest(req.Id, 'Changed mind');
+        }
+        System.runAs(u) {
+            System.assertEquals('Signed', [SELECT Status__c FROM Weave_Signer__c WHERE Id = :signed.Id].Status__c);
+            Weave_Signer__c p = [SELECT Status__c, Canceled_At__c FROM Weave_Signer__c WHERE Id = :pending.Id];
+            System.assertEquals('Canceled', p.Status__c);
+            System.assertNotEquals(null, p.Canceled_At__c);
+            Weave_Signature_Request__c r = [SELECT Status__c, Canceled_Date__c FROM Weave_Signature_Request__c WHERE Id = :req.Id];
+            System.assertEquals('Canceled', r.Status__c);
+            System.assertNotEquals(null, r.Canceled_Date__c);
+        }
+    }
+
+    // ── validateAndOpenPin ────────────────────────────────────────────────────
+
+            @IsTest
+    static void validateAndOpenPin_expiredPin_returnsExpired() {
+        User u = WeaveTestHelper.getTestUser();
+        String result;
+        System.runAs(u) {
+            Weave_Signature_Request__c req = newRequest('Sent', 'Parallel');
+            Weave_Signer__c s = newSigner(req.Id, 'Pin Expired', 'Buyer', 'Sent', 1);
+            s.PIN_Expiry__c = DateTime.now().addMinutes(-5);
+            update s;
+            result = WeaveSignatureService.validateAndOpenPin(s.Id, PIN);
+        }
+        System.assertEquals('Your PIN has expired. Please request a new link.', result);
+    }
+
+    @IsTest
+    static void validateAndOpenPin_canceledSigner_returnsCanceled() {
+        User u = WeaveTestHelper.getTestUser();
+        String result;
+        System.runAs(u) {
+            Weave_Signature_Request__c req = newRequest('Sent', 'Parallel');
+            Weave_Signer__c s = newSigner(req.Id, 'Signer Canceled', 'Buyer', 'Canceled', 1);
+            result = WeaveSignatureService.validateAndOpenPin(s.Id, PIN);
+        }
+        System.assertEquals('This signing invitation has been canceled.', result);
+    }
+
+    @IsTest
+    static void validateAndOpenPin_expiredRequest_returnsExpired() {
+        User u = WeaveTestHelper.getTestUser();
+        String result;
+        System.runAs(u) {
+            Weave_Signature_Request__c req = newRequest('Expired', 'Parallel');
+            Weave_Signer__c s = newSigner(req.Id, 'Req Expired', 'Buyer', 'Sent', 1);
+            result = WeaveSignatureService.validateAndOpenPin(s.Id, PIN);
+        }
+        System.assertEquals('This signature request has been expired.', result);
+    }
+
+    // ── advanceSequentialSigning ──────────────────────────────────────────────
+
+    @IsTest
+    static void advanceSequentialSigning_sendsNextPendingSignerInOrder() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signer__c next;
+        Weave_Signer__c later;
+        Weave_Signature_Request__c req;
+        System.runAs(u) {
+            req = newRequest('Sent', 'Sequential');
+            newSigner(req.Id, 'Already Signed', 'Buyer', 'Signed', 1);
+            later = newSigner(req.Id, 'Third In Line', 'Other', 'Pending', 3);
+            next  = newSigner(req.Id, 'Second In Line', 'Seller', 'Pending', 2);
+        }
+        Test.startTest();
+        System.runAs(u) {
+            WeaveSignatureService.advanceSequentialSigning(req.Id);
+        }
+        Test.stopTest();
+        System.runAs(u) {
+            System.assertEquals('Sent', [SELECT Status__c FROM Weave_Signer__c WHERE Id = :next.Id].Status__c);
+            System.assertEquals('Pending', [SELECT Status__c FROM Weave_Signer__c WHERE Id = :later.Id].Status__c);
+        }
+    }
+
+    // ── finalizeDocument ──────────────────────────────────────────────────────
+
+        @IsTest
+    static void finalizeDocument_missingRequest_throws() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req;
+        System.runAs(u) {
+            req = newRequest('Sent', 'Parallel');
+            delete req;
+        }
+        Boolean threw = false;
+        System.runAs(u) {
+            try {
+                WeaveSignatureService.finalizeDocument(req.Id);
+            } catch (AuraHandledException e) {
+                threw = true;
+            }
+        }
+        System.assert(threw, 'finalizeDocument should throw when the request does not exist');
+    }
+
+    // ── WeaveSignatureController constructor ──────────────────────────────────
+
+                @IsTest
+    static void constructor_completedRequest_isTerminal() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signer__c s;
+        System.runAs(u) {
+            s = newSigner(newRequest('Completed', 'Parallel').Id, 'Ctrl Completed', 'Buyer', 'Sent', 1);
+        }
+        setPage(token(s.Id, PIN, null));
+        WeaveSignatureController ctrl;
+        Test.startTest();
+        System.runAs(u) {
+            ctrl = new WeaveSignatureController();
+        }
+        Test.stopTest();
+        System.assertEquals(true, ctrl.isTerminal);
+        System.assertEquals('This signature request is completed.', ctrl.errorMessage);
+    }
+
+    // ── submitSignatures ──────────────────────────────────────────────────────
+
+                @IsTest
+    static void submitSignatures_alreadySigned_returnsMessage() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signer__c s;
+        System.runAs(u) {
+            s = newSigner(newRequest('Sent', 'Parallel').Id, 'Submit Twice', 'Buyer', 'Signed', 1);
+        }
+        String result;
+        System.runAs(u) {
+            result = WeaveSignatureController.submitSignatures(s.Id, '{}', '{}');
+        }
+        System.assertEquals('Already signed.', result);
+    }
+
+    @IsTest
+    static void submitSignatures_canceledRequest_returnsError() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signer__c s;
+        System.runAs(u) {
+            s = newSigner(newRequest('Canceled', 'Parallel').Id, 'Submit Canceled', 'Buyer', 'Sent', 1);
+        }
+        String result;
+        System.runAs(u) {
+            result = WeaveSignatureController.submitSignatures(s.Id, '{}', '{}');
+        }
+        System.assertEquals('Error: Request has been canceled.', result);
+    }
+
+    @IsTest
+    static void submitSignatures_invalidJson_returnsError() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signer__c s;
+        System.runAs(u) {
+            s = newSigner(newRequest('Sent', 'Parallel').Id, 'Submit Bad Json', 'Buyer', 'Opened', 1);
+        }
+        String result;
+        System.runAs(u) {
+            result = WeaveSignatureController.submitSignatures(s.Id, 'not json', '{}');
+        }
+        System.assert(result.startsWith('Error:'), 'Got: ' + result);
+        System.runAs(u) {
+            System.assertNotEquals('Signed', [SELECT Status__c FROM Weave_Signer__c WHERE Id = :s.Id].Status__c);
+        }
+    }
+
+    @IsTest
+    static void submitSignatures_invalidSignerId_returnsError() {
+        User u = WeaveTestHelper.getTestUser();
+        String result;
+        System.runAs(u) {
+            result = WeaveSignatureController.submitSignatures('not-an-id', '{}', '{}');
+        }
+        System.assert(result.startsWith('Error:'), 'Got: ' + result);
+    }
+
+    // ── declineRequest ────────────────────────────────────────────────────────
+
+    @IsTest
+    static void declineRequest_marksSignerAndRequestDeclined() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req;
+        Weave_Signer__c s;
+        System.runAs(u) {
+            req = newRequest('Sent', 'Parallel');
+            s   = newSigner(req.Id, 'Decliner', 'Buyer', 'Opened', 1);
+        }
+        String result;
+        System.runAs(u) {
+            result = WeaveSignatureController.declineRequest(s.Id, 'Terms unacceptable');
+        }
+        System.assertEquals('OK', result);
+        System.runAs(u) {
+            Weave_Signer__c d = [SELECT Status__c, Decline_Reason__c FROM Weave_Signer__c WHERE Id = :s.Id];
+            System.assertEquals('Declined', d.Status__c);
+            System.assertEquals('Terms unacceptable', d.Decline_Reason__c);
+            System.assertEquals('Declined', [SELECT Status__c FROM Weave_Signature_Request__c WHERE Id = :req.Id].Status__c);
+        }
+    }
+
+    @IsTest
+    static void declineRequest_invalidSignerId_returnsError() {
+        User u = WeaveTestHelper.getTestUser();
+        String result;
+        System.runAs(u) {
+            result = WeaveSignatureController.declineRequest('not-an-id', 'x');
+        }
+        System.assert(result.startsWith('Error:'), 'Got: ' + result);
+    }
+}

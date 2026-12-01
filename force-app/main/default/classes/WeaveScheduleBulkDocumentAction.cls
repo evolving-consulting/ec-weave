@@ -67,8 +67,8 @@ public with sharing class WeaveScheduleBulkDocumentAction {
                     + ' ' + scheduledDt.day() + ' ' + scheduledDt.month() + ' ? ' + scheduledDt.year();
                 System.schedule(jobName, cronStr, new WeaveScheduledEmailJob(rec.Id));
 
-                rec.Job_Name__c = jobName;
-                update as user rec;
+                // Template__c is not updateable after insert, so update only the field that changed.
+                update as user new Weave_Scheduled_Send__c(Id = rec.Id, Job_Name__c = jobName);
 
                 res.scheduledSendId = rec.Id;
             } catch (Exception e) {
