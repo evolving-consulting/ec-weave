@@ -4,25 +4,32 @@ private class WeavePdfControllerTest {
 
     @TestSetup
     static void makeData() {
-        Weave_Template_Config__c template = new Weave_Template_Config__c(
-            Name = 'PDF Test Template',
-            Status__c = 'Active',
-            Parent_Object_API_Name__c = 'Contact',
-            Subject_Template__c = 'Test PDF Subject'
-        );
-        insert template;
+        User u = WeaveTestHelper.insertTestUser();
+        System.runAs(u) {
+            Weave_Template_Config__c template = new Weave_Template_Config__c(
+                Name = 'PDF Test Template',
+                Status__c = 'Active',
+                Parent_Object_API_Name__c = 'Contact',
+                Subject_Template__c = 'Test PDF Subject'
+            );
+            insert template;
 
-        Contact c = new Contact(FirstName = 'PDF', LastName = 'Test', Email = 'pdftest@example.com');
-        insert c;
+            Contact c = new Contact(FirstName = 'PDF', LastName = 'Test', Email = 'pdftest@example.com');
+            insert c;
+        }
     }
 
     @IsTest
     static void testGeneratePdf() {
+        User u = WeaveTestHelper.getTestUser();
         Weave_Template_Config__c template = [SELECT Id FROM Weave_Template_Config__c LIMIT 1];
         Contact c = [SELECT Id FROM Contact LIMIT 1];
 
         Test.startTest();
-        String docId = WeavePdfController.generatePdf(template.Id, c.Id);
+        String docId;
+        System.runAs(u) {
+            docId = WeavePdfController.generatePdf(template.Id, c.Id);
+        }
         Test.stopTest();
 
         System.assertNotEquals(null, docId, 'Should return a ContentDocumentId');
@@ -43,6 +50,7 @@ private class WeavePdfControllerTest {
 
     @IsTest
     static void testGenerateCombinedPdf() {
+        User u = WeaveTestHelper.getTestUser();
         Weave_Template_Config__c template = [SELECT Id FROM Weave_Template_Config__c LIMIT 1];
         Contact c = [SELECT Id FROM Contact LIMIT 1];
 
@@ -50,7 +58,10 @@ private class WeavePdfControllerTest {
         List<Id> recordIds = new List<Id>{ c.Id, c.Id };
 
         Test.startTest();
-        String docId = WeavePdfController.generateCombinedPdf(templateIds, recordIds, 'Combined Test');
+        String docId;
+        System.runAs(u) {
+            docId = WeavePdfController.generateCombinedPdf(templateIds, recordIds, 'Combined Test');
+        }
         Test.stopTest();
 
         System.assertNotEquals(null, docId, 'Should return a ContentDocumentId for combined PDF');

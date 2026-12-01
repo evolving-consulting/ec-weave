@@ -2,7 +2,13 @@
 @IsTest
 private class WeaveTemplateBuilderServiceTest {
 
+    @TestSetup
+    static void makeData() {
+        WeaveTestHelper.insertTestUser();
+    }
+
     private static Weave_Template_Config__c createTemplate(String parentObj) {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
         WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto = new WeaveBuilderDTOs.WeaveBuilderTemplateDTO();
         dto.name = 'Test Template ' + String.valueOf(Crypto.getRandomInteger());
@@ -11,12 +17,16 @@ private class WeaveTemplateBuilderServiceTest {
         dto.subjectTemplate = 'Hello {{Parent.Name}}';
         dto.allowUserEditBeforeSend = true;
         dto.storeEmailHistory = true;
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved = WeaveTemplateBuilderService.saveTemplate(dto);
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveTemplate(dto);
+        }
         return [SELECT Id, Name, API_Name__c, Status__c, Parent_Object_API_Name__c FROM Weave_Template_Config__c WHERE Id = :saved.id LIMIT 1];
     }
 
     @IsTest
     static void saveTemplate_createsConfig() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
         WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto = new WeaveBuilderDTOs.WeaveBuilderTemplateDTO();
         dto.name = 'My Test Template';
@@ -26,7 +36,10 @@ private class WeaveTemplateBuilderServiceTest {
         dto.storeEmailHistory = true;
 
         Test.startTest();
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO result = WeaveTemplateBuilderService.saveTemplate(dto);
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO result;
+        System.runAs(u) {
+            result = WeaveTemplateBuilderService.saveTemplate(dto);
+        }
         Test.stopTest();
 
         System.assertNotEquals(null, result.id, 'Template Id should be set after save.');
@@ -36,6 +49,7 @@ private class WeaveTemplateBuilderServiceTest {
 
     @IsTest
     static void saveTemplate_generatesUniqueApiName() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
         WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto1 = new WeaveBuilderDTOs.WeaveBuilderTemplateDTO();
         dto1.name = 'Duplicate Name';
@@ -48,8 +62,12 @@ private class WeaveTemplateBuilderServiceTest {
         dto2.status = 'Draft';
 
         Test.startTest();
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO result1 = WeaveTemplateBuilderService.saveTemplate(dto1);
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO result2 = WeaveTemplateBuilderService.saveTemplate(dto2);
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO result1;
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO result2;
+        System.runAs(u) {
+            result1 = WeaveTemplateBuilderService.saveTemplate(dto1);
+            result2 = WeaveTemplateBuilderService.saveTemplate(dto2);
+        }
         Test.stopTest();
 
         System.assertNotEquals(result1.apiName, result2.apiName, 'API names must be unique across templates.');
@@ -57,6 +75,7 @@ private class WeaveTemplateBuilderServiceTest {
 
     @IsTest
     static void saveTemplate_savesAndLoadsComponents() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
         WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto = new WeaveBuilderDTOs.WeaveBuilderTemplateDTO();
         dto.name = 'Component Test Template';
@@ -70,8 +89,12 @@ private class WeaveTemplateBuilderServiceTest {
         dto.components.add(comp);
 
         Test.startTest();
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved = WeaveTemplateBuilderService.saveTemplate(dto);
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO loaded = WeaveTemplateBuilderService.loadTemplate(saved.id);
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved;
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO loaded;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveTemplate(dto);
+            loaded = WeaveTemplateBuilderService.loadTemplate(saved.id);
+        }
         Test.stopTest();
 
         System.assertEquals(1, loaded.components.size(), 'One component should be saved and loaded.');
@@ -81,6 +104,7 @@ private class WeaveTemplateBuilderServiceTest {
 
     @IsTest
     static void saveTemplate_savesQuery() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
         WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto = new WeaveBuilderDTOs.WeaveBuilderTemplateDTO();
         dto.name = 'Query Test Template';
@@ -93,8 +117,12 @@ private class WeaveTemplateBuilderServiceTest {
         dto.queries.add(q);
 
         Test.startTest();
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved = WeaveTemplateBuilderService.saveTemplate(dto);
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO loaded = WeaveTemplateBuilderService.loadTemplate(saved.id);
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved;
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO loaded;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveTemplate(dto);
+            loaded = WeaveTemplateBuilderService.loadTemplate(saved.id);
+        }
         Test.stopTest();
 
         System.assertEquals(1, loaded.queries.size(), 'One query should be saved and loaded.');
@@ -103,6 +131,7 @@ private class WeaveTemplateBuilderServiceTest {
 
     @IsTest
     static void saveTemplate_deletesChildren() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
         WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto = new WeaveBuilderDTOs.WeaveBuilderTemplateDTO();
         dto.name = 'Delete Test Template';
@@ -113,15 +142,25 @@ private class WeaveTemplateBuilderServiceTest {
         comp.region = 'Body';
         comp.displayOrder = 1;
         dto.components.add(comp);
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved = WeaveTemplateBuilderService.saveTemplate(dto);
+
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveTemplate(dto);
+        }
 
         Id compId = saved.components[0].id;
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO updateDto = WeaveTemplateBuilderService.loadTemplate(saved.id);
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO updateDto;
+        System.runAs(u) {
+            updateDto = WeaveTemplateBuilderService.loadTemplate(saved.id);
+        }
         updateDto.components.clear();
         updateDto.deletedComponentIds.add(compId);
 
         Test.startTest();
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO result = WeaveTemplateBuilderService.saveTemplate(updateDto);
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO result;
+        System.runAs(u) {
+            result = WeaveTemplateBuilderService.saveTemplate(updateDto);
+        }
         Test.stopTest();
 
         System.assertEquals(0, result.components.size(), 'Component should have been deleted.');
@@ -129,11 +168,14 @@ private class WeaveTemplateBuilderServiceTest {
 
     @IsTest
     static void deleteTemplate_removesConfig() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
         Weave_Template_Config__c template = createTemplate('Account');
 
         Test.startTest();
-        WeaveTemplateBuilderService.deleteTemplate(template.Id);
+        System.runAs(u) {
+            WeaveTemplateBuilderService.deleteTemplate(template.Id);
+        }
         Test.stopTest();
 
         List<Weave_Template_Config__c> remaining = [SELECT Id FROM Weave_Template_Config__c WHERE Id = :template.Id];
@@ -177,11 +219,15 @@ private class WeaveTemplateBuilderServiceTest {
 
     @IsTest
     static void getTemplates_returnsList() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
         createTemplate('Account');
 
         Test.startTest();
-        List<WeaveBuilderDTOs.WeaveBuilderTemplateSummaryDTO> templates = WeaveTemplateBuilderService.getTemplates();
+        List<WeaveBuilderDTOs.WeaveBuilderTemplateSummaryDTO> templates;
+        System.runAs(u) {
+            templates = WeaveTemplateBuilderService.getTemplates();
+        }
         Test.stopTest();
 
         System.assert(templates.size() >= 1, 'At least one template should be returned.');
@@ -204,6 +250,7 @@ private class WeaveTemplateBuilderServiceTest {
 
     @IsTest
     static void saveTemplate_withDynamicSegmentRecipient_roundTrips() {
+        User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
 
         Weave_Recipient_Segment__c seg = new Weave_Recipient_Segment__c(
@@ -228,8 +275,12 @@ private class WeaveTemplateBuilderServiceTest {
         dto.recipients = new List<WeaveBuilderDTOs.WeaveBuilderRecipientDTO>{ r };
 
         Test.startTest();
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved = WeaveTemplateBuilderService.saveTemplate(dto);
-        WeaveBuilderDTOs.WeaveBuilderTemplateDTO loaded = WeaveTemplateBuilderService.loadTemplate(saved.id);
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved;
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO loaded;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveTemplate(dto);
+            loaded = WeaveTemplateBuilderService.loadTemplate(saved.id);
+        }
         Test.stopTest();
 
         System.assertEquals(1, loaded.recipients.size(), 'One recipient should be saved.');

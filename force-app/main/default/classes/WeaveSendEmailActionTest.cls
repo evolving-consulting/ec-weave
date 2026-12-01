@@ -2,6 +2,11 @@
 @IsTest
 private class WeaveSendEmailActionTest {
 
+    @TestSetup
+    static void makeData() {
+        WeaveTestHelper.insertTestUser();
+    }
+
     // ── Test data helpers ─────────────────────────────────────────────────────
 
     private static Weave_Template_Config__c createActiveTemplate(String parentObject) {
@@ -82,6 +87,7 @@ private class WeaveSendEmailActionTest {
 
     @IsTest
     static void validContactAndTemplate_sendsSuccessfully() {
+        User u = WeaveTestHelper.getTestUser();
         Contact contact = new Contact(
             FirstName = 'Weave',
             LastName = 'Tester',
@@ -96,8 +102,10 @@ private class WeaveSendEmailActionTest {
         WeaveSendEmailAction.SendRequest req = buildRequest(template.Id, contact.Id);
 
         Test.startTest();
-        List<WeaveSendEmailAction.SendResult> results =
-            WeaveSendEmailAction.sendEmail(new List<WeaveSendEmailAction.SendRequest>{ req });
+        List<WeaveSendEmailAction.SendResult> results;
+        System.runAs(u) {
+            results = WeaveSendEmailAction.sendEmail(new List<WeaveSendEmailAction.SendRequest>{ req });
+        }
         Test.stopTest();
 
         System.assertEquals(1, results.size());
@@ -107,6 +115,7 @@ private class WeaveSendEmailActionTest {
 
     @IsTest
     static void bulkRequests_processedIndependently() {
+        User u = WeaveTestHelper.getTestUser();
         Contact c1 = new Contact(FirstName = 'Alice', LastName = 'One', Email = 'alice@example.com');
         Contact c2 = new Contact(FirstName = 'Bob',   LastName = 'Two', Email = 'bob@example.com');
         insert new List<Contact>{ c1, c2 };
@@ -121,7 +130,10 @@ private class WeaveSendEmailActionTest {
         };
 
         Test.startTest();
-        List<WeaveSendEmailAction.SendResult> results = WeaveSendEmailAction.sendEmail(requests);
+        List<WeaveSendEmailAction.SendResult> results;
+        System.runAs(u) {
+            results = WeaveSendEmailAction.sendEmail(requests);
+        }
         Test.stopTest();
 
         System.assertEquals(2, results.size(), 'Should return a result for each request.');
