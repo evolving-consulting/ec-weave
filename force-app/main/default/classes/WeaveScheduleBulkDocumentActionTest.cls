@@ -64,9 +64,11 @@ private class WeaveScheduleBulkDocumentActionTest {
         req.scheduledDateTime = null;
         req.outputType = 'Email';
 
+        List<WeaveScheduleBulkDocumentAction.ActionResult> results;
         Test.startTest();
-        List<WeaveScheduleBulkDocumentAction.ActionResult> results =
-            WeaveScheduleBulkDocumentAction.scheduleBulkSend(new List<WeaveScheduleBulkDocumentAction.ActionRequest>{ req });
+        System.runAs(u) {
+            results = WeaveScheduleBulkDocumentAction.scheduleBulkSend(new List<WeaveScheduleBulkDocumentAction.ActionRequest>{ req });
+        }
         Test.stopTest();
 
         System.assertEquals(1, results.size());
