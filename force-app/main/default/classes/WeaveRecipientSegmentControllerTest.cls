@@ -4,65 +4,88 @@ private class WeaveRecipientSegmentControllerTest {
 
     @TestSetup
     static void makeData() {
-        Weave_Recipient_Segment__c seg = new Weave_Recipient_Segment__c(
-            Name = 'Test Segment',
-            Object_API_Name__c = 'Contact',
-            Email_Field_API_Name__c = 'Email',
-            Name_Field_API_Name__c = 'Name',
-            Status__c = 'Active',
-            Description__c = 'Test'
-        );
-        insert seg;
+        User u = WeaveTestHelper.insertTestUser();
+        System.runAs(u) {
+            Weave_Recipient_Segment__c seg = new Weave_Recipient_Segment__c(
+                Name = 'Test Segment',
+                Object_API_Name__c = 'Contact',
+                Email_Field_API_Name__c = 'Email',
+                Name_Field_API_Name__c = 'Name',
+                Status__c = 'Active',
+                Description__c = 'Test'
+            );
+            insert seg;
 
-        Contact c = new Contact(
-            FirstName = 'Test',
-            LastName = 'Contact',
-            Email = 'test@example.com'
-        );
-        insert c;
+            Contact c = new Contact(
+                FirstName = 'Test',
+                LastName = 'Contact',
+                Email = 'test@example.com'
+            );
+            insert c;
+        }
     }
 
     @IsTest
     static void testGetActiveSegments_all() {
-        List<Weave_Recipient_Segment__c> results = WeaveRecipientSegmentController.getActiveSegments(null);
+        User u = WeaveTestHelper.getTestUser();
+        List<Weave_Recipient_Segment__c> results;
+        System.runAs(u) {
+            results = WeaveRecipientSegmentController.getActiveSegments(null);
+        }
         System.assert(!results.isEmpty(), 'Should return active segments');
         System.assertEquals('Test Segment', results[0].Name);
     }
 
     @IsTest
     static void testGetActiveSegments_filtered() {
-        List<Weave_Recipient_Segment__c> results = WeaveRecipientSegmentController.getActiveSegments('Contact');
+        User u = WeaveTestHelper.getTestUser();
+        List<Weave_Recipient_Segment__c> results;
+        System.runAs(u) {
+            results = WeaveRecipientSegmentController.getActiveSegments('Contact');
+        }
         System.assert(!results.isEmpty(), 'Should return segment for Contact');
         System.assertEquals('Contact', results[0].Object_API_Name__c);
     }
 
     @IsTest
     static void testGetActiveSegments_noMatch() {
-        List<Weave_Recipient_Segment__c> results = WeaveRecipientSegmentController.getActiveSegments('Opportunity');
+        User u = WeaveTestHelper.getTestUser();
+        List<Weave_Recipient_Segment__c> results;
+        System.runAs(u) {
+            results = WeaveRecipientSegmentController.getActiveSegments('Opportunity');
+        }
         System.assertEquals(0, results.size(), 'Should return empty for non-matching object');
     }
 
     @IsTest
     static void testSaveSegment_insert() {
+        User u = WeaveTestHelper.getTestUser();
         Weave_Recipient_Segment__c seg = new Weave_Recipient_Segment__c(
             Name = 'New Segment',
             Object_API_Name__c = 'Contact',
             Email_Field_API_Name__c = 'Email',
             Status__c = 'Active'
         );
-        Weave_Recipient_Segment__c saved = WeaveRecipientSegmentController.saveSegment(seg);
+        Weave_Recipient_Segment__c saved;
+        System.runAs(u) {
+            saved = WeaveRecipientSegmentController.saveSegment(seg);
+        }
         System.assertNotEquals(null, saved.Id);
     }
 
     @IsTest
     static void testSaveSegment_update() {
+        User u = WeaveTestHelper.getTestUser();
         Weave_Recipient_Segment__c seg = [
             SELECT Id, Name, Object_API_Name__c, Email_Field_API_Name__c, Name_Field_API_Name__c
             FROM Weave_Recipient_Segment__c
             LIMIT 1
         ];
         seg.Description__c = 'Updated';
-        Weave_Recipient_Segment__c updated = WeaveRecipientSegmentController.saveSegment(seg);
+        Weave_Recipient_Segment__c updated;
+        System.runAs(u) {
+            updated = WeaveRecipientSegmentController.saveSegment(seg);
+        }
         System.assertEquals(seg.Id, updated.Id);
     }
 
@@ -100,15 +123,23 @@ private class WeaveRecipientSegmentControllerTest {
 
     @IsTest
     static void testPreviewSegmentCount() {
+        User u = WeaveTestHelper.getTestUser();
         Weave_Recipient_Segment__c seg = [SELECT Id FROM Weave_Recipient_Segment__c LIMIT 1];
-        Integer count = WeaveRecipientSegmentController.previewSegmentCount(seg.Id);
+        Integer count;
+        System.runAs(u) {
+            count = WeaveRecipientSegmentController.previewSegmentCount(seg.Id);
+        }
         System.assert(count >= 0, 'Count should be non-negative');
     }
 
     @IsTest
     static void testResolveSegmentRecipients() {
+        User u = WeaveTestHelper.getTestUser();
         Weave_Recipient_Segment__c seg = [SELECT Id FROM Weave_Recipient_Segment__c LIMIT 1];
-        List<RecipientOptionDTO> opts = WeaveRecipientSegmentController.resolveSegmentRecipients(seg.Id);
+        List<RecipientOptionDTO> opts;
+        System.runAs(u) {
+            opts = WeaveRecipientSegmentController.resolveSegmentRecipients(seg.Id);
+        }
         System.assert(!opts.isEmpty(), 'Should resolve at least one recipient');
         System.assertEquals('test@example.com', opts[0].email);
         System.assertEquals('Segment', opts[0].sourceType);
