@@ -7,6 +7,56 @@
     <description>Grants end users access to send emails using Weave templates. Read access to all Weave template metadata; create access on Send Log and Scheduled Send. Does not grant Weave_Manage_Templates — that permission is for template builders only.</description>
     <fieldPermissions>
         <editable>false</editable>
+        <field>Weave_Signature_Placement__c.Collected_Value__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Placement__c.Field_Label__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Placement__c.H_In__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Placement__c.Page__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Placement__c.Role__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Placement__c.Signer__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Placement__c.Type__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Placement__c.W_In__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Placement__c.X_In__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Placement__c.Y_In__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
         <field>Weave_Brand__c.API_Name__c</field>
         <readable>true</readable>
     </fieldPermissions>

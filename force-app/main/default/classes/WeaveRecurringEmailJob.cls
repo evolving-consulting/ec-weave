@@ -16,7 +16,7 @@ public with sharing class WeaveRecurringEmailJob implements Schedulable {
     public void execute(SchedulableContext ctx) {
         List<Weave_Scheduled_Send__c> rows = [
             SELECT Id, Status__c, Template__c, Record_Id__c, Filter_Clause__c,
-                   Recurring_Config__c, Records_Sent__c, Batch_Size__c,
+                   Recurring_Config__c, Records_Sent__c, Batch_Size__c, Job_Name__c,
                    Template__r.Parent_Object_API_Name__c
             FROM Weave_Scheduled_Send__c
             WHERE Id = :scheduledSendId WITH USER_MODE LIMIT 1

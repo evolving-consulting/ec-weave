@@ -784,4 +784,37 @@ private class WeaveTplBuilderCtrlCoverageTest {
         Test.stopTest();
         System.assertNotEquals(null, res);
     }
+
+    // ── success paths (Template__c is non-updateable: only Job_Name__c is re-sent) ──
+
+    @IsTest
+    static void createScheduledSend_bulk_createsRecordAndJobName() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Template_Config__c t = insertTemplate(u, 'Sched OK', null);
+        Id sendId;
+        System.runAs(u) {
+            sendId = WeaveTemplateBuilderController.createScheduledSend(t.Id, futureIso(), 'Bulk', null, null, 'Email');
+        }
+        System.runAs(u) {
+            Weave_Scheduled_Send__c r = [SELECT Status__c, Send_Type__c, Job_Name__c FROM Weave_Scheduled_Send__c WHERE Id = :sendId];
+            System.assertEquals('Pending', r.Status__c);
+            System.assertEquals('Bulk', r.Send_Type__c);
+            System.assert(r.Job_Name__c.startsWith('WeaveSend_'), r.Job_Name__c);
+        }
+    }
+
+    @IsTest
+    static void createBulkSend_once_createsRecordAndJobName() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Template_Config__c t = insertTemplate(u, 'Bulk Once OK', null);
+        Id sendId;
+        System.runAs(u) {
+            sendId = WeaveTemplateBuilderController.createBulkSend(bulkJson(t.Id, 'once', futureIso(), null));
+        }
+        System.runAs(u) {
+            Weave_Scheduled_Send__c r = [SELECT Status__c, Job_Name__c FROM Weave_Scheduled_Send__c WHERE Id = :sendId];
+            System.assertEquals('Pending', r.Status__c);
+            System.assert(r.Job_Name__c.startsWith('WeaveBulk_'), r.Job_Name__c);
+        }
+    }
 }

@@ -202,7 +202,8 @@ public with sharing class WeaveTemplateBuilderController {
         System.schedule(jobName, cronStr, new WeaveScheduledEmailJob(rec.Id));
 
         rec.Job_Name__c = jobName;
-        update as user rec;
+        // Template__c is not updateable after insert: update only the changed field.
+        update as user new Weave_Scheduled_Send__c(Id = rec.Id, Job_Name__c = jobName);
         return rec.Id;
     }
 
@@ -440,7 +441,8 @@ public with sharing class WeaveTemplateBuilderController {
             + ' ' + scheduledDt.day() + ' ' + scheduledDt.month() + ' ? ' + scheduledDt.year();
         System.schedule(jobName, cronStr, new WeaveScheduledEmailJob(rec.Id));
         rec.Job_Name__c = jobName;
-        update as user rec;
+        // Template__c is not updateable after insert: update only the changed field.
+        update as user new Weave_Scheduled_Send__c(Id = rec.Id, Job_Name__c = jobName);
         return rec.Id;
         } catch (AuraHandledException e) {
             throw e;

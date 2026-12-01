@@ -328,4 +328,225 @@ private class WeaveSignatureCoverageTest {
         }
         System.assert(result.startsWith('Error:'), 'Got: ' + result);
     }
+
+    // ── createRequest (restored after update-as-user fix) ─────────────────────
+
+    @IsTest
+    static void createRequest_parallel_sendsAllSignersAndBuildsPlacements() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req;
+        System.runAs(u) {
+            Test.startTest();
+            req = WeaveSignatureService.createRequest(template().Id, acct().Id, null, 'Parallel', 14,
+                new List<WeaveSignatureService.SignerInput>{ input('Buyer One', 'Buyer', 1), input('Seller One', 'Seller', 2) });
+            Test.stopTest();
+        }
+        System.runAs(u) {
+            System.assertEquals('Sent', [SELECT Status__c FROM Weave_Signature_Request__c WHERE Id = :req.Id].Status__c);
+            for (Weave_Signer__c sg : [SELECT Status__c, PIN_Hash__c, PIN_Expiry__c, Sent_At__c FROM Weave_Signer__c WHERE Signature_Request__c = :req.Id]) {
+                System.assertEquals('Sent', sg.Status__c);
+                System.assertNotEquals(null, sg.PIN_Hash__c);
+                System.assertNotEquals(null, sg.PIN_Expiry__c);
+                System.assertNotEquals(null, sg.Sent_At__c);
+            }
+            Set<String> types = new Set<String>();
+            for (Weave_Signature_Placement__c p : [SELECT Type__c FROM Weave_Signature_Placement__c WHERE Signature_Request__c = :req.Id]) types.add(p.Type__c);
+            System.assert(types.contains('Full'), 'Types: ' + types);
+            System.assert(types.contains('DatePick'), 'Types: ' + types);
+        }
+    }
+
+    @IsTest
+    static void createRequest_sequential_sendsOnlyFirstSigner() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req;
+        System.runAs(u) {
+            Test.startTest();
+            req = WeaveSignatureService.createRequest(template().Id, acct().Id, null, 'Sequential', null,
+                new List<WeaveSignatureService.SignerInput>{ input('Second Signer', 'Seller', 2), input('First Signer', 'Buyer', 1) });
+            Test.stopTest();
+        }
+        System.runAs(u) {
+            System.assertEquals('Sent',    [SELECT Status__c FROM Weave_Signer__c WHERE Signature_Request__c = :req.Id AND Name = 'First Signer'].Status__c);
+            System.assertEquals('Pending', [SELECT Status__c FROM Weave_Signer__c WHERE Signature_Request__c = :req.Id AND Name = 'Second Signer'].Status__c);
+        }
+    }
+
+    @IsTest
+    static void createRequest_missingInputs_throw() {
+        User u = WeaveTestHelper.getTestUser();
+        System.runAs(u) {
+            List<WeaveSignatureService.SignerInput> one = new List<WeaveSignatureService.SignerInput>{ input('A B', 'Buyer', 1) };
+            Boolean t1 = false, t2 = false, t3 = false;
+            try { WeaveSignatureService.createRequest(null, acct().Id, null, null, null, one); } catch (AuraHandledException e) { t1 = true; }
+            try { WeaveSignatureService.createRequest(template().Id, null, null, null, null, one); } catch (AuraHandledException e) { t2 = true; }
+            try { WeaveSignatureService.createRequest(template().Id, acct().Id, null, null, null, null); } catch (AuraHandledException e) { t3 = true; }
+            System.assert(t1 && t2 && t3, 'All three validations should throw');
+        }
+    }
+
+    // ── validateAndOpenPin success / failure ──────────────────────────────────
+
+    @IsTest
+    static void validateAndOpenPin_correctPin_opensSigner() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signer__c s;
+        String result;
+        System.runAs(u) {
+            Weave_Signature_Request__c req = newRequest('Sent', 'Parallel');
+            s = newSigner(req.Id, 'Pin Ok', 'Buyer', 'Sent', 1);
+            result = WeaveSignatureService.validateAndOpenPin(s.Id, PIN);
+        }
+        System.assertEquals('OK', result);
+        System.runAs(u) {
+            Weave_Signer__c r = [SELECT Status__c, Opened_At__c, PIN_Attempts__c FROM Weave_Signer__c WHERE Id = :s.Id];
+            System.assertEquals('Opened', r.Status__c);
+            System.assertNotEquals(null, r.Opened_At__c);
+            System.assertEquals(0, r.PIN_Attempts__c);
+        }
+    }
+
+    @IsTest
+    static void validateAndOpenPin_wrongPin_incrementsAttempts() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signer__c s;
+        String result;
+        System.runAs(u) {
+            Weave_Signature_Request__c req = newRequest('Sent', 'Parallel');
+            s = newSigner(req.Id, 'Pin Bad', 'Buyer', 'Sent', 1);
+            result = WeaveSignatureService.validateAndOpenPin(s.Id, '000000');
+        }
+        System.assertEquals('Incorrect PIN. 2 attempt(s) remaining.', result);
+        System.runAs(u) {
+            System.assertEquals(1, [SELECT PIN_Attempts__c FROM Weave_Signer__c WHERE Id = :s.Id].PIN_Attempts__c);
+        }
+    }
+
+    @IsTest
+    static void validateAndOpenPin_tooManyAttempts_locksOut() {
+        User u = WeaveTestHelper.getTestUser();
+        String result;
+        System.runAs(u) {
+            Weave_Signature_Request__c req = newRequest('Sent', 'Parallel');
+            Weave_Signer__c s = newSigner(req.Id, 'Pin Locked', 'Buyer', 'Sent', 1);
+            s.PIN_Attempts__c = 3;
+            update s;
+            result = WeaveSignatureService.validateAndOpenPin(s.Id, PIN);
+        }
+        System.assertEquals('Maximum PIN attempts exceeded. Contact the sender.', result);
+    }
+
+    @IsTest
+    static void controller_validToken_verifiesPinAndLoadsPlacements() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signer__c s;
+        System.runAs(u) {
+            Weave_Signature_Request__c req = newRequest('Sent', 'Parallel');
+            s = newSigner(req.Id, 'Ctrl Signer', 'Buyer', 'Sent', 1);
+            newPlacement(req.Id, s.Id, 'Full', 'Buyer', null);
+            newPlacement(req.Id, s.Id, 'Field', 'Buyer', 'Favorite Color');
+        }
+        WeaveSignatureController ctrl;
+        System.runAs(u) {
+            setPage(token(s.Id, PIN, null));
+            ctrl = new WeaveSignatureController();
+        }
+        System.assertEquals(true, ctrl.isPinVerified, 'Error: ' + ctrl.errorMessage);
+        System.assertEquals('Ctrl Signer', ctrl.signerName);
+        System.assertNotEquals('[]', ctrl.placementsJson);
+    }
+
+    // ── submitSignatures + finalizeDocument ───────────────────────────────────
+
+    @IsTest
+    static void submitSignatures_collectsValuesAndFinalizesWhenLastSigner() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req;
+        Weave_Signer__c s;
+        System.runAs(u) {
+            req = newRequest('Sent', 'Parallel');
+            s   = newSigner(req.Id, 'Only Signer', 'Buyer', 'Opened', 1);
+            newPlacement(req.Id, s.Id, 'Full',     'Buyer', null);
+            newPlacement(req.Id, s.Id, 'Initials', 'Buyer', null);
+            newPlacement(req.Id, s.Id, 'Date',     'Buyer', null);
+            newPlacement(req.Id, s.Id, 'DatePick', 'Buyer', null);
+            newPlacement(req.Id, s.Id, 'Field',    'Buyer', 'Favorite Color');
+        }
+        String result;
+        System.runAs(u) {
+            Test.startTest();
+            result = WeaveSignatureController.submitSignatures(
+                String.valueOf(s.Id),
+                '{"buyer:full":"data:image/png;base64,AAA","buyer:initials":"data:image/png;base64,BBB","buyer:datepick":"2026-12-25"}',
+                '{"favorite color":"Blue"}');
+            Test.stopTest();
+        }
+        System.assertEquals('OK', result);
+        System.runAs(u) {
+            System.assertEquals('Signed', [SELECT Status__c FROM Weave_Signer__c WHERE Id = :s.Id].Status__c);
+            Map<String, String> vals = new Map<String, String>();
+            for (Weave_Signature_Placement__c p : [SELECT Type__c, Collected_Value__c FROM Weave_Signature_Placement__c WHERE Signature_Request__c = :req.Id]) {
+                vals.put(p.Type__c, p.Collected_Value__c);
+            }
+            System.assertEquals('data:image/png;base64,AAA', vals.get('Full'));
+            System.assertEquals('2026-12-25', vals.get('DatePick'));
+            System.assertEquals('Blue', vals.get('Field'));
+            System.assertNotEquals(null, vals.get('Date'));
+            Weave_Signature_Request__c r = [SELECT Status__c, Completed_Date__c, Final_Content_Version_Id__c FROM Weave_Signature_Request__c WHERE Id = :req.Id];
+            System.assertEquals('Completed', r.Status__c);
+            System.assertNotEquals(null, r.Completed_Date__c);
+            System.assertNotEquals(null, r.Final_Content_Version_Id__c);
+        }
+    }
+
+    @IsTest
+    static void submitSignatures_sequential_advancesToNextSigner() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req;
+        Weave_Signer__c first;
+        Weave_Signer__c second;
+        System.runAs(u) {
+            req    = newRequest('Sent', 'Sequential');
+            first  = newSigner(req.Id, 'Seq First', 'Buyer', 'Opened', 1);
+            second = newSigner(req.Id, 'Seq Second', 'Seller', 'Pending', 2);
+        }
+        String result;
+        System.runAs(u) {
+            Test.startTest();
+            result = WeaveSignatureController.submitSignatures(String.valueOf(first.Id), '{}', '{}');
+            Test.stopTest();
+        }
+        System.assertEquals('OK', result);
+        System.runAs(u) {
+            System.assertEquals('Sent', [SELECT Status__c FROM Weave_Signer__c WHERE Id = :second.Id].Status__c);
+            System.assertEquals('Sent', [SELECT Status__c FROM Weave_Signature_Request__c WHERE Id = :req.Id].Status__c);
+        }
+    }
+
+    @IsTest
+    static void finalizeDocument_withCollectedValues_completesRequest() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req;
+        System.runAs(u) {
+            req = newRequest('Sent', 'Parallel');
+            Weave_Signer__c s = newSigner(req.Id, 'Final Signer', 'Buyer', 'Signed', 1);
+            s.Signed_At__c = DateTime.now();
+            update s;
+            Weave_Signature_Placement__c p1 = newPlacement(req.Id, s.Id, 'Full', 'Buyer', null);
+            p1.Collected_Value__c = 'data:image/png;base64,AAA';
+            Weave_Signature_Placement__c p2 = newPlacement(req.Id, s.Id, 'Field', 'Buyer', 'Favorite Color');
+            p2.Collected_Value__c = 'Green <b>';
+            update new List<Weave_Signature_Placement__c>{ p1, p2 };
+        }
+        System.runAs(u) {
+            Test.startTest();
+            WeaveSignatureService.finalizeDocument(req.Id);
+            Test.stopTest();
+        }
+        System.runAs(u) {
+            Weave_Signature_Request__c r = [SELECT Status__c, Final_Content_Version_Id__c FROM Weave_Signature_Request__c WHERE Id = :req.Id];
+            System.assertEquals('Completed', r.Status__c);
+            System.assertNotEquals(null, r.Final_Content_Version_Id__c);
+        }
+    }
 }

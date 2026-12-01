@@ -13,6 +13,7 @@
             <value><fullName>Sent</fullName><default>false</default><label>Sent</label></value>
             <value><fullName>Cancelled</fullName><default>false</default><label>Cancelled</label></value>
             <value><fullName>Failed</fullName><default>false</default><label>Failed</label></value>
+            <value><fullName>Complete</fullName><default>false</default><label>Complete</label></value>
             <value><fullName>Partial</fullName><default>false</default><label>Partial</label></value>
         </valueSetDefinition>
     </valueSet>
