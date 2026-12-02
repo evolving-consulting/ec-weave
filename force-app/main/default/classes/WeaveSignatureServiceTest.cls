@@ -368,4 +368,31 @@ private class WeaveSignatureServiceTest {
         System.assertEquals('Approver', si.role);
         System.assertEquals(2, si.signOrder);
     }
+
+    // ── buildSigningUrl ───────────────────────────────────────────────────────
+
+    @IsTest
+    static void buildSigningUrl_usesConfiguredSiteUrl() {
+        insert new Weave_Signature_Config__c(
+            Signature_Site_URL__c = 'https://example.my.site.com/'
+        );
+        String url = WeaveSignatureService.buildSigningUrl('abc=');
+        System.assertEquals('https://example.my.site.com/apex/WeaveSignaturePage?token=abc%3D', url, 'Site URL + page path + encoded token');
+    }
+
+    @IsTest
+    static void buildSigningUrl_fullPageUrlNotDuplicated() {
+        insert new Weave_Signature_Config__c(
+            Signature_Site_URL__c = 'https://example.vf.force.com/apex/WeaveSignaturePage'
+        );
+        String url = WeaveSignatureService.buildSigningUrl('t');
+        System.assertEquals('https://example.vf.force.com/apex/WeaveSignaturePage?token=t', url, 'Full page URL used as-is');
+    }
+
+    @IsTest
+    static void buildSigningUrl_noConfig_hasHostAndToken() {
+        String url = WeaveSignatureService.buildSigningUrl('t');
+        System.assert(url.startsWith('https://'), 'Must never produce a host-less URL: ' + url);
+        System.assert(url.endsWith('/apex/WeaveSignaturePage?token=t'), 'Page path + token expected');
+    }
 }
