@@ -91,7 +91,7 @@
                   onclick={handleToggleRelGroup}
                 >
                   <span class="qed-rel-group-label">{group.groupLabel} &rarr;</span>
-                  <span class="qed-rel-toggle">{group.expanded ? '▾' : '▸'}</span>
+                  <span class="qed-rel-toggle">{group.toggleIcon}</span>
                 </button>
                 <template if:true={group.expanded}>
                   <div class="qed-field-list qed-rel-field-list">

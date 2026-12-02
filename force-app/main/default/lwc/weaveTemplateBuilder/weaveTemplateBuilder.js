@@ -396,6 +396,8 @@ export default class WeaveTemplateBuilder extends LightningElement {
   get brandHeaderEditorIsHtml() { return this.brandHeaderEditorMode === 'HTML Source'; }
   get brandFooterEditorIsRich() { return this.brandFooterEditorMode === 'Visual'; }
   get brandFooterEditorIsHtml() { return this.brandFooterEditorMode === 'HTML Source'; }
+  get brandHeaderToggleLabel() { return this.brandHeaderEditorIsRich ? '<> HTML Source' : 'Rich Text'; }
+  get brandFooterToggleLabel() { return this.brandFooterEditorIsRich ? '<> HTML Source' : 'Rich Text'; }
 
   get hasBrandImages() { return (this.brandImages || []).length > 0; }
   get brandImagesWithUrls() { return (this.brandImages || []).filter(img => img.publicUrl); }

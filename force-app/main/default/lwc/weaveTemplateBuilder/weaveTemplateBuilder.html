@@ -1289,7 +1289,7 @@
                 <div class="section-label-row">
                   <span class="section-label">Brand Header</span>
                   <button class="btn-toggle-editor" onclick={handleBrandHeaderModeToggle}>
-                    {brandHeaderEditorIsRich ? '&lt;&gt; HTML Source' : 'Rich Text'}
+                    {brandHeaderToggleLabel}
                   </button>
                 </div>
                 <template if:true={brandHeaderEditorIsRich}>
@@ -1307,7 +1307,7 @@
                 <div class="section-label-row">
                   <span class="section-label">Brand Footer</span>
                   <button class="btn-toggle-editor" onclick={handleBrandFooterModeToggle}>
-                    {brandFooterEditorIsRich ? '&lt;&gt; HTML Source' : 'Rich Text'}
+                    {brandFooterToggleLabel}
                   </button>
                 </div>
                 <template if:true={brandFooterEditorIsRich}>
