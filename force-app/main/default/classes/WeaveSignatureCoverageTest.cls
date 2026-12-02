@@ -235,7 +235,41 @@ private class WeaveSignatureCoverageTest {
         }
         Test.stopTest();
         System.assertEquals(true, ctrl.isTerminal);
-        System.assertEquals('This signature request is completed.', ctrl.errorMessage);
+        System.assertEquals('completed', ctrl.terminalKind);
+        System.assertEquals(true, ctrl.isCompletedTerminal);
+        System.assert(ctrl.errorMessage.containsIgnoreCase('completed'), ctrl.errorMessage);
+    }
+
+    @IsTest
+    static void constructor_declinedRequest_isTerminalDeclined() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signer__c s;
+        System.runAs(u) {
+            s = newSigner(newRequest('Declined', 'Parallel').Id, 'Ctrl Declined', 'Buyer', 'Sent', 1);
+        }
+        setPage(token(s.Id, PIN, null));
+        WeaveSignatureController ctrl;
+        Test.startTest();
+        System.runAs(u) {
+            ctrl = new WeaveSignatureController();
+        }
+        Test.stopTest();
+        System.assertEquals(true, ctrl.isTerminal);
+        System.assertEquals('declined', ctrl.terminalKind);
+        System.assertEquals(false, ctrl.isCompletedTerminal);
+    }
+
+    @IsTest
+    static void renderInk_vectorMarker_drawsBlocksNotImage() {
+        String html = WeaveSignatureService.renderInk('data:image/png;base64,AAAA\n#VEC:10,4|0:0-1,5-6;2:3-9', 2.5, 0.75);
+        System.assert(html.contains('position:absolute'), html);
+        System.assert(!html.contains('<img'), 'Vector ink must not use an <img>');
+    }
+
+    @IsTest
+    static void renderInk_noVector_fallsBackToImage() {
+        String html = WeaveSignatureService.renderInk('data:image/png;base64,AAAA', 2.5, 0.75);
+        System.assert(html.contains('<img'), html);
     }
 
     // ── submitSignatures ──────────────────────────────────────────────────────

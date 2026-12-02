@@ -1099,7 +1099,7 @@
               <div class="tab-panel-header">
                 <h3 class="tab-section-title">Brand Colors</h3>
               </div>
-              <p class="tab-panel-desc">Set primary and secondary brand colors used in email templates via &#123;&#123;Brand.PrimaryColor&#125;&#125; and &#123;&#123;Brand.SecondaryColor&#125;&#125;.</p>
+              <p class="tab-panel-desc">Two colors drive the whole brand: the <strong>primary</strong> color (headers, titles, table heads, main buttons) and the <strong>accent</strong> color (highlights, secondary buttons, dividers). Everything else stays neutral. Available in templates as &#123;&#123;Brand.PrimaryColor&#125;&#125; and &#123;&#123;Brand.SecondaryColor&#125;&#125;.</p>
               <div class="form-section">
                 <div class="brand-color-grid">
                   <div class="brand-color-field">
@@ -1116,7 +1116,7 @@
                     <div class="color-preview-bar" style={draftBrand.primaryColorStyle}></div>
                   </div>
                   <div class="brand-color-field">
-                    <label class="brand-color-label">Secondary Color</label>
+                    <label class="brand-color-label">Accent Color</label>
                     <div class="brand-color-row">
                       <input type="color" class="color-picker-input"
                         value={draftBrand.secondaryColor}
@@ -1127,6 +1127,36 @@
                         data-field="secondaryColor" onchange={handleBrandFieldChange}></lightning-input>
                     </div>
                     <div class="color-preview-bar" style={draftBrand.secondaryColorStyle}></div>
+                  </div>
+                </div>
+                <p class="brand-preview-eyebrow">Used everywhere</p>
+                <div class="brand-preview-grid" style={brandPreviewStyle}>
+                  <div class="bp-card">
+                    <div class="bp-head bp-primary"><span class="bp-logo">{brandPreviewInitial}</span><span class="bp-name">{brandPreviewName}</span></div>
+                    <div class="bp-body">
+                      <span class="bp-line"></span><span class="bp-line bp-short"></span>
+                      <span class="bp-btn bp-accent">Review renewal</span>
+                    </div>
+                    <div class="bp-foot"><span class="bp-rule bp-accent"></span><span class="bp-small">123 Harbor Way · Unsubscribe</span></div>
+                    <span class="bp-tag">EMAIL</span>
+                  </div>
+                  <div class="bp-card">
+                    <div class="bp-pdf-head"><span class="bp-pdf-name">{brandPreviewName}</span><span class="bp-small">Proposal</span></div>
+                    <div class="bp-rule bp-primary-rule"></div>
+                    <div class="bp-body">
+                      <span class="bp-line"></span><span class="bp-line bp-short"></span>
+                      <div class="bp-table"><div class="bp-th bp-primary"></div><div class="bp-tr"></div><div class="bp-tr"></div></div>
+                    </div>
+                    <span class="bp-tag">PDF</span>
+                  </div>
+                  <div class="bp-card">
+                    <div class="bp-head bp-primary"><span class="bp-logo">{brandPreviewInitial}</span><span class="bp-name">{brandPreviewName}</span></div>
+                    <div class="bp-body">
+                      <span class="bp-line"></span><span class="bp-line bp-short"></span>
+                      <div class="bp-sign bp-accent-border"></div>
+                      <span class="bp-btn bp-primary">Sign document</span>
+                    </div>
+                    <span class="bp-tag">SIGNING PAGE</span>
                   </div>
                 </div>
               </div>
@@ -2310,6 +2340,9 @@
                 placeholder="e.g. My_Template_Copy"
               ></lightning-input>
             </div>
+            <template if:true={cloneError}>
+              <div class="error-banner" role="alert"><span>{cloneError}</span></div>
+            </template>
             <div class="form-row">
               <lightning-combobox
                 label="Template Output Type"

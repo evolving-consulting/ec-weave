@@ -275,6 +275,7 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track cloneSourceId = null;
   @track cloneName = '';
   @track cloneApiName = '';
+  @track cloneError = null;
   @track cloneOutputType = 'Email';
   @track isCloning = false;
   @track schedulerStatus = null;
@@ -315,7 +316,42 @@ export default class WeaveTemplateBuilder extends LightningElement {
 
   connectedCallback() {
     this.loadData();
+    // Keep the library current when templates are created elsewhere (another tab, Flow, import).
+    this._onVisible = () => { if (document.visibilityState === 'visible') this._refreshTemplates(); };
+    document.addEventListener('visibilitychange', this._onVisible);
+    window.addEventListener('focus', this._onVisible);
+    // eslint-disable-next-line @lwc/lwc/no-async-operation
+    this._poll = setInterval(() => { if (document.visibilityState === 'visible') this._refreshTemplates(); }, 30000);
     Promise.resolve(isSandboxOrg()).then(v => { this.isSandbox = v === true; }).catch(() => { this.isSandbox = false; });
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('visibilitychange', this._onVisible);
+    window.removeEventListener('focus', this._onVisible);
+    clearInterval(this._poll);
+  }
+
+  // Silent template-list refresh (no spinner, never touches an open editor/modal).
+  _refreshTemplates() {
+    if (!this.isLibraryView || this.showCloneModal) return Promise.resolve();
+    return getTemplates()
+      .then(templates => { this.templates = this._mapTemplates(templates); })
+      .catch(() => { /* silent: next refresh will retry */ });
+  }
+
+  _mapTemplates(templates) {
+    const objMap = {};
+    (this.objectOptions || []).forEach(o => {
+      const m = /^(.*) \(([^)]+)\)$/.exec(o.label);
+      objMap[o.value] = m ? m[1] : o.label;
+    });
+    return (templates || []).map(t => ({
+      ...t,
+      statusClass: statusPillClass(t.status),
+      statusLabel: t.status || 'Draft',
+      parentObjectLabel: objMap[t.parentObjectApiName] || t.parentObjectApiName || '',
+      lastModifiedDisplay: t.lastModifiedDate ? new Date(t.lastModifiedDate).toLocaleString() : ''
+    }));
   }
 
   loadData() {
@@ -426,6 +462,13 @@ export default class WeaveTemplateBuilder extends LightningElement {
   get brandFilterTabClassInactive() { return 'filter-tab' + (this.brandFilter === 'inactive' ? ' filter-tab_active' : ''); }
 
   get brandTabClass_identity() { return 'editor-tab' + (this.brandActiveTab === 'identity' ? ' editor-tab_active' : ''); }
+  get brandPreviewStyle() {
+    const hex = v => (/^#[0-9a-fA-F]{3,8}$/.test(v || '') ? v : null);
+    const b = this.draftBrand || {};
+    return `--bp-primary:${hex(b.primaryColor) || '#1f3550'};--bp-accent:${hex(b.secondaryColor) || '#8bbfc4'};`;
+  }
+  get brandPreviewName() { return (this.draftBrand && (this.draftBrand.displayName || this.draftBrand.name)) || 'Your Brand'; }
+  get brandPreviewInitial() { return this.brandPreviewName.charAt(0).toUpperCase(); }
   get brandTabClass_colors()   { return 'editor-tab' + (this.brandActiveTab === 'colors'   ? ' editor-tab_active' : ''); }
   get brandTabClass_contact()  { return 'editor-tab' + (this.brandActiveTab === 'contact'  ? ' editor-tab_active' : ''); }
   get brandTabClass_assets()   { return 'editor-tab' + (this.brandActiveTab === 'assets'   ? ' editor-tab_active' : ''); }
@@ -1299,25 +1342,39 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const tmpl = this.templates.find(t => t.id === templateId);
     this.cloneSourceId = templateId;
     this.cloneName = (tmpl ? tmpl.name : '') + ' (Copy)';
-    this.cloneApiName = '';
-    this.cloneOutputType = tmpl?.outputType || 'Email';
+    this.cloneApiName = this._slugApi(this.cloneName);
+    this.cloneError = null;
+    this.cloneOutputType = tmpl?.templateOutputType || 'Email';
+    this._cloneApiTouched = false;
     this.showCloneModal = true;
+  }
+
+  _slugApi(name) {
+    let api = (name || '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!api) return '';
+    if (/^[0-9]/.test(api)) api = 'T_' + api;
+    return api.substring(0, 60);
   }
 
   handleCloneFieldChange(event) {
     const field = event.target.dataset.field;
-    this[field] = event.detail.value;
+    const value = event.detail.value;
+    this[field] = value;
+    this.cloneError = null;
+    // Keep API name in step with the name until the user edits it by hand.
+    if (field === 'cloneName' && !this._cloneApiTouched) this.cloneApiName = this._slugApi(value);
+    if (field === 'cloneApiName') this._cloneApiTouched = true;
   }
 
   handleCloneModalClose() { this.showCloneModal = false; }
 
   handleCloneConfirm() {
     if (!this.cloneName || !this.cloneApiName) {
-      this.errorMessage = 'Name and API Name are required to clone.';
+      this.cloneError = 'Name and API Name are required to clone.';
       return;
     }
     this.isCloning = true;
-    this.errorMessage = null;
+    this.cloneError = null;
     cloneTemplate({
       templateId: this.cloneSourceId,
       newName: this.cloneName,
@@ -1330,7 +1387,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
         this.loadData();
         this.loadTemplateById(newTemplateId);
       })
-      .catch(err => { this.errorMessage = this.extractError(err); })
+      .catch(err => { this.cloneError = this.extractError(err); })
       .finally(() => { this.isCloning = false; });
   }
 
@@ -2237,6 +2294,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     this.isBrandEditing = false;
     this.errorMessage = null;
     if (view === 'brands') this._refreshBrands();
+    if (view === 'templates') this._refreshTemplates();
     if (view === 'scheduler') this.loadSchedulerStatus();
   }
 

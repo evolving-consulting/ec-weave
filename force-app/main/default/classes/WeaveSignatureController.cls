@@ -16,6 +16,10 @@ global without sharing class WeaveSignatureController {
     public Boolean isPinVerified { get; private set; }
     public Boolean isAlreadySigned { get; private set; }
     public Boolean isTerminal   { get; private set; }
+    // completed | declined | canceled | expired | invalid — drives the closed-transaction screen
+    public String terminalKind  { get; private set; }
+    public String terminalTitle { get; private set; }
+    public Boolean isCompletedTerminal { get { return terminalKind == 'completed'; } }
     public Id signerId          { get; private set; }
     public String signerIdStr   { get; private set; }
 
@@ -39,6 +43,8 @@ global without sharing class WeaveSignatureController {
         isPinVerified   = false;
         isAlreadySigned = false;
         isTerminal      = false;
+        terminalKind    = 'invalid';
+        terminalTitle   = 'Link unavailable';
         errorMessage    = '';
         placementsJson  = '[]';
         formFieldsJson  = '[]';
@@ -102,9 +108,24 @@ global without sharing class WeaveSignatureController {
                 : 'Document';
 
             String reqStatus = s.Signature_Request__r.Status__c;
-            if (reqStatus == 'Canceled' || reqStatus == 'Expired' || reqStatus == 'Completed') {
-                errorMessage  = 'This signature request is ' + reqStatus.toLowerCase() + '.';
-                isTerminal    = true;
+            if (reqStatus == 'Completed') {
+                setTerminal('completed', 'Transaction completed',
+                    'This transaction has been completed. The document is no longer available to view or sign.');
+                return;
+            }
+            if (reqStatus == 'Declined' || s.Status__c == 'Declined') {
+                setTerminal('declined', 'Transaction declined',
+                    'This transaction was declined and can no longer be completed. Please contact the sender.');
+                return;
+            }
+            if (reqStatus == 'Canceled') {
+                setTerminal('canceled', 'Transaction canceled',
+                    'This transaction was canceled by the sender and can no longer be completed. Please contact the sender.');
+                return;
+            }
+            if (reqStatus == 'Expired') {
+                setTerminal('expired', 'Transaction expired',
+                    'This transaction has expired and can no longer be completed. Please contact the sender.');
                 return;
             }
             if (s.Status__c == 'Signed') {
@@ -113,8 +134,8 @@ global without sharing class WeaveSignatureController {
                 return;
             }
             if (s.Status__c == 'Canceled') {
-                errorMessage = 'Your signing invitation has been canceled.';
-                isTerminal   = true;
+                setTerminal('canceled', 'Invitation canceled',
+                    'Your signing invitation was canceled and can no longer be completed. Please contact the sender.');
                 return;
             }
 
@@ -126,6 +147,13 @@ global without sharing class WeaveSignatureController {
             errorMessage = 'An error occurred loading this signing link.';
             isTerminal   = true;
         }
+    }
+
+    private void setTerminal(String kind, String title, String message) {
+        terminalKind  = kind;
+        terminalTitle = title;
+        errorMessage  = message;
+        isTerminal    = true;
     }
 
     private void applyBrand(Id brandId) {
@@ -251,7 +279,11 @@ global without sharing class WeaveSignatureController {
             if (signers.isEmpty()) return 'Error: Signer not found.';
             Weave_Signer__c signer = signers[0];
             if (signer.Status__c == 'Signed') return 'Already signed.';
-            if (signer.Signature_Request__r.Status__c == 'Canceled') return 'Error: Request has been canceled.';
+            String rs = signer.Signature_Request__r.Status__c;
+            if (rs == 'Canceled') return 'Error: Request has been canceled.';
+            if (rs == 'Declined' || rs == 'Expired' || rs == 'Completed') {
+                return 'Error: This request is ' + rs.toLowerCase() + ' and can no longer be signed.';
+            }
 
             Map<String,Object> sigs       = (Map<String,Object>) JSON.deserializeUntyped(signaturesJson);
             Map<String,Object> formValues = (Map<String,Object>) JSON.deserializeUntyped(formValuesJson);
@@ -287,6 +319,8 @@ global without sharing class WeaveSignatureController {
             // Stamp IP from page parameter (passed from JS)
             signer.Status__c   = 'Signed';
             signer.Signed_At__c = DateTime.now();
+            String ip = clientIp();
+            if (String.isNotBlank(ip)) signer.IP_Address__c = ip;
             update signer;
 
             checkAndFinalize(signer.Signature_Request__c, signer.Signature_Request__r.Signing_Mode__c);
@@ -294,6 +328,20 @@ global without sharing class WeaveSignatureController {
         } catch (Exception e) {
             return 'Error: ' + e.getMessage();
         }
+    }
+
+    // Best-effort client IP from the proxy headers Salesforce sets on the page request.
+    private static String clientIp() {
+        try {
+            Map<String, String> h = ApexPages.currentPage().getHeaders();
+            for (String k : new List<String>{ 'True-Client-IP', 'X-Salesforce-SIP', 'X-Forwarded-For' }) {
+                String v = h.get(k);
+                if (String.isNotBlank(v)) return v.split(',')[0].trim().left(45);
+            }
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'IP capture failed (non-blocking): ' + e.getMessage());
+        }
+        return null;
     }
 
     @RemoteAction

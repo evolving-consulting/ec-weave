@@ -303,7 +303,7 @@ public with sharing class WeaveTemplateBuilderService {
                 Brand__c = src.Brand__c,
                 Template_Output_Type__c = String.isBlank(newOutputType) ? src.Template_Output_Type__c : newOutputType,
                 Document_Format__c = src.Document_Format__c,
-                Canvas_Page_Size__c = src.Pdf_Page_Size__c,
+                Canvas_Page_Size__c = src.Canvas_Page_Size__c,
                 Canvas_Orientation__c = src.Canvas_Orientation__c,
                 Pdf_Page_Size__c = src.Pdf_Page_Size__c,
                 Pdf_Page_Width_In__c = src.Pdf_Page_Width_In__c,

@@ -159,7 +159,7 @@ public with sharing class WeaveSignatureService {
                 Decimal h = pl.H_In__c != null ? pl.H_In__c : 0.75;
                 // The signing page exports ink cropped and padded to this placement's w:h ratio,
                 // so a fixed w×h box renders it undistorted in the PDF renderer.
-                String img = '<img src="' + pl.Collected_Value__c + '" style="width:' + w + 'in;height:' + h + 'in;display:block;" alt="Signature"/>';
+                String img = renderInk(pl.Collected_Value__c, w, h);
                 renderedHtml = renderedHtml.replace(tag, img);
             } else if (pl.Type__c == 'Date' || pl.Type__c == 'DatePick') {
                 renderedHtml = renderedHtml.replace(tag,
@@ -170,7 +170,12 @@ public with sharing class WeaveSignatureService {
             }
         }
 
-        renderedHtml += buildCertificatePage(signers, req);
+        String certTitle = 'Document';
+        if (templateId != null) {
+            List<Weave_Template_Config__c> tc = [SELECT Name FROM Weave_Template_Config__c WHERE Id = :templateId LIMIT 1];
+            if (!tc.isEmpty()) certTitle = tc[0].Name;
+        }
+        renderedHtml += buildCertificatePage(signers, req, certTitle);
 
         String writeBackErrors = '';
         try {
@@ -289,7 +294,7 @@ public with sharing class WeaveSignatureService {
         Weave_Signer__c s = rows[0];
 
         String reqStatus = s.Signature_Request__r.Status__c;
-        if (reqStatus == 'Canceled' || reqStatus == 'Expired')
+        if (reqStatus == 'Canceled' || reqStatus == 'Expired' || reqStatus == 'Declined')
             return 'This signature request has been ' + reqStatus.toLowerCase() + '.';
         if (s.Status__c == 'Signed')   return 'You have already signed this document.';
         if (s.Status__c == 'Canceled') return 'This signing invitation has been canceled.';
@@ -569,25 +574,81 @@ public with sharing class WeaveSignatureService {
             + '<span class="wv-tag-flag">' + text.escapeHtml4() + '</span></span>';
     }
 
-    private static String buildCertificatePage(List<Weave_Signer__c> signers, Weave_Signature_Request__c req) {
+    // Signature ink for the signed PDF. Blob.toPdf cannot display embedded raster images
+    // (data: URIs show a broken-image icon), so the signing page also sends a run-length ink map
+    // ("W,H|y:x1-x2,...") after a '\n#VEC:' marker, which is drawn here as absolutely positioned blocks.
+    @TestVisible
+    private static String renderInk(String collected, Decimal wIn, Decimal hIn) {
+        Integer m = collected.indexOf('\n#VEC:');
+        if (m < 0) {
+            return '<img src="' + collected + '" style="width:' + wIn + 'in;height:' + hIn + 'in;display:block;" alt="Signature"/>';
+        }
+        String vec = collected.substring(m + 6);
+        try {
+            List<String> head = vec.substringBefore('|').split(',');
+            Integer gw = Integer.valueOf(head[0]);
+            Integer gh = Integer.valueOf(head[1]);
+            Decimal wPt = wIn * 72, hPt = hIn * 72;
+            Decimal cw = wPt / gw, ch = hPt / gh;
+            String body = vec.substringAfter('|');
+            String out = '<div style="position:relative;display:block;width:' + wPt.setScale(1) + 'pt;height:' + hPt.setScale(1) + 'pt;">';
+            if (String.isNotBlank(body)) {
+                for (String row : body.split(';')) {
+                    List<String> kv = row.split(':');
+                    if (kv.size() < 2) continue;
+                    Decimal top = (Decimal.valueOf(kv[0]) * ch).setScale(2);
+                    for (String run : kv[1].split(',')) {
+                        List<String> xs = run.split('-');
+                        Integer x1 = Integer.valueOf(xs[0]);
+                        Integer x2 = Integer.valueOf(xs[1]);
+                        out += '<div style="position:absolute;background-color:#0f1d2e;left:' + (x1 * cw).setScale(2)
+                            + 'pt;top:' + top + 'pt;width:' + ((x2 - x1 + 1) * cw + 0.2).setScale(2)
+                            + 'pt;height:' + (ch + 0.2).setScale(2) + 'pt;"></div>';
+                    }
+                }
+            }
+            return out + '</div>';
+        } catch (Exception e) {
+            return '<img src="' + collected.substring(0, m) + '" style="width:' + wIn + 'in;height:' + hIn + 'in;display:block;" alt="Signature"/>';
+        }
+    }
+
+    // Neutral (black/grey) so the certificate is never branded. Wording avoids guaranteeing legal
+    // outcomes: it states what was captured and the laws the signing process is designed to meet.
+    private static String buildCertificatePage(List<Weave_Signer__c> signers, Weave_Signature_Request__c req, String documentTitle) {
+        String f = 'font-family:Arial,Helvetica,sans-serif;';
         String rows = '';
         for (Weave_Signer__c s : signers) {
             rows += '<tr>'
-                + '<td>' + esc(s.Name) + '</td>'
-                + '<td>' + esc(s.Email__c) + '</td>'
-                + '<td>' + esc(s.Role__c) + '</td>'
-                + '<td>' + esc(s.Status__c) + '</td>'
-                + '<td>' + (s.Signed_At__c != null ? String.valueOf(s.Signed_At__c) : '') + '</td>'
-                + '<td>' + esc(s.IP_Address__c) + '</td>'
+                + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + esc(s.Name) + '</td>'
+                + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + esc(s.Email__c) + '</td>'
+                + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + esc(s.Role__c) + '</td>'
+                + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + esc(s.Status__c) + '</td>'
+                + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + utc(s.Signed_At__c) + '</td>'
+                + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + (String.isNotBlank(s.IP_Address__c) ? esc(s.IP_Address__c) : '&mdash;') + '</td>'
                 + '</tr>';
         }
-        return '<div style="page-break-before:always;padding:48pt;">'
-            + '<h2 style="font-family:Arial,sans-serif;font-size:16pt;color:#2261D5;margin:0 0 12pt;">Certificate of Completion</h2>'
-            + '<p style="font-family:Arial,sans-serif;font-size:10pt;color:#444;">This document was signed electronically in accordance with applicable electronic signature laws (US ESIGN Act and UETA).</p>'
-            + '<p style="font-family:Arial,sans-serif;font-size:10pt;color:#444;">Completed: ' + (req.Completed_Date__c != null ? String.valueOf(req.Completed_Date__c) : String.valueOf(DateTime.now())) + '</p>'
-            + '<table style="width:100%;border-collapse:collapse;font-family:Arial,sans-serif;font-size:9pt;margin-top:12pt;">'
-            + '<thead><tr style="background:#2261D5;color:#fff;"><th style="padding:6px;text-align:left;">Name</th><th>Email</th><th>Role</th><th>Status</th><th>Signed At</th><th>IP Address</th></tr></thead>'
-            + '<tbody>' + rows + '</tbody></table></div>';
+        DateTime done = req.Completed_Date__c != null ? req.Completed_Date__c : DateTime.now();
+        String th = 'padding:6pt;border:1px solid #333333;background-color:#e5e5e5;color:#111111;text-align:left;';
+        return '<div style="page-break-before:always;padding:24pt 0;' + f + 'color:#111111;">'
+            + '<h2 style="' + f + 'font-size:18pt;color:#111111;margin:0 0 4pt;border-bottom:2px solid #111111;padding-bottom:6pt;">Certificate of Completion</h2>'
+            + '<p style="' + f + 'font-size:9pt;color:#555555;margin:6pt 0 14pt;">Electronic signature record</p>'
+            + '<table style="width:100%;border-collapse:collapse;' + f + 'font-size:9pt;margin-bottom:14pt;">'
+            + '<tr><td style="width:25%;padding:4pt 0;color:#555555;border:none;">Document</td><td style="padding:4pt 0;border:none;">' + esc(documentTitle) + '</td></tr>'
+            + '<tr><td style="padding:4pt 0;color:#555555;border:none;">Request ID</td><td style="padding:4pt 0;border:none;">' + req.Id + '</td></tr>'
+            + '<tr><td style="padding:4pt 0;color:#555555;border:none;">Completed</td><td style="padding:4pt 0;border:none;">' + utc(done) + '</td></tr>'
+            + '</table>'
+            + '<table style="width:100%;border-collapse:collapse;' + f + 'font-size:9pt;">'
+            + '<thead><tr><th style="' + th + '">Name</th><th style="' + th + '">Email</th><th style="' + th + '">Role</th><th style="' + th + '">Status</th><th style="' + th + '">Signed (UTC)</th><th style="' + th + '">IP Address</th></tr></thead>'
+            + '<tbody>' + rows + '</tbody></table>'
+            + '<p style="' + f + 'font-size:8pt;color:#555555;margin-top:16pt;line-height:1.5;">Each signer reviewed this document and applied an electronic signature after verifying a one-time PIN sent to their email address. '
+            + 'Electronic signatures are intended to be legally binding under the U.S. Electronic Signatures in Global and National Commerce Act (ESIGN Act) and applicable state enactments of the Uniform Electronic Transactions Act (UETA). '
+            + 'This certificate is a record of the signing events and is not legal advice.</p>'
+            + '</div>';
+    }
+
+    private static String utc(DateTime dt) {
+        return dt == null ? '' : dt.formatGmt('yyyy-MM-dd HH:mm:ss') + ' UTC';
     }
 
     private static String wrapForSignedPdf(String htmlBody) {
