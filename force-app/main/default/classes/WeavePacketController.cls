@@ -105,6 +105,7 @@ public with sharing class WeavePacketController {
 
     @AuraEnabled
     public static Id savePacket(String packetJson) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         PacketDTO dto;
         try { dto = (PacketDTO) JSON.deserialize(packetJson, PacketDTO.class); }
         catch (Exception e) { throw new AuraHandledException('Invalid packet data: ' + e.getMessage()); }
@@ -153,6 +154,7 @@ public with sharing class WeavePacketController {
 
     @AuraEnabled
     public static void deletePacket(Id packetId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         if (packetId == null) throw new AuraHandledException('Packet Id is required.');
         List<Weave_Document_Packet__c> rows = [
             SELECT Id FROM Weave_Document_Packet__c WHERE Id = :packetId WITH USER_MODE LIMIT 1
@@ -164,6 +166,7 @@ public with sharing class WeavePacketController {
 
     @AuraEnabled
     public static String generatePacket(Id packetId, Id sourceRecordId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             ContentVersion cv = WeavePdfService.generatePacketPdf(packetId, sourceRecordId);
             return cv.ContentDocumentId;

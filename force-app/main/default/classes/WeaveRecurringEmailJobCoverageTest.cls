@@ -51,6 +51,25 @@ private class WeaveRecurringEmailJobCoverageTest {
     }
 
     @IsTest
+    static void execute_unlicensed_skipsSendButKeepsChainAlive() {
+        WeaveLicenseService.configOverride = new Weave_License_Config__mdt(
+            Enforcement_Enabled__c = true, Grace_Hours__c = 72);
+        insert new Weave_License_State__c(Status__c = 'Expired', Last_Checked__c = Datetime.now());
+        User u = WeaveTestHelper.getTestUser();
+        System.runAs(u) {
+            Contact a = [SELECT Id FROM Contact WHERE LastName = 'Target' LIMIT 1];
+            Weave_Scheduled_Send__c s = makeSend('Rec Contact', 'Pending',
+                '{' + ALL_DAYS + ',"timeOfDay":"09:00"}', a.Id, 2);
+            runJob(s.Id);
+            Weave_Scheduled_Send__c after = reload(s.Id);
+            System.assertEquals('Pending', after.Status__c, 'Chain stays alive while unlicensed: ' + after.Error_Detail__c);
+            System.assertEquals(2, after.Records_Sent__c, 'No send counted while unlicensed.');
+            System.assert(after.Error_Detail__c != null && after.Error_Detail__c.contains('read-only'),
+                'The skip reason is recorded: ' + after.Error_Detail__c);
+        }
+    }
+
+    @IsTest
     static void execute_missingRecord_isNoOp() {
         User u = WeaveTestHelper.getTestUser();
         System.runAs(u) {

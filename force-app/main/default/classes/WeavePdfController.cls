@@ -39,6 +39,7 @@ public with sharing class WeavePdfController {
 
     @AuraEnabled
     public static WeaveContentSharingService.PublicLinkResult createPublicLink(Id contentDocumentId, Integer expirationDays) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             return WeaveContentSharingService.createPublicLink(contentDocumentId, expirationDays);
         } catch (AuraHandledException e) {
@@ -50,6 +51,7 @@ public with sharing class WeavePdfController {
 
     @AuraEnabled
     public static void revokePublicLink(Id contentDistributionId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             WeaveContentSharingService.revokePublicLink(contentDistributionId);
         } catch (AuraHandledException e) {

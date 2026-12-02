@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RemoteSiteSetting xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Atlaz license check endpoint (WeaveLicenseService). Only org id, product code, sandbox flag and package version are sent.</description>
+    <disableProtocolSecurity>false</disableProtocolSecurity>
+    <isActive>true</isActive>
+    <url>https://atlazconsultinginc.my.salesforce-sites.com</url>
+</RemoteSiteSetting>

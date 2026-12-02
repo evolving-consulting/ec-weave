@@ -50,6 +50,7 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static WeaveBuilderDTOs.WeaveBuilderTemplateDTO saveTemplate(String templateJson) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto =
             (WeaveBuilderDTOs.WeaveBuilderTemplateDTO) JSON.deserialize(templateJson, WeaveBuilderDTOs.WeaveBuilderTemplateDTO.class);
         return WeaveTemplateBuilderService.saveTemplate(dto);
@@ -57,11 +58,13 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static void deleteTemplate(Id templateId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         WeaveTemplateBuilderService.deleteTemplate(templateId);
     }
 
     @AuraEnabled
     public static Id cloneTemplate(Id templateId, String newName, String newApiName, String newOutputType) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             return WeaveTemplateBuilderService.cloneTemplate(templateId, newName, newApiName, newOutputType);
         } catch (Exception e) {
@@ -108,11 +111,13 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static String createPublicImageLink(Id contentVersionId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         return WeaveTemplateBuilderService.createPublicImageLink(contentVersionId);
     }
 
     @AuraEnabled
     public static void deleteTemplateFile(Id contentDocumentId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         WeaveTemplateBuilderService.deleteTemplateFile(contentDocumentId);
     }
 
@@ -130,6 +135,7 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static WeaveBuilderDTOs.WeaveBrandDTO saveBrand(String brandJson) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         WeaveBuilderDTOs.WeaveBrandDTO dto =
             (WeaveBuilderDTOs.WeaveBrandDTO) JSON.deserialize(brandJson, WeaveBuilderDTOs.WeaveBrandDTO.class);
         return WeaveBrandService.saveBrand(dto);
@@ -137,6 +143,7 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static void deleteBrand(Id brandId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         WeaveBrandService.deleteBrand(brandId);
     }
 
@@ -147,16 +154,19 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static String createBrandPublicImageLink(Id brandId, Id contentVersionId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         return WeaveBrandService.createBrandPublicImageLink(brandId, contentVersionId);
     }
 
     @AuraEnabled
     public static void deleteBrandFile(Id contentDocumentId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         WeaveBrandService.deleteBrandFile(contentDocumentId);
     }
 
     @AuraEnabled
     public static void sendTestEmail(Id templateId, Id recordId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         if (templateId == null || recordId == null) {
             throw new AuraHandledException('Template and record are required for test email.');
         }
@@ -245,6 +255,7 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static void cancelScheduledSend(Id scheduledSendId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         if (scheduledSendId == null) throw new AuraHandledException('Scheduled send ID is required.');
         List<Weave_Scheduled_Send__c> rows = [
             SELECT Id, Job_Name__c, Status__c FROM Weave_Scheduled_Send__c
@@ -270,6 +281,7 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static void sendScheduledSendNow(Id scheduledSendId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         if (scheduledSendId == null) throw new AuraHandledException('Scheduled send ID is required.');
         List<Weave_Scheduled_Send__c> rows = [
             SELECT Id, Job_Name__c, Status__c FROM Weave_Scheduled_Send__c
@@ -352,6 +364,7 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static Id createBulkSend(String bulkSendJson) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         WeaveBuilderDTOs.WeaveBulkSendDTO req;
         try {
             req = (WeaveBuilderDTOs.WeaveBulkSendDTO) JSON.deserialize(bulkSendJson, WeaveBuilderDTOs.WeaveBulkSendDTO.class);
@@ -536,6 +549,7 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static SchedulerStatusDTO activateScheduler(String frequency) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             String likePattern = WEAVE_EXECUTOR_JOB_PREFIX + '%';
             List<CronTrigger> existing = [
@@ -563,6 +577,7 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static void deactivateScheduler() {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             String likePattern = WEAVE_EXECUTOR_JOB_PREFIX + '%';
             List<CronTrigger> jobs = [

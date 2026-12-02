@@ -11,6 +11,7 @@ public with sharing class WeaveLicenseService {
     private static final String DAILY_CRON = '0 17 3 * * ?';
     private static final Integer DEFAULT_RECHECK_HOURS = 24;
     private static final Integer ATTEMPT_THROTTLE_HOURS = 1;
+    private static final Integer FORCE_THROTTLE_MINUTES = 5;
     private static final Integer ERROR_MAX = 255;
     private static final Set<String> VALID_STATUSES = new Set<String>{
         WeaveLicenseGate.STATUS_ACTIVE, WeaveLicenseGate.STATUS_TRIAL, WeaveLicenseGate.STATUS_SANDBOX,
@@ -33,8 +34,9 @@ public with sharing class WeaveLicenseService {
 
     // ---- signing -------------------------------------------------------------------------
 
-    public static String buildPayload(String orgId, String product, Boolean isSandbox, String version, Long ts) {
-        return orgId + '|' + product + '|' + String.valueOf(isSandbox) + '|' + version + '|' + String.valueOf(ts);
+    /** Must match LicenseCheckApi.signatureValid on the server: {orgId18}|{PRODUCT}|{true/false}|{ts}. */
+    public static String buildPayload(String orgId, String product, Boolean isSandbox, String ts) {
+        return orgId + '|' + product + '|' + String.valueOf(isSandbox).toLowerCase() + '|' + ts;
     }
 
     public static String sign(String payload, String secret) {
@@ -44,18 +46,18 @@ public with sharing class WeaveLicenseService {
 
     public static HttpRequest buildRequest(Weave_License_Config__mdt cfg, Datetime now) {
         String orgId = UserInfo.getOrganizationId();
-        String product = String.isBlank(cfg.Product_Code__c) ? 'WEAVE' : cfg.Product_Code__c;
+        String product = (String.isBlank(cfg.Product_Code__c) ? 'WEAVE' : cfg.Product_Code__c).toUpperCase();
         Boolean isSandbox = isSandboxOrg();
-        String version = packageVersion();
-        Long ts = now.getTime();
+        // The server parses ts as an ISO-8601 UTC string and signs that exact text.
+        String ts = now.formatGmt('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
 
         Map<String, Object> body = new Map<String, Object>{
             'orgId' => orgId,
-            'product' => product,
-            'sandbox' => isSandbox,
-            'version' => version,
+            'productCode' => product,
+            'isSandbox' => isSandbox,
+            'packageVersion' => packageVersion(),
             'ts' => ts,
-            'sig' => sign(buildPayload(orgId, product, isSandbox, version, ts), cfg.Signing_Secret__c)
+            'sig' => sign(buildPayload(orgId, product, isSandbox, ts), cfg.Signing_Secret__c)
         };
 
         HttpRequest req = new HttpRequest();
@@ -113,7 +115,7 @@ public with sharing class WeaveLicenseService {
             state.Last_Checked__c = now;
             state.Last_Error__c = null;
             state.Valid_Until__c = parseDatetime(parsed.get('validUntil'));
-            Object recheck = parsed.get('recheckHours');
+            Object recheck = parsed.get('checkAfterHours');
             state.Recheck_Hours__c = recheck == null ? DEFAULT_RECHECK_HOURS : Decimal.valueOf(String.valueOf(recheck));
         } catch (Exception e) {
             state.Last_Error__c = 'Server response could not be read.';
@@ -121,6 +123,27 @@ public with sharing class WeaveLicenseService {
     }
 
     // ---- scheduling / self-heal ----------------------------------------------------------
+
+    /**
+     * Forced check for UI entry points: a real callout now, throttled to once per FORCE_THROTTLE_MINUTES.
+     * Call it FIRST in the transaction (a callout cannot follow DML). Keeps the cached state when the
+     * server is unreachable.
+     */
+    public static void refreshNow() {
+        if (!isEnforced()) {
+            return;
+        }
+        Weave_License_State__c state = Weave_License_State__c.getOrgDefaults();
+        if (state.Last_Attempt__c != null && state.Last_Attempt__c.addMinutes(FORCE_THROTTLE_MINUTES) > Datetime.now()) {
+            return;
+        }
+        checkNow();
+        try {
+            ensureScheduled();
+        } catch (Exception e) {
+            // Best effort self-heal; the cached result is already saved.
+        }
+    }
 
     /** Schedules the daily job if it is not already scheduled. */
     public static void ensureScheduled() {
@@ -199,7 +222,11 @@ public with sharing class WeaveLicenseService {
             return null;
         }
         try {
-            return (Datetime) JSON.deserialize('"' + String.valueOf(raw) + '"', Datetime.class);
+            String s = String.valueOf(raw).trim();
+            if (s.length() == 10) {
+                return Datetime.newInstanceGmt(Date.valueOf(s), Time.newInstance(0, 0, 0, 0));
+            }
+            return Datetime.valueOfGmt(s.replace('T', ' ').replace('Z', '').left(19));
         } catch (Exception e) {
             return null;
         }

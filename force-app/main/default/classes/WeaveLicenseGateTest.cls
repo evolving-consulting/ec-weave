@@ -22,17 +22,18 @@ private class WeaveLicenseGateTest {
     }
 
     @IsTest
-    static void freshGoodStatusesPassThrough() {
-        for (String s : new List<String>{ 'Active', 'Trial', 'Sandbox' }) {
+    static void freshServerStatusesPassThrough() {
+        for (String s : new List<String>{ 'Active', 'Trial', 'Sandbox', 'Expired' }) {
             Assert.areEqual(s, WeaveLicenseGate.evaluate(state(s, 1), cfg(true), NOW_TS));
         }
     }
 
     @IsTest
-    static void staleCacheBecomesExpired() {
-        Assert.areEqual('Expired', WeaveLicenseGate.evaluate(state('Active', 73), cfg(true), NOW_TS));
+    static void staleCacheBecomesUnverified() {
+        Assert.areEqual('Unverified', WeaveLicenseGate.evaluate(state('Active', 73), cfg(true), NOW_TS));
         Assert.areEqual('Active', WeaveLicenseGate.evaluate(state('Active', 71), cfg(true), NOW_TS));
-        Assert.areEqual('Expired', WeaveLicenseGate.evaluate(state('Active', null), cfg(true), NOW_TS));
+        Assert.areEqual('Unverified', WeaveLicenseGate.evaluate(state('Active', null), cfg(true), NOW_TS));
+        Assert.areEqual('Unverified', WeaveLicenseGate.evaluate(state('Expired', 100), cfg(true), NOW_TS));
     }
 
     @IsTest
@@ -46,26 +47,34 @@ private class WeaveLicenseGateTest {
         Weave_License_State__c seen = new Weave_License_State__c(First_Seen__c = NOW_TS.addHours(-10));
         Assert.areEqual('Trial', WeaveLicenseGate.evaluate(seen, cfg(true), NOW_TS));
         seen.First_Seen__c = NOW_TS.addHours(-100);
-        Assert.areEqual('Expired', WeaveLicenseGate.evaluate(seen, cfg(true), NOW_TS));
+        Assert.areEqual('Unverified', WeaveLicenseGate.evaluate(seen, cfg(true), NOW_TS));
     }
 
     @IsTest
-    static void unknownStatusIsExpired() {
-        Assert.areEqual('Expired', WeaveLicenseGate.evaluate(state('Weird', 1), cfg(true), NOW_TS));
+    static void unknownStatusIsUnverified() {
+        Assert.areEqual('Unverified', WeaveLicenseGate.evaluate(state('Weird', 1), cfg(true), NOW_TS));
     }
 
     @IsTest
-    static void featureMatrix() {
-        Assert.isTrue(WeaveLicenseGate.isAllowedFor('Active', 'PDF'));
-        Assert.isTrue(WeaveLicenseGate.isAllowedFor('Trial', 'BULK'));
-        Assert.isTrue(WeaveLicenseGate.isAllowedFor('Expired', 'EMAIL'));
-        Assert.isTrue(WeaveLicenseGate.isAllowedFor('Expired', null));
-        for (String f : WeaveLicenseGate.PREMIUM_FEATURES) {
-            Assert.isFalse(WeaveLicenseGate.isAllowedFor('Expired', f));
-            Assert.isFalse(WeaveLicenseGate.isAllowedFor('Revoked', f));
+    static void blockedStatusesAreReadOnly() {
+        for (String s : new List<String>{ 'Expired', 'Revoked', 'Unverified' }) {
+            Assert.isTrue(WeaveLicenseGate.isBlocked(s));
+            Assert.isTrue(WeaveLicenseGate.isAllowedFor(s, 'READ'), 'Reads stay open for ' + s);
+            Assert.isTrue(WeaveLicenseGate.isAllowedFor(s, 'read'));
+            for (String f : new List<String>{ 'WRITE', 'EMAIL', 'BUILDER', 'PDF', 'SIGNATURE', 'BULK', 'SCHEDULE', null }) {
+                Assert.isFalse(WeaveLicenseGate.isAllowedFor(s, f), s + ' must block ' + f);
+            }
         }
-        Assert.isFalse(WeaveLicenseGate.isAllowedFor('Revoked', 'EMAIL'));
-        Assert.isFalse(WeaveLicenseGate.isAllowedFor('Expired', 'pdf'));
+    }
+
+    @IsTest
+    static void licensedStatusesAllowEverything() {
+        for (String s : new List<String>{ 'Active', 'Trial', 'Sandbox' }) {
+            Assert.isFalse(WeaveLicenseGate.isBlocked(s));
+            for (String f : new List<String>{ 'READ', 'WRITE', 'EMAIL', 'PDF', 'BULK', null }) {
+                Assert.isTrue(WeaveLicenseGate.isAllowedFor(s, f));
+            }
+        }
     }
 
     @IsTest
@@ -76,7 +85,20 @@ private class WeaveLicenseGateTest {
             WeaveLicenseGate.assertAllowed('EMAIL');
             Assert.fail('Expected LicenseException');
         } catch (WeaveLicenseGate.LicenseException e) {
-            Assert.isTrue(e.getMessage().contains('disabled'));
+            Assert.isTrue(e.getMessage().contains('cancelled'));
+        }
+        WeaveLicenseGate.assertAllowed('READ');
+    }
+
+    @IsTest
+    static void assertAllowedForUiSetsTheMessage() {
+        WeaveLicenseService.configOverride = cfg(true);
+        insert new Weave_License_State__c(Status__c = 'Expired', Last_Checked__c = Datetime.now());
+        try {
+            WeaveLicenseGate.assertAllowedForUI('WRITE');
+            Assert.fail('Expected AuraHandledException');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(e.getMessage().contains('read-only'), e.getMessage());
         }
     }
 
@@ -91,7 +113,22 @@ private class WeaveLicenseGateTest {
     @IsTest
     static void messagesPerStatus() {
         Assert.areEqual('', WeaveLicenseGate.messageFor('Active'));
-        Assert.isTrue(WeaveLicenseGate.messageFor('Expired').contains('expired'));
-        Assert.isTrue(WeaveLicenseGate.messageFor('Revoked').contains('disabled'));
+        Assert.isTrue(WeaveLicenseGate.messageFor('Expired').contains('no longer active'));
+        Assert.isTrue(WeaveLicenseGate.messageFor('Revoked').contains('cancelled'));
+        Assert.isTrue(WeaveLicenseGate.messageFor('Unverified').contains('cannot verify'));
+        for (String s : new List<String>{ 'Expired', 'Revoked', 'Unverified' }) {
+            Assert.isTrue(WeaveLicenseGate.messageFor(s).contains('Atlaz Consulting'));
+            Assert.isTrue(WeaveLicenseGate.messageFor(s).contains('read-only'));
+        }
+    }
+
+    @IsTest
+    static void daysLeftCountsWholeDaysAndNeverGoesNegative() {
+        Weave_License_State__c s = new Weave_License_State__c(Valid_Until__c = NOW_TS.addDays(14));
+        Assert.areEqual(14, WeaveLicenseGate.daysLeft(s, NOW_TS));
+        s.Valid_Until__c = NOW_TS.addDays(-3);
+        Assert.areEqual(0, WeaveLicenseGate.daysLeft(s, NOW_TS));
+        Assert.isNull(WeaveLicenseGate.daysLeft(new Weave_License_State__c(), NOW_TS));
+        Assert.isNull(WeaveLicenseGate.daysLeft(null, NOW_TS));
     }
 }

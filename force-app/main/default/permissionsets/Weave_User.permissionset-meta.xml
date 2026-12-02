@@ -4,6 +4,26 @@
         <application>Weave</application>
         <visible>true</visible>
     </applicationVisibilities>
+    <classAccesses>
+        <apexClass>WeaveEmailTemplateController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>WeaveLicenseController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>WeavePdfController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>WeaveRecipientSegmentController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>WeaveSignatureAuraController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <description>Grants end users access to send emails using Weave templates. Read access to all Weave template metadata; create access on Send Log and Scheduled Send. Does not grant Weave_Manage_Templates — that permission is for template builders only.</description>
     <fieldPermissions>
         <editable>false</editable>

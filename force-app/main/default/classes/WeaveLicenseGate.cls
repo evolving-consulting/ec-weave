@@ -1,11 +1,12 @@
 /**
  * Reads the cached license state and decides what the org may do. Never makes a callout.
  *
- * Status rules (effective status):
+ * Effective status:
  *   Active / Trial / Sandbox -> everything allowed
- *   Expired                  -> premium features blocked (PDF, SIGNATURE, BULK, SCHEDULE)
- *   Revoked                  -> everything blocked
- * A cached result older than the offline grace window is treated as Expired.
+ *   Expired / Revoked        -> READ-ONLY (the server said the license is over or cancelled)
+ *   Unverified               -> READ-ONLY (no successful check inside the offline grace window)
+ * Read-only means FEATURE_READ stays allowed so customers can still view and export their data;
+ * every other feature (send, generate, schedule, save, delete, sign...) is blocked.
  * Enforcement is off (everything allowed) unless Weave_License_Config__mdt.Enforcement_Enabled__c is true.
  */
 @SuppressWarnings('PMD.ApexDoc,PMD.CyclomaticComplexity,PMD.CognitiveComplexity')
@@ -13,22 +14,21 @@ public with sharing class WeaveLicenseGate {
 
     public class LicenseException extends Exception {}
 
+    public static final String FEATURE_READ = 'READ';
+    public static final String FEATURE_WRITE = 'WRITE';
+    public static final String FEATURE_EMAIL = 'EMAIL';
+    public static final String FEATURE_BUILDER = 'BUILDER';
     public static final String FEATURE_PDF = 'PDF';
     public static final String FEATURE_SIGNATURE = 'SIGNATURE';
     public static final String FEATURE_BULK = 'BULK';
     public static final String FEATURE_SCHEDULE = 'SCHEDULE';
-    public static final String FEATURE_EMAIL = 'EMAIL';
-    public static final String FEATURE_BUILDER = 'BUILDER';
-
-    public static final Set<String> PREMIUM_FEATURES = new Set<String>{
-        FEATURE_PDF, FEATURE_SIGNATURE, FEATURE_BULK, FEATURE_SCHEDULE
-    };
 
     public static final String STATUS_ACTIVE = 'Active';
     public static final String STATUS_TRIAL = 'Trial';
     public static final String STATUS_SANDBOX = 'Sandbox';
     public static final String STATUS_EXPIRED = 'Expired';
     public static final String STATUS_REVOKED = 'Revoked';
+    public static final String STATUS_UNVERIFIED = 'Unverified';
 
     private static final Integer DEFAULT_GRACE_HOURS = 72;
 
@@ -58,22 +58,26 @@ public with sharing class WeaveLicenseGate {
         return isAllowedFor(effectiveStatus(), feature);
     }
 
+    public static Boolean isBlocked(String status) {
+        return status == STATUS_EXPIRED || status == STATUS_REVOKED || status == STATUS_UNVERIFIED;
+    }
+
     public static Boolean isAllowedFor(String status, String feature) {
-        if (status == STATUS_REVOKED) {
-            return false;
+        if (!isBlocked(status)) {
+            return true;
         }
-        if (status == STATUS_EXPIRED) {
-            return feature == null || !PREMIUM_FEATURES.contains(feature.toUpperCase());
-        }
-        return true;
+        return feature != null && feature.equalsIgnoreCase(FEATURE_READ);
     }
 
     public static String messageFor(String status) {
         if (status == STATUS_REVOKED) {
-            return 'Weave has been disabled for this org. Please contact Atlaz Consulting.';
+            return 'Your Weave license has been cancelled. Weave is read-only. Please contact Atlaz Consulting.';
         }
         if (status == STATUS_EXPIRED) {
-            return 'Your Weave license has expired, so this feature is unavailable. Please contact your administrator to renew.';
+            return 'Your Weave license is no longer active. Weave is read-only. Please contact Atlaz Consulting.';
+        }
+        if (status == STATUS_UNVERIFIED) {
+            return 'Weave cannot verify your license, so it is read-only until it can. Please contact Atlaz Consulting.';
         }
         return '';
     }
@@ -94,9 +98,9 @@ public with sharing class WeaveLicenseGate {
         Integer graceHours = cfg.Grace_Hours__c != null ? Integer.valueOf(cfg.Grace_Hours__c) : DEFAULT_GRACE_HOURS;
 
         if (state == null || String.isBlank(state.Status__c)) {
-            // Never successfully checked: allow until the grace window from first sighting runs out.
+            // Never successfully checked: trial-like until the grace window from first sighting runs out.
             if (state != null && state.First_Seen__c != null && state.First_Seen__c.addHours(graceHours) < now) {
-                return STATUS_EXPIRED;
+                return STATUS_UNVERIFIED;
             }
             return STATUS_TRIAL;
         }
@@ -104,11 +108,21 @@ public with sharing class WeaveLicenseGate {
             return STATUS_REVOKED;
         }
         if (state.Last_Checked__c == null || state.Last_Checked__c.addHours(graceHours) < now) {
-            return STATUS_EXPIRED;
+            return STATUS_UNVERIFIED;
         }
-        if (state.Status__c == STATUS_ACTIVE || state.Status__c == STATUS_TRIAL || state.Status__c == STATUS_SANDBOX) {
+        if (state.Status__c == STATUS_ACTIVE || state.Status__c == STATUS_TRIAL || state.Status__c == STATUS_SANDBOX
+            || state.Status__c == STATUS_EXPIRED) {
             return state.Status__c;
         }
-        return STATUS_EXPIRED;
+        return STATUS_UNVERIFIED;
+    }
+
+    /** Whole days from today until validUntil (never negative), or null when unknown. */
+    public static Integer daysLeft(Weave_License_State__c state, Datetime now) {
+        if (state == null || state.Valid_Until__c == null) {
+            return null;
+        }
+        Integer days = now.dateGmt().daysBetween(state.Valid_Until__c.dateGmt());
+        return days < 0 ? 0 : days;
     }
 }

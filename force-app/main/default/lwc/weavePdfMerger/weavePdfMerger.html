@@ -1,6 +1,7 @@
 <template>
     <lightning-card title="PDF Packet Generator" icon-name="utility:pdf">
         <div class="slds-p-around_medium">
+            <c-weave-license-banner></c-weave-license-banner>
             <template if:true={isLoading}>
                 <lightning-spinner alternative-text="Generating PDF" size="small"></lightning-spinner>
             </template>

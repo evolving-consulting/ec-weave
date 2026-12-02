@@ -30,6 +30,7 @@ public with sharing class WeaveSignatureAuraController {
 
     @AuraEnabled
     public static void cancelSignatureRequest(String requestId, String cancelReason) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             WeaveSignatureService.cancelRequest((Id) requestId, cancelReason);
         } catch (AuraHandledException e) {
@@ -116,6 +117,7 @@ public with sharing class WeaveSignatureAuraController {
 
     @AuraEnabled
     public static void upsertSignerFormField(String fieldJson) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             Map<String,Object> raw = (Map<String,Object>) JSON.deserializeUntyped(fieldJson);
             Weave_Signature_Form_Field__c f = new Weave_Signature_Form_Field__c();
@@ -151,6 +153,7 @@ public with sharing class WeaveSignatureAuraController {
 
     @AuraEnabled
     public static void deleteSignerFormField(String fieldId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             delete as user new Weave_Signature_Form_Field__c(Id = (Id) fieldId);
         } catch (AuraHandledException e) {

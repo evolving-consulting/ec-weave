@@ -14,6 +14,7 @@ public with sharing class WeaveCancelSignatureAction {
         category='Dynamic Communication Engine'
     )
     public static void cancelRequest(List<ActionRequest> requests) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_SIGNATURE);
         for (ActionRequest req : requests) {
             if (req.signatureRequestId != null) {
                 WeaveSignatureService.cancelRequest(req.signatureRequestId, req.cancelReason);

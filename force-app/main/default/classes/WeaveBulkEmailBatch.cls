@@ -47,6 +47,11 @@ public with sharing class WeaveBulkEmailBatch
     public void execute(Database.BatchableContext ctx, List<SObject> scope) {
         targeted += scope.size();
 
+        if (!WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_BULK)) {
+            failed += scope.size();
+            return;
+        }
+
         if ((outputType == 'Email' || outputType == 'Both') && dailyEmailLimitExceeded(scope.size())) {
             failed += scope.size();
             return;

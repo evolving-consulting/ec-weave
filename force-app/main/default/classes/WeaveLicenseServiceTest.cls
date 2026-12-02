@@ -36,8 +36,8 @@ private class WeaveLicenseServiceTest {
 
     @IsTest
     static void signatureIsDeterministicHmac() {
-        String payload = WeaveLicenseService.buildPayload('00D000000000001AAA', 'WEAVE', false, '1.0.0', 1000L);
-        Assert.areEqual('00D000000000001AAA|WEAVE|false|1.0.0|1000', payload);
+        String payload = WeaveLicenseService.buildPayload('00D000000000001AAA', 'WEAVE', false, '2026-12-01T12:00:00Z');
+        Assert.areEqual('00D000000000001AAA|WEAVE|false|2026-12-01T12:00:00Z', payload);
         String a = WeaveLicenseService.sign(payload, 'k');
         Assert.areEqual(a, WeaveLicenseService.sign(payload, 'k'));
         Assert.areNotEqual(a, WeaveLicenseService.sign(payload, 'other'));
@@ -51,15 +51,18 @@ private class WeaveLicenseServiceTest {
         Assert.areEqual('https://license.example.com/license/v1/check', req.getEndpoint());
         Map<String, Object> body = (Map<String, Object>) JSON.deserializeUntyped(req.getBody());
         Assert.areEqual(UserInfo.getOrganizationId(), body.get('orgId'));
-        Assert.areEqual('WEAVE', body.get('product'));
+        Assert.areEqual('WEAVE', body.get('productCode'));
         Assert.isNotNull(body.get('sig'));
-        Assert.isNotNull(body.get('ts'));
+        Assert.isTrue(((String) body.get('ts')).endsWith('Z'));
+        Assert.isNotNull(body.get('isSandbox'));
+        Assert.isNotNull(body.get('packageVersion'));
+        Assert.isFalse(body.containsKey('product'));
     }
 
     @IsTest
     static void checkNowStoresActiveResult() {
         WeaveLicenseService.configOverride = cfg();
-        Mock m = new Mock(200, '{"status":"Active","validUntil":"2027-12-01T00:00:00Z","recheckHours":24}', false);
+        Mock m = new Mock(200, '{"status":"Active","validUntil":"2027-12-01T00:00:00Z","checkAfterHours":24}', false);
         Test.setMock(HttpCalloutMock.class, m);
         Test.startTest();
         WeaveLicenseService.checkNow();
@@ -176,9 +179,10 @@ private class WeaveLicenseServiceTest {
         WeaveLicenseService.refreshIfStale();
         Datetime firstAttempt = Weave_License_State__c.getOrgDefaults().Last_Attempt__c;
         WeaveLicenseService.refreshIfStale();
-        Test.stopTest();
+        // Assert before stopTest(): the queued check runs at stopTest() and legitimately updates Last_Attempt__c.
         Assert.isNotNull(firstAttempt);
-        Assert.areEqual(firstAttempt, Weave_License_State__c.getOrgDefaults().Last_Attempt__c);
+        Assert.areEqual(firstAttempt, Weave_License_State__c.getOrgDefaults().Last_Attempt__c, 'Second call is throttled.');
+        Test.stopTest();
     }
 
     @IsTest
@@ -214,14 +218,63 @@ private class WeaveLicenseServiceTest {
     }
 
     @IsTest
-    static void controllerReportsStatus() {
+    static void controllerReportsReadOnlyForExpired() {
         WeaveLicenseService.configOverride = cfg();
         insert new Weave_License_State__c(Status__c = 'Expired', Last_Checked__c = Datetime.now(), Recheck_Hours__c = 24);
-        WeaveLicenseController.LicenseStatusDTO dto = WeaveLicenseController.getLicenseStatus();
+        WeaveLicenseController.LicenseStatusDTO dto = WeaveLicenseController.getLicenseStatus(false);
         Assert.areEqual('Expired', dto.status);
-        Assert.isTrue(dto.limited);
-        Assert.isFalse(dto.blocked);
-        Assert.isTrue(dto.message.contains('expired'));
+        Assert.isTrue(dto.readOnly);
+        Assert.isTrue(dto.message.contains('read-only'));
+    }
+
+    @IsTest
+    static void controllerShowsTrialDaysLeft() {
+        WeaveLicenseController.LicenseStatusDTO dto = WeaveLicenseController.buildStatus(
+            new Weave_License_State__c(Valid_Until__c = Datetime.now().addDays(9)), 'Trial', Datetime.now());
+        Assert.isFalse(dto.readOnly);
+        Assert.areEqual(9, dto.daysLeft);
+        Assert.areEqual('Weave trial: 9 days left.', dto.message);
+        dto = WeaveLicenseController.buildStatus(
+            new Weave_License_State__c(Valid_Until__c = Datetime.now().addDays(1)), 'Trial', Datetime.now());
+        Assert.areEqual('Weave trial: 1 day left.', dto.message);
+        dto = WeaveLicenseController.buildStatus(new Weave_License_State__c(), 'Trial', Datetime.now());
+        Assert.areEqual('Weave is in trial mode.', dto.message);
+    }
+
+    @IsTest
+    static void controllerWarnsWhenActiveLicenseIsEnding() {
+        Weave_License_State__c s = new Weave_License_State__c(Status__c = 'Active', Valid_Until__c = Datetime.now().addDays(5));
+        WeaveLicenseController.LicenseStatusDTO dto = WeaveLicenseController.buildStatus(s, 'Active', Datetime.now());
+        Assert.areEqual(5, dto.daysLeft);
+        Assert.isTrue(dto.message.contains('5 days'));
+        s.Valid_Until__c = Datetime.now().addDays(200);
+        dto = WeaveLicenseController.buildStatus(s, 'Active', Datetime.now());
+        Assert.isNull(dto.daysLeft);
+        Assert.areEqual('', dto.message);
+    }
+
+    @IsTest
+    static void forcedCheckCallsServerAndThrottlesRepeats() {
+        WeaveLicenseService.configOverride = cfg();
+        Mock m = new Mock(200, '{"status":"Active","validUntil":"2027-12-01","checkAfterHours":24}', false);
+        Test.setMock(HttpCalloutMock.class, m);
+        WeaveLicenseController.LicenseStatusDTO first = WeaveLicenseController.getLicenseStatus(true);
+        Assert.areEqual('Active', first.status);
+        Assert.isNotNull(m.captured, 'First forced check calls the server.');
+        m.captured = null;
+        WeaveLicenseController.getLicenseStatus(true);
+        Assert.isNull(m.captured, 'Second forced check inside 5 minutes is throttled.');
+    }
+
+    @IsTest
+    static void forcedCheckKeepsCachedStateWhenServerIsDown() {
+        WeaveLicenseService.configOverride = cfg();
+        insert new Weave_License_State__c(Status__c = 'Active', Last_Checked__c = Datetime.now().addHours(-2));
+        Test.setMock(HttpCalloutMock.class, new Mock(503, '', false));
+        Test.startTest();
+        WeaveLicenseController.LicenseStatusDTO dto = WeaveLicenseController.getLicenseStatus(true);
+        Test.stopTest();
+        Assert.areEqual('Active', dto.status, 'A failed check never downgrades the cached status.');
     }
 
     @IsTest
@@ -235,7 +288,7 @@ private class WeaveLicenseServiceTest {
         insert u;
         WeaveLicenseService.configOverride = cfg();
         System.runAs(u) {
-            WeaveLicenseController.LicenseStatusDTO dto = WeaveLicenseController.getLicenseStatus();
+            WeaveLicenseController.LicenseStatusDTO dto = WeaveLicenseController.getLicenseStatus(false);
             Assert.isNotNull(dto.status);
         }
     }

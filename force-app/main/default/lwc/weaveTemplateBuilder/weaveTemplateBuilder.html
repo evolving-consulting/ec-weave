@@ -97,7 +97,7 @@
     <!-- ── Main panel ─────────────────────────────────────────────────────── -->
     <div class={mainPanelClass}>
 
-      <c-weave-license-banner></c-weave-license-banner>
+      <c-weave-license-banner onlicensestatus={handleLicenseStatus}></c-weave-license-banner>
 
       <!-- Error banner -->
       <template if:true={errorMessage}>
@@ -213,8 +213,8 @@
               <span class={templateStatusPillClass}>{draftTemplate.status}</span>
             </div>
             <div class="editor-header-actions">
-              <button class="btn-save-template" onclick={handleSave}>Save Draft</button>
-              <button class="btn-activate-template" onclick={handleSaveActivate}>Save &amp; Activate</button>
+              <button class="btn-save-template" onclick={handleSave} disabled={licenseReadOnly}>Save Draft</button>
+              <button class="btn-activate-template" onclick={handleSaveActivate} disabled={licenseReadOnly}>Save &amp; Activate</button>
             </div>
           </div>
           <div class="editor-tabs">
@@ -1052,7 +1052,7 @@
               <span class={brandStatusPillClass}>{draftBrand.status}</span>
             </div>
             <div class="editor-header-actions">
-              <button class="btn-save-template" onclick={handleSaveBrand}>Save Brand</button>
+              <button class="btn-save-template" onclick={handleSaveBrand} disabled={licenseReadOnly}>Save Brand</button>
             </div>
           </div>
           <div class="editor-tabs">

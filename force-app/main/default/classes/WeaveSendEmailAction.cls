@@ -45,6 +45,11 @@ public with sharing class WeaveSendEmailAction {
 
     private static SendResult processSend(SendRequest req) {
         SendResult result = new SendResult();
+        if (!WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_EMAIL)) {
+            result.success = false;
+            result.errorMessage = WeaveLicenseGate.messageFor(WeaveLicenseGate.effectiveStatus());
+            return result;
+        }
         try {
             // Validate template exists, is active, and is not Document-only
             List<Weave_Template_Config__c> templates = [

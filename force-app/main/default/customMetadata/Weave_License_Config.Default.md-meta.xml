@@ -4,7 +4,7 @@
     <protected>true</protected>
     <values>
         <field>Endpoint_URL__c</field>
-        <value xsi:nil="true"/>
+        <value xsi:type="xsd:string">https://atlazconsultinginc.my.salesforce-sites.com/license/services/apexrest/license/v1/check</value>
     </values>
     <values>
         <field>Enforcement_Enabled__c</field>

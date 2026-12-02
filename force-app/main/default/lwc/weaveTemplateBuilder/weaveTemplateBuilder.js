@@ -185,6 +185,7 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track isEditing = false;
   @track isLoading = false;
   @track errorMessage = null;
+  @track licenseReadOnly = false;
   @track activeTab = 'settings';
   @track objectOptions = [];
   @track relatedObjectOptions = [];
@@ -2212,6 +2213,10 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   }
 
   clearError() { this.errorMessage = null; }
+
+  handleLicenseStatus(event) {
+    this.licenseReadOnly = event.detail.readOnly === true;
+  }
 
   extractError(err) {
     return err?.body?.message || err?.message || 'An unexpected error occurred.';
