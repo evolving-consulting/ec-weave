@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Enforcement_Enabled__c</fullName>
+    <description>When false the gate allows everything and no callout is made. MUST be true in any released package version.</description>
+    <defaultValue>false</defaultValue>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <label>Enforcement Enabled</label>
+    <type>Checkbox</type>
+</CustomField>

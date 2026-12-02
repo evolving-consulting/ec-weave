@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>First_Seen__c</fullName>
+    <description>When this org first attempted a license check. Used to bound the never-checked-yet window.</description>
+    <externalId>false</externalId>
+    <label>First Seen</label>
+    <required>false</required>
+    <type>DateTime</type>
+</CustomField>

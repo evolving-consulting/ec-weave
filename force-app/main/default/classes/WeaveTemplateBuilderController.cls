@@ -175,6 +175,8 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static Id createScheduledSend(Id templateId, String scheduledDateTime, String sendType, Id recordId, String filterClause, String outputType) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_SCHEDULE);
+        if (sendType == 'Bulk') WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_BULK);
         if (templateId == null || String.isBlank(scheduledDateTime) || String.isBlank(sendType)) {
             throw new AuraHandledException('Template, scheduled time, and send type are required.');
         }

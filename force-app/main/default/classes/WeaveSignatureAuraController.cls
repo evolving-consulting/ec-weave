@@ -11,6 +11,7 @@ public with sharing class WeaveSignatureAuraController {
         String signerInputsJson
     ) {
         try {
+            WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_SIGNATURE);
             List<WeaveSignatureService.SignerInput> inputs = parseSignerInputs(signerInputsJson);
             WeaveSignatureService.createRequest(
                 (Id) templateId,

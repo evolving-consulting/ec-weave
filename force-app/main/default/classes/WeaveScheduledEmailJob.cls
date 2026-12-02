@@ -10,6 +10,10 @@ public with sharing class WeaveScheduledEmailJob implements Schedulable {
     public void execute(SchedulableContext ctx) {
         Weave_Scheduled_Send__c record = loadRecord();
         if (record == null || record.Status__c == 'Cancelled') return;
+        if (!WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_SCHEDULE)) {
+            updateStatus(record.Id, 'Failed', 0, 0, 0, WeaveLicenseGate.messageFor(WeaveLicenseGate.effectiveStatus()));
+            return;
+        }
 
         List<Weave_Template_Config__c> templates = [
             SELECT Status__c FROM Weave_Template_Config__c

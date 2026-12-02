@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Grace_Hours__c</fullName>
+    <description>Hours the last good result stays trusted when the license server cannot be reached.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <label>Offline Grace Hours</label>
+    <precision>5</precision>
+    <required>false</required>
+    <scale>0</scale>
+    <type>Number</type>
+    <unique>false</unique>
+</CustomField>

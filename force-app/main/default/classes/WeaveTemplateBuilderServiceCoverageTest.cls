@@ -745,18 +745,23 @@ private class WeaveTemplateBuilderServiceCoverageTest {
 
     @IsTest
     static void generateApiName_handlesBlankSymbolsAndCollisions() {
-        System.assertEquals('untitled', WeaveTemplateBuilderService.generateApiName(null), 'Null name -> untitled.');
-        System.assertEquals('untitled', WeaveTemplateBuilderService.generateApiName('   '), 'Blank name -> untitled.');
-        System.assertEquals('untitled', WeaveTemplateBuilderService.generateApiName('!!!'), 'Symbols only -> untitled.');
-        System.assertEquals('hello_world', WeaveTemplateBuilderService.generateApiName('  Hello, World!  '),
-            'Symbols collapse to single underscores and edges are trimmed.');
+        User u = WeaveTestHelper.getTestUser();
+        WeaveTemplateSecurityService.enableManagementForTest();
+        // generateApiName queries WITH USER_MODE, so run as the permissioned test user.
+        System.runAs(u) {
+            System.assertEquals('untitled', WeaveTemplateBuilderService.generateApiName(null), 'Null name -> untitled.');
+            System.assertEquals('untitled', WeaveTemplateBuilderService.generateApiName('   '), 'Blank name -> untitled.');
+            System.assertEquals('untitled', WeaveTemplateBuilderService.generateApiName('!!!'), 'Symbols only -> untitled.');
+            System.assertEquals('hello_world', WeaveTemplateBuilderService.generateApiName('  Hello, World!  '),
+                'Symbols collapse to single underscores and edges are trimmed.');
 
-        insert new Weave_Template_Config__c(Name = 'Taken', API_Name__c = 'taken', Status__c = 'Draft',
-            Parent_Object_API_Name__c = 'Account');
-        insert new Weave_Template_Config__c(Name = 'Taken 2', API_Name__c = 'taken_2', Status__c = 'Draft',
-            Parent_Object_API_Name__c = 'Account');
-        System.assertEquals('taken_3', WeaveTemplateBuilderService.generateApiName('Taken'),
-            'Collisions get the next free numeric suffix.');
+            insert new Weave_Template_Config__c(Name = 'Taken', API_Name__c = 'taken', Status__c = 'Draft',
+                Parent_Object_API_Name__c = 'Account');
+            insert new Weave_Template_Config__c(Name = 'Taken 2', API_Name__c = 'taken_2', Status__c = 'Draft',
+                Parent_Object_API_Name__c = 'Account');
+            System.assertEquals('taken_3', WeaveTemplateBuilderService.generateApiName('Taken'),
+                'Collisions get the next free numeric suffix.');
+        }
     }
 
     // ── File management ───────────────────────────────────────────────────────

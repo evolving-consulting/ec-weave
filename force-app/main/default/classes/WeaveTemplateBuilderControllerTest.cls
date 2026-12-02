@@ -378,11 +378,15 @@ private class WeaveTemplateBuilderControllerTest {
             delete send;
         }
         Test.startTest();
-        try {
-            WeaveTemplateBuilderController.cancelScheduledSend(send.Id);
-            System.assert(false, 'Expected AuraHandledException for deleted send.');
-        } catch (AuraHandledException e) {
-            System.assert(true);
+        // Run as the permissioned test user: the controller queries WITH USER_MODE, so the bare
+        // running user (no Weave field access) would fail with a query error instead.
+        System.runAs(u) {
+            try {
+                WeaveTemplateBuilderController.cancelScheduledSend(send.Id);
+                System.assert(false, 'Expected AuraHandledException for deleted send.');
+            } catch (AuraHandledException e) {
+                System.assert(true);
+            }
         }
         Test.stopTest();
     }
