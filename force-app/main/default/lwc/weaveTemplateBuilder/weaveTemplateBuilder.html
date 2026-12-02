@@ -717,6 +717,130 @@
                   </div>
                 </template>
 
+                <!-- Record Image Galleries -->
+                <div class="tab-panel-header" style="margin-top:28px">
+                  <h3 class="tab-section-title">Record Image Galleries</h3>
+                  <button class="btn-secondary btn-sm" onclick={handleAddImageSource}>+ Add Gallery</button>
+                </div>
+                <p class="comp-edit-hint">Embed images attached to the record (e.g. job-site photos on a quote) directly in the email body and PDF. Configure a gallery here, then drop its <code>&#123;&#123;Images.ApiName&#125;&#125;</code> tag into any Body, Header, or Footer component.</p>
+                <template if:false={hasImageSources}>
+                  <p class="comp-edit-hint">No image galleries configured.</p>
+                </template>
+                <template if:true={hasImageSources}>
+                  <div class="item-list">
+                    <template for:each={draftTemplate.imageSources} for:item="gal">
+                      <div key={gal.localKey} class="item-card" data-key={gal.localKey} onclick={handleSelectImageSource} style="cursor:pointer">
+                        <span class="item-card__badge">{gal.imageApiName}</span>
+                        <div class="item-card__info">
+                          <span class="item-card__meta">{gal.imageSource} · {gal.imageLayout}</span>
+                        </div>
+                        <div class="item-card__actions">
+                          <button class="action-link" data-key={gal.localKey} onclick={handleCopyImageTag}>Copy tag</button>
+                          <button class="action-link delete-link" data-key={gal.localKey} onclick={handleDeleteImageSource}>Remove</button>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+                <template if:true={selectedImageSource}>
+                  <div class="comp-edit-panel" style="margin-top:16px; border:1px solid #e0e0e0; border-radius:6px; padding:16px; background:#fafafa;">
+                    <div class="form-row-2">
+                      <lightning-input
+                        label="Gallery Tag Name"
+                        value={selectedImageSource.imageApiName}
+                        placeholder="e.g. QuotePhotos"
+                        field-level-help="Referenced in component HTML as the Images tag with this name. Letters, numbers and underscores only."
+                        data-key={selectedImageSource.localKey}
+                        data-field="imageApiName"
+                        onchange={handleImageSourceChange}
+                      ></lightning-input>
+                      <lightning-input
+                        type="number"
+                        label="Display Order"
+                        value={selectedImageSource.displayOrder}
+                        data-key={selectedImageSource.localKey}
+                        data-field="displayOrder"
+                        onchange={handleImageSourceNumberChange}
+                      ></lightning-input>
+                    </div>
+                    <lightning-combobox
+                      label="Image Source"
+                      value={selectedImageSource.imageSource}
+                      options={imageSourceOptions}
+                      data-key={selectedImageSource.localKey}
+                      data-field="imageSource"
+                      onchange={handleImageSourceChange}
+                    ></lightning-combobox>
+                    <template if:true={isImageSourceRelated}>
+                      <lightning-combobox
+                        label="Linked Query"
+                        value={selectedImageSource._linkedQueryLocalKey}
+                        options={queryOptions}
+                        placeholder="Select a query..."
+                        data-key={selectedImageSource.localKey}
+                        onchange={handleImageSourceLinkedQueryChange}
+                      ></lightning-combobox>
+                    </template>
+                    <lightning-input
+                      label="File Title Filter (optional, supports *)"
+                      value={selectedImageSource.fileTitleFilter}
+                      placeholder="e.g. Wall*"
+                      data-key={selectedImageSource.localKey}
+                      data-field="fileTitleFilter"
+                      onchange={handleImageSourceChange}
+                    ></lightning-input>
+                    <div class="form-row-2">
+                      <lightning-combobox
+                        label="Layout"
+                        value={selectedImageSource.imageLayout}
+                        options={imageLayoutOptions}
+                        data-key={selectedImageSource.localKey}
+                        data-field="imageLayout"
+                        onchange={handleImageSourceChange}
+                      ></lightning-combobox>
+                      <lightning-input
+                        type="number"
+                        label="Image Width (px)"
+                        value={selectedImageSource.imageMaxWidth}
+                        field-level-help="Width for Fixed Width layout; a max-width cap for Full Width."
+                        data-key={selectedImageSource.localKey}
+                        data-field="imageMaxWidth"
+                        onchange={handleImageSourceNumberChange}
+                      ></lightning-input>
+                    </div>
+                    <div class="form-row-2">
+                      <lightning-combobox
+                        label="Sort"
+                        value={selectedImageSource.imageSort}
+                        options={imageSortOptions}
+                        field-level-help="For manual order, prefix file names (01-, 02-) and use Title A-Z."
+                        data-key={selectedImageSource.localKey}
+                        data-field="imageSort"
+                        onchange={handleImageSourceChange}
+                      ></lightning-combobox>
+                      <lightning-input
+                        type="number"
+                        label="Max Images"
+                        value={selectedImageSource.maxImages}
+                        data-key={selectedImageSource.localKey}
+                        data-field="maxImages"
+                        onchange={handleImageSourceNumberChange}
+                      ></lightning-input>
+                    </div>
+                    <lightning-input
+                      type="toggle"
+                      label="Show Captions (from file title)"
+                      checked={selectedImageSource.showCaptions}
+                      data-key={selectedImageSource.localKey}
+                      data-field="showCaptions"
+                      onchange={handleImageSourceChecked}
+                    ></lightning-input>
+                    <div style="margin-top:12px">
+                      <button class="btn-secondary btn-sm" data-key={selectedImageSource.localKey} onclick={handleCopyImageTag}>Copy &#123;&#123;Images&#125;&#125; tag</button>
+                    </div>
+                  </div>
+                </template>
+
               </template>
             </div>
           </template>

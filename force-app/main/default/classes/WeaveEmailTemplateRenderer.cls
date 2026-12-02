@@ -7,6 +7,10 @@ public with sharing class WeaveEmailTemplateRenderer {
 
     private static Map<String, SObject> standardMergeAliases;
 
+    /** Record-image galleries for the template being rendered, keyed by lower-cased
+        Image_API_Name__c. Transaction-scoped; set per render call (like activeBrand). */
+    private static Map<String, String> activeImageGalleries;
+
     public static RenderedEmailDTO renderEmail(Id templateId, Id recordId) {
         return renderEmail(templateId, recordId, true);
     }
@@ -25,6 +29,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         context.renderHtmlFormattedFields = true;
 
         activeBrand = template.Brand__c != null ? loadBrand(template.Brand__c, enforceActive) : null;
+        activeImageGalleries = WeaveRecordImageResolver.renderGalleries(templateId, recordId);
 
         String headerHtml = assembleRegion(components, 'Header', parentRecord, template.Parent_Object_API_Name__c, recordId, context, queries);
         String bodyHtml   = assembleRegion(components, 'Body',   parentRecord, template.Parent_Object_API_Name__c, recordId, context, queries);
@@ -148,6 +153,8 @@ public with sharing class WeaveEmailTemplateRenderer {
         // {{Section.queryApiName}}<table>...</table> inline section patterns first
         if (String.isBlank(c.HTML_Output__c)) return '';
         String html = processInlineSections(c.HTML_Output__c, recordId, queries, parentObjectApiName);
+        // {{Images.apiName}} tags expand to a record-image figure grid (raw HTML, before merge resolution)
+        html = processImageSections(html);
         // {{Brand.*}} tags are valid in component HTML, not only in the brand header/footer
         if (activeBrand != null && html.contains('{{Brand.')) html = resolveBrandMergeTags(html, activeBrand);
         html = GenericMergeFieldResolver.resolveConditionals(html, context);
@@ -489,6 +496,29 @@ public with sharing class WeaveEmailTemplateRenderer {
         return html;
     }
 
+    /**
+     * Replaces each {{Images.apiName}} tag with the pre-rendered record-image gallery HTML
+     * (raw) resolved by WeaveRecordImageResolver. Unmatched tags are stripped so they never
+     * leak into the email/PDF. Runs before merge resolution.
+     */
+    private static String processImageSections(String html) {
+        if (String.isBlank(html) || !html.contains('{{Images.')) return html;
+        Map<String, String> galleries = activeImageGalleries != null
+            ? activeImageGalleries : new Map<String, String>();
+        Matcher m = Pattern.compile('(?i)\\{\\{Images\\.([^}]+)\\}\\}').matcher(html);
+        String out = '';
+        Integer last = 0;
+        while (m.find()) {
+            out += html.substring(last, m.start());
+            String key = m.group(1).trim().toLowerCase();
+            String gallery = galleries.get(key);
+            if (gallery != null) out += gallery;
+            last = m.end();
+        }
+        out += html.substring(last);
+        return out;
+    }
+
     private static Integer findMatchingTrEnd(String lowerHtml, Integer trStart) {
         Integer depth = 0;
         Integer pos = trStart;
@@ -712,6 +742,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         }
 
         activeBrand = template.Brand__c != null ? loadBrand(template.Brand__c, enforceActive) : null;
+        activeImageGalleries = WeaveRecordImageResolver.renderGalleries(templateId, recordId);
 
         // Group canvas components by page
         Map<Integer, List<Weave_Template_Component__c>> byPage = new Map<Integer, List<Weave_Template_Component__c>>();

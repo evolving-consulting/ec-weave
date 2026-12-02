@@ -25,6 +25,50 @@ private class WeaveTemplateBuilderServiceTest {
     }
 
     @IsTest
+    static void saveTemplate_roundTripsImageSources() {
+        User u = WeaveTestHelper.getTestUser();
+        WeaveTemplateSecurityService.enableManagementForTest();
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto = new WeaveBuilderDTOs.WeaveBuilderTemplateDTO();
+        dto.name = 'Image Source Template';
+        dto.parentObjectApiName = 'Account';
+        dto.status = 'Draft';
+
+        WeaveBuilderDTOs.WeaveBuilderImageSourceDTO img = new WeaveBuilderDTOs.WeaveBuilderImageSourceDTO();
+        img.imageApiName = 'Quote Photos!';   // exercises slugify
+        img.imageSource = 'Source Record Files';
+        img.displayOrder = 1;
+        img.maxImages = 8;
+        img.imageLayout = '2 Columns';
+        img.imageMaxWidth = 280;
+        img.showCaptions = true;
+        img.imageSort = 'Newest';
+        dto.imageSources = new List<WeaveBuilderDTOs.WeaveBuilderImageSourceDTO>{ img };
+
+        Test.startTest();
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveTemplate(dto);
+        }
+        Test.stopTest();
+
+        System.assertEquals(1, saved.imageSources.size(), 'One image source persisted and reloaded.');
+        WeaveBuilderDTOs.WeaveBuilderImageSourceDTO back = saved.imageSources[0];
+        System.assertEquals('QuotePhotos', back.imageApiName, 'Tag name slugified.');
+        System.assertEquals('2 Columns', back.imageLayout, 'Layout round-trips.');
+        System.assertEquals(8, back.maxImages, 'Max images round-trips.');
+        System.assertEquals('Newest', back.imageSort, 'Sort round-trips.');
+
+        // Delete path: remove it and re-save
+        saved.imageSources = new List<WeaveBuilderDTOs.WeaveBuilderImageSourceDTO>();
+        saved.deletedImageSourceIds = new List<Id>{ back.id };
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO after;
+        System.runAs(u) {
+            after = WeaveTemplateBuilderService.saveTemplate(saved);
+        }
+        System.assertEquals(0, after.imageSources.size(), 'Image source deleted on re-save.');
+    }
+
+    @IsTest
     static void saveTemplate_createsConfig() {
         User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();
