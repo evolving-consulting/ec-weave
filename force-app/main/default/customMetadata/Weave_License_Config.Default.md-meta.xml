@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>Default</label>
+    <protected>true</protected>
+    <values>
+        <field>Endpoint_URL__c</field>
+        <value xsi:type="xsd:string">https://atlazconsultinginc.my.salesforce-sites.com/license/services/apexrest/license/v1/check</value>
+    </values>
+    <values>
+        <field>Enforcement_Enabled__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Grace_Hours__c</field>
+        <value xsi:type="xsd:double">72.0</value>
+    </values>
+    <values>
+        <field>Product_Code__c</field>
+        <value xsi:type="xsd:string">WEAVE</value>
+    </values>
+    <values>
+        <field>Signing_Secret__c</field>
+        <value xsi:nil="true"/>
+    </values>
+</CustomMetadata>

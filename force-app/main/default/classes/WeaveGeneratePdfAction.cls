@@ -46,6 +46,10 @@ public with sharing class WeaveGeneratePdfAction {
     private static GeneratePdfResult processRequest(GeneratePdfRequest req) {
         GeneratePdfResult result = new GeneratePdfResult();
         result.success = false;
+        if (!WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_PDF)) {
+            result.errorMessage = WeaveLicenseGate.messageFor(WeaveLicenseGate.effectiveStatus());
+            return result;
+        }
         try {
             Id resolvedTemplateId = resolveTemplateId(req, result);
             if (resolvedTemplateId == null) return result;

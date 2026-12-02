@@ -1,0 +1,10 @@
+<template>
+  <template if:true={isVisible}>
+    <div class={bannerClass} role="status">
+      <span class="license-banner__text">{message}</span>
+      <template if:true={canDismiss}>
+        <button class="license-banner__close" onclick={handleDismiss} aria-label="Dismiss">&#x2715;</button>
+      </template>
+    </div>
+  </template>
+</template>

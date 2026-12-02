@@ -4,6 +4,7 @@ public with sharing class WeaveScheduledEmailService {
     private static final Integer MIN_SCHEDULE_MINUTES = 5;
 
     public static Id scheduleEmail(GenericEmailSendRequest request, Datetime scheduledAt) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_SCHEDULE);
         validateScheduleRequest(request, scheduledAt);
 
         Weave_Template_Config__c template = request.templateId == null ? null : loadTemplate(request.templateId);

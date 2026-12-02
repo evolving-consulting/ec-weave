@@ -101,6 +101,7 @@ export default class WeaveEmailComposer extends LightningElement {
     @track manualRecipientType = 'To';
     @track attachments = [];
     @track isSending = false;
+    @track licenseReadOnly = false;
     @track isScheduling = false;
     @track sendComplete = false;
     @track showManualRecipientForm = false;
@@ -203,6 +204,7 @@ export default class WeaveEmailComposer extends LightningElement {
     }
 
     get disableScheduleButton() {
+        if (this.licenseReadOnly) return true;
         return this.isScheduleOnce ? this.disableScheduleOnceButton : this.disableScheduleRecurringButton;
     }
 
@@ -344,8 +346,13 @@ export default class WeaveEmailComposer extends LightningElement {
 
     // ─── Send state ────────────────────────────────────────────────────────────
 
+    handleLicenseStatus(event) {
+        this.licenseReadOnly = event.detail.readOnly === true;
+    }
+
     get disableSendButton() {
         return (
+            this.licenseReadOnly ||
             this.isLoading ||
             this.isSending ||
             this.isScheduling ||

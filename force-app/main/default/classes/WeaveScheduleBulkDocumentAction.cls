@@ -33,6 +33,7 @@ public with sharing class WeaveScheduleBulkDocumentAction {
         for (ActionRequest req : requests) {
             ActionResult res = new ActionResult();
             try {
+                WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_BULK);
                 if (req.templateId == null) {
                     res.errorMessage = 'Template ID is required.';
                     results.add(res);

@@ -104,6 +104,7 @@ export default class WeaveBuilderQueryEditor extends LightningElement {
     const term = (this.fieldSearchTerm || '').toLowerCase();
     return this.relatedFieldGroups.map(g => ({
       ...g,
+      toggleIcon: g.expanded ? '▾' : '▸',
       visibleFields: g.fields.filter(f => {
         if (f.isSelected) return false;
         if (!term) return true;

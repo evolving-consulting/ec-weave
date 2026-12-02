@@ -5,6 +5,7 @@
 public with sharing class WeavePdfService {
 
     public static ContentVersion generatePdf(Id templateId, Id recordId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
         if (templateId == null) throw new AuraHandledException('Template Id is required.');
         if (recordId == null) throw new AuraHandledException('Record Id is required.');
 
@@ -30,6 +31,7 @@ public with sharing class WeavePdfService {
     }
 
     public static ContentVersion generateCombinedPdf(List<Id> templateIds, List<Id> recordIds, String title) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
         if (templateIds == null || templateIds.isEmpty()) throw new AuraHandledException('At least one template is required.');
         if (recordIds == null || recordIds.size() != templateIds.size()) throw new AuraHandledException('Template and record lists must match.');
         if (String.isBlank(title)) title = 'Combined Document';
@@ -60,6 +62,7 @@ public with sharing class WeavePdfService {
     }
 
     public static ContentVersion generatePacketPdf(Id packetId, Id sourceRecordId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
         if (packetId == null) throw new AuraHandledException('Packet Id is required.');
         if (sourceRecordId == null) throw new AuraHandledException('Source Record Id is required.');
 
@@ -160,6 +163,7 @@ public with sharing class WeavePdfService {
     }
 
     public static ContentVersion previewPdf(String htmlBody, String title) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
         if (String.isBlank(htmlBody)) throw new AuraHandledException('HTML content is required.');
         if (String.isBlank(title)) title = 'Preview';
 

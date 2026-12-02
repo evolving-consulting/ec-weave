@@ -8,6 +8,7 @@ public with sharing class WeaveEmailSendService {
     private static final Integer MAX_RENDERED_HTML_LENGTH = 1000000;
 
     public static DceEmailSendResultDTO sendEmail(GenericEmailSendRequest request) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_EMAIL);
         try {
             DceEmailSendResultDTO result = new DceEmailSendResultDTO();
             validateBaseRequest(request);

@@ -39,9 +39,6 @@ public with sharing class WeaveBulkEmailBatch
         String soql = 'SELECT Id FROM ' + objectApiName;
         List<String> conditions = new List<String>();
         if (String.isNotBlank(filterClause)) conditions.add(filterClause);
-        if (objectApiName == 'Contact' || objectApiName == 'Lead') {
-            conditions.add('HasOptedOutOfEmail = false');
-        }
         if (!conditions.isEmpty()) soql += ' WHERE ' + String.join(conditions, ' AND ');
         soql += ' WITH USER_MODE';
         return Database.getQueryLocator(soql);
@@ -49,6 +46,11 @@ public with sharing class WeaveBulkEmailBatch
 
     public void execute(Database.BatchableContext ctx, List<SObject> scope) {
         targeted += scope.size();
+
+        if (!WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_BULK)) {
+            failed += scope.size();
+            return;
+        }
 
         if ((outputType == 'Email' || outputType == 'Both') && dailyEmailLimitExceeded(scope.size())) {
             failed += scope.size();

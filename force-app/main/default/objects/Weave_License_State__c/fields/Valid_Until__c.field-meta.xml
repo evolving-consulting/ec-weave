@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Valid_Until__c</fullName>
+    <description>Server-reported date the current status is valid until. Informational; the gate trusts Status__c.</description>
+    <externalId>false</externalId>
+    <label>Valid Until</label>
+    <required>false</required>
+    <type>DateTime</type>
+</CustomField>

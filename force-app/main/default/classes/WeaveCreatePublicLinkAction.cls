@@ -33,6 +33,7 @@ public with sharing class WeaveCreatePublicLinkAction {
         for (ActionRequest req : requests) {
             ActionResult res = new ActionResult();
             try {
+                WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
                 WeaveContentSharingService.PublicLinkResult link =
                     WeaveContentSharingService.createPublicLink(req.contentDocumentId, req.expirationDays);
                 res.publicUrl      = link.publicUrl;

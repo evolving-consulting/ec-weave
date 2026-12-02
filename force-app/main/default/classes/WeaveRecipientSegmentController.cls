@@ -133,6 +133,7 @@ public with sharing class WeaveRecipientSegmentController {
 
     @AuraEnabled
     public static Weave_Recipient_Segment__c saveSegment(Weave_Recipient_Segment__c segment) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             if (segment == null) throw new AuraHandledException('Segment is required.');
             if (String.isBlank(segment.Name)) throw new AuraHandledException('Segment name is required.');
@@ -158,6 +159,7 @@ public with sharing class WeaveRecipientSegmentController {
 
     @AuraEnabled
     public static void deleteSegment(Id segmentId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             if (segmentId == null) throw new AuraHandledException('Segment Id is required.');
             Weave_Recipient_Segment__c segment = [

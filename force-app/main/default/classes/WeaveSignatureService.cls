@@ -102,7 +102,7 @@ public with sharing class WeaveSignatureService {
 
     public static void finalizeDocument(Id requestId) {
         List<Weave_Signature_Request__c> reqs = [
-            SELECT Id, Status__c, Source_Record_Id__c, Template_Id__c
+            SELECT Id, Status__c, Source_Record_Id__c, Template_Id__c, Completed_Date__c
             FROM Weave_Signature_Request__c WHERE Id = :requestId WITH USER_MODE LIMIT 1
         ];
         if (reqs.isEmpty()) throw new AuraHandledException('Signature request not found.');
@@ -204,14 +204,15 @@ public with sharing class WeaveSignatureService {
 
         if (hashPin(enteredPin, signerId) != s.PIN_Hash__c) {
             s.PIN_Attempts__c = (s.PIN_Attempts__c == null ? 0 : s.PIN_Attempts__c) + 1;
-            update as user s;
+            // Signature_Request__c is master-detail (not updateable): update only changed fields.
+            update as user new Weave_Signer__c(Id = s.Id, PIN_Attempts__c = s.PIN_Attempts__c);
             return 'Incorrect PIN. ' + (3 - s.PIN_Attempts__c.intValue()) + ' attempt(s) remaining.';
         }
 
         s.Status__c    = 'Opened';
         s.Opened_At__c = DateTime.now();
         s.PIN_Attempts__c = 0;
-        update as user s;
+        update as user new Weave_Signer__c(Id = s.Id, Status__c = s.Status__c, Opened_At__c = s.Opened_At__c, PIN_Attempts__c = 0);
         return 'OK';
     }
 
@@ -241,7 +242,10 @@ public with sharing class WeaveSignatureService {
         signer.PIN_Expiry__c = DateTime.now().addMinutes(10);
         signer.Status__c     = 'Sent';
         signer.Sent_At__c    = DateTime.now();
-        update as user signer;
+        update as user new Weave_Signer__c(
+            Id = signer.Id, PIN_Hash__c = signer.PIN_Hash__c, PIN_Expiry__c = signer.PIN_Expiry__c,
+            Status__c = signer.Status__c, Sent_At__c = signer.Sent_At__c
+        );
 
         // Resolve brand from template
         Id brandId = null;

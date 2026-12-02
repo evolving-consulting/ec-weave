@@ -193,6 +193,7 @@ public with sharing class WeaveTemplateBuilderService {
 
     public static WeaveBuilderDTOs.WeaveBuilderTemplateDTO saveTemplate(WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto) {
         WeaveTemplateSecurityService.assertCanManageTemplates();
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_BUILDER);
         if (dto == null) {
             throw new AuraHandledException('Template data is required.');
         }

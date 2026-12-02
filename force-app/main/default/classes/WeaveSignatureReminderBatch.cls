@@ -11,6 +11,9 @@ public with sharing class WeaveSignatureReminderBatch implements Database.Batcha
     }
 
     public void execute(Database.BatchableContext ctx, List<Weave_Signature_Request__c> requests) {
+        if (!WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_SIGNATURE)) {
+            return;
+        }
         List<Weave_Signature_Request__c> toExpire = new List<Weave_Signature_Request__c>();
         List<Id> activeIds = new List<Id>();
 

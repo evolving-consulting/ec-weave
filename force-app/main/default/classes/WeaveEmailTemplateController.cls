@@ -106,6 +106,7 @@ public with sharing class WeaveEmailTemplateController {
     @AuraEnabled
     public static Id scheduleRecurringEmail(GenericEmailSendRequest request, String recurringConfigJson) {
         try {
+            WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_SCHEDULE);
             if (request == null) throw new AuraHandledException('Send request is required.');
             if (String.isBlank(recurringConfigJson)) throw new AuraHandledException('Recurring configuration is required.');
 

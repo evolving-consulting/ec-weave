@@ -185,6 +185,7 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track isEditing = false;
   @track isLoading = false;
   @track errorMessage = null;
+  @track licenseReadOnly = false;
   @track activeTab = 'settings';
   @track objectOptions = [];
   @track relatedObjectOptions = [];
@@ -396,6 +397,8 @@ export default class WeaveTemplateBuilder extends LightningElement {
   get brandHeaderEditorIsHtml() { return this.brandHeaderEditorMode === 'HTML Source'; }
   get brandFooterEditorIsRich() { return this.brandFooterEditorMode === 'Visual'; }
   get brandFooterEditorIsHtml() { return this.brandFooterEditorMode === 'HTML Source'; }
+  get brandHeaderToggleLabel() { return this.brandHeaderEditorIsRich ? '<> HTML Source' : 'Rich Text'; }
+  get brandFooterToggleLabel() { return this.brandFooterEditorIsRich ? '<> HTML Source' : 'Rich Text'; }
 
   get hasBrandImages() { return (this.brandImages || []).length > 0; }
   get brandImagesWithUrls() { return (this.brandImages || []).filter(img => img.publicUrl); }
@@ -2210,6 +2213,10 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   }
 
   clearError() { this.errorMessage = null; }
+
+  handleLicenseStatus(event) {
+    this.licenseReadOnly = event.detail.readOnly === true;
+  }
 
   extractError(err) {
     return err?.body?.message || err?.message || 'An unexpected error occurred.';

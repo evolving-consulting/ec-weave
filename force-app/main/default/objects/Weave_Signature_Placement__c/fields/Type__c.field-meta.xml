@@ -11,6 +11,7 @@
             <value><fullName>Full</fullName><default>true</default><label>Full Signature</label></value>
             <value><fullName>Initials</fullName><default>false</default><label>Initials</label></value>
             <value><fullName>Date</fullName><default>false</default><label>Date Signed</label></value>
+            <value><fullName>DatePick</fullName><default>false</default><label>Date Picker</label></value>
             <value><fullName>Field</fullName><default>false</default><label>Form Field</label></value>
         </valueSetDefinition>
     </valueSet>

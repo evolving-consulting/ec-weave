@@ -51,6 +51,25 @@ private class WeaveRecurringEmailJobCoverageTest {
     }
 
     @IsTest
+    static void execute_unlicensed_skipsSendButKeepsChainAlive() {
+        WeaveLicenseService.configOverride = new Weave_License_Config__mdt(
+            Enforcement_Enabled__c = true, Grace_Hours__c = 72);
+        insert new Weave_License_State__c(Status__c = 'Expired', Last_Checked__c = Datetime.now());
+        User u = WeaveTestHelper.getTestUser();
+        System.runAs(u) {
+            Contact a = [SELECT Id FROM Contact WHERE LastName = 'Target' LIMIT 1];
+            Weave_Scheduled_Send__c s = makeSend('Rec Contact', 'Pending',
+                '{' + ALL_DAYS + ',"timeOfDay":"09:00"}', a.Id, 2);
+            runJob(s.Id);
+            Weave_Scheduled_Send__c after = reload(s.Id);
+            System.assertEquals('Pending', after.Status__c, 'Chain stays alive while unlicensed: ' + after.Error_Detail__c);
+            System.assertEquals(2, after.Records_Sent__c, 'No send counted while unlicensed.');
+            System.assert(after.Error_Detail__c != null && after.Error_Detail__c.contains('read-only'),
+                'The skip reason is recorded: ' + after.Error_Detail__c);
+        }
+    }
+
+    @IsTest
     static void execute_missingRecord_isNoOp() {
         User u = WeaveTestHelper.getTestUser();
         System.runAs(u) {
@@ -103,17 +122,20 @@ private class WeaveRecurringEmailJobCoverageTest {
     }
 
     @IsTest
-    static void execute_bulkOccurrence_currentlyFailsBecauseJobNameNotQueried() {
-        // Documents a production bug: execute() does not SELECT Job_Name__c but sendBulkOccurrence reads it,
-        // so every bulk recurring occurrence ends Failed. Flip these assertions once the SOQL is fixed.
+    static void execute_bulkOccurrence_createsRunRecordAndDoesNotFail() {
         User u = WeaveTestHelper.getTestUser();
         System.runAs(u) {
-            Weave_Scheduled_Send__c s = makeSend('Rec Contact', 'Pending',
+            // Account-parent template: the bulk batch for Contact/Lead adds a HasOptedOutOfEmail
+            // user-mode filter that the test user cannot read in this org.
+            insert new Weave_Template_Config__c(Name = 'Rec Account', Status__c = 'Active',
+                Parent_Object_API_Name__c = 'Account', Subject_Template__c = 'Hello');
+            Weave_Scheduled_Send__c s = makeSend('Rec Account', 'Pending',
                 '{' + ALL_DAYS + ',"timeOfDay":"09:00","endType":"maxSends","maxSends":10}', null, 0);
             runJob(s.Id);
             Weave_Scheduled_Send__c after = reload(s.Id);
-            System.assertEquals('Failed', after.Status__c);
-            System.assert(after.Error_Detail__c.contains('Job_Name__c'), after.Error_Detail__c);
+            System.assertNotEquals('Failed', after.Status__c, 'Error: ' + after.Error_Detail__c);
+            System.assert(after.Records_Sent__c >= 1, 'Occurrence counted: ' + after.Records_Sent__c);
+            System.assert([SELECT COUNT() FROM Weave_Scheduled_Send__c WHERE Job_Name__c LIKE '% (occurrence)'] >= 1, 'Bulk run record created');
         }
     }
 
@@ -126,7 +148,7 @@ private class WeaveRecurringEmailJobCoverageTest {
                 '{' + ALL_DAYS + ',"timeOfDay":"09:00","endType":"maxSends","maxSends":3}', c.Id, 2);
             runJob(s.Id);
             System.assertEquals(0, [SELECT COUNT() FROM CronTrigger WHERE CronJobDetail.Name LIKE :('WeaveRecurring-' + s.Id + '%')], 'No next occurrence is scheduled');
-            // NOTE: the job then writes Status__c = 'Complete', which is not a valid picklist value, so that update is swallowed (see report).
+            System.assertEquals('Complete', reload(s.Id).Status__c);
         }
     }
 
@@ -139,6 +161,7 @@ private class WeaveRecurringEmailJobCoverageTest {
                 '{' + ALL_DAYS + ',"timeOfDay":"09:00","endType":"endDate","endDate":"2000-01-01"}', c.Id, 0);
             runJob(s.Id);
             System.assertEquals(0, [SELECT COUNT() FROM CronTrigger WHERE CronJobDetail.Name LIKE :('WeaveRecurring-' + s.Id + '%')], 'No next occurrence is scheduled');
+            System.assertEquals('Complete', reload(s.Id).Status__c);
         }
     }
 

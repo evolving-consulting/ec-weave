@@ -13,6 +13,8 @@
                 </div>
             </header>
 
+            <c-weave-license-banner onlicensestatus={handleLicenseStatus}></c-weave-license-banner>
+
             <template if:true={isLoading}>
                 <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
             </template>

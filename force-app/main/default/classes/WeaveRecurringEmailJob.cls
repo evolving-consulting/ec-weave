@@ -16,7 +16,7 @@ public with sharing class WeaveRecurringEmailJob implements Schedulable {
     public void execute(SchedulableContext ctx) {
         List<Weave_Scheduled_Send__c> rows = [
             SELECT Id, Status__c, Template__c, Record_Id__c, Filter_Clause__c,
-                   Recurring_Config__c, Records_Sent__c, Batch_Size__c,
+                   Recurring_Config__c, Records_Sent__c, Batch_Size__c, Job_Name__c,
                    Template__r.Parent_Object_API_Name__c
             FROM Weave_Scheduled_Send__c
             WHERE Id = :scheduledSendId WITH USER_MODE LIMIT 1
@@ -33,13 +33,19 @@ public with sharing class WeaveRecurringEmailJob implements Schedulable {
         Integer sendCount = record.Records_Sent__c != null ? (Integer)record.Records_Sent__c : 0;
         Boolean isBulk = String.isBlank(record.Record_Id__c);
 
+        // Unlicensed: skip this occurrence but keep the chain alive, so sending resumes after renewal.
+        Boolean licensed = WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_SCHEDULE);
+        String skipNote = licensed ? null : WeaveLicenseGate.messageFor(WeaveLicenseGate.effectiveStatus());
+
         try {
-            if (isBulk) {
-                sendBulkOccurrence(record);
-            } else {
-                WeaveScheduledEmailJob.sendToRecord(record.Template__c, (Id)record.Record_Id__c);
+            if (licensed) {
+                if (isBulk) {
+                    sendBulkOccurrence(record);
+                } else {
+                    WeaveScheduledEmailJob.sendToRecord(record.Template__c, (Id)record.Record_Id__c);
+                }
+                sendCount++;
             }
-            sendCount++;
         } catch (Exception e) {
             setStatus(record.Id, 'Failed', sendCount, e.getMessage());
             return;
@@ -57,10 +63,12 @@ public with sharing class WeaveRecurringEmailJob implements Schedulable {
         }
 
         String cron = buildCron(nextRun);
-        String jobName = 'WeaveRecurring-' + record.Id + '-s' + sendCount;
+        // A skipped (unlicensed) run leaves sendCount unchanged, so the name must differ from the job
+        // that is still executing, or System.schedule fails with "already scheduled".
+        String jobName = 'WeaveRecurring-' + record.Id + '-s' + sendCount + (licensed ? '' : '-skip' + System.currentTimeMillis());
         try {
             System.schedule(jobName, cron, new WeaveRecurringEmailJob(record.Id));
-            setStatus(record.Id, 'Pending', sendCount, null);
+            setStatus(record.Id, 'Pending', sendCount, skipNote);
         } catch (Exception e) {
             setStatus(record.Id, 'Failed', sendCount, 'Could not schedule next occurrence: ' + e.getMessage());
         }

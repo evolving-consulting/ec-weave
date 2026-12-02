@@ -1,5 +1,6 @@
 <template>
     <lightning-card title="E-Signature Status" icon-name="standard:signature">
+        <c-weave-license-banner></c-weave-license-banner>
         <div slot="actions" if:true={canCancel}>
             <button class="cancel-btn" onclick={handleCancel} disabled={isCanceling}>
                 <template if:false={isCanceling}>Cancel Request</template>

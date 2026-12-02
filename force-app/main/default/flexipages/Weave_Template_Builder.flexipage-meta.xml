@@ -3,7 +3,7 @@
     <flexiPageRegions>
         <itemInstances>
             <componentInstance>
-                <componentName>c:weaveTemplateBuilder</componentName>
+                <componentName>atlazweave:weaveTemplateBuilder</componentName>
                 <identifier>c_weaveTemplateBuilder</identifier>
             </componentInstance>
         </itemInstances>

@@ -1,0 +1,36 @@
+:host {
+  --weave-accent: #2261D5;
+  --weave-accent-bg: #eaf0fc;
+  --weave-accent-border: #c7d6f7;
+  display: block;
+}
+
+.license-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.license-banner_info {
+  background: var(--weave-accent-bg);
+  border: 1px solid var(--weave-accent-border);
+  color: var(--weave-accent);
+}
+
+.license-banner_error {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+.license-banner__close {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}

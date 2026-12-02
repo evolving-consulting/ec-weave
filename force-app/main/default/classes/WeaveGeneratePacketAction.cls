@@ -27,6 +27,7 @@ public with sharing class WeaveGeneratePacketAction {
         for (ActionRequest req : requests) {
             ActionResult res = new ActionResult();
             try {
+                WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
                 ContentVersion cv = WeavePdfService.generatePacketPdf(req.packetId, req.sourceRecordId);
                 res.contentDocumentId = cv.ContentDocumentId;
             } catch (Exception e) {

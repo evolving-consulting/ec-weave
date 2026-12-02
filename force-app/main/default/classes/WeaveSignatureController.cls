@@ -180,6 +180,9 @@ global without sharing class WeaveSignatureController {
 
     @RemoteAction
     global static String submitSignatures(String signerIdStr, String signaturesJson, String formValuesJson) {
+        if (!WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_SIGNATURE)) {
+            return 'Error: ' + WeaveLicenseGate.messageFor(WeaveLicenseGate.effectiveStatus());
+        }
         try {
             Id sigId = (Id) signerIdStr;
             List<Weave_Signer__c> signers = [
@@ -238,6 +241,9 @@ global without sharing class WeaveSignatureController {
 
     @RemoteAction
     global static String declineRequest(String signerIdStr, String reason) {
+        if (!WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_SIGNATURE)) {
+            return 'Error: ' + WeaveLicenseGate.messageFor(WeaveLicenseGate.effectiveStatus());
+        }
         try {
             Id sigId = (Id) signerIdStr;
             List<Weave_Signer__c> rows = [
