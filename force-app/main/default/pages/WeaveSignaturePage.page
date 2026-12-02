@@ -1,4 +1,4 @@
-<apex:page controller="WeaveSignatureController" showHeader="false" sidebar="false" standardStylesheets="false" docType="html-5.0" contentType="text/html;charset=UTF-8">
+<apex:page controller="WeaveSignatureController" action="{!onLoad}" showHeader="false" sidebar="false" standardStylesheets="false" docType="html-5.0" contentType="text/html;charset=UTF-8">
 <html lang="en">
 <head>
     <meta charset="UTF-8"/>
@@ -48,6 +48,8 @@
         .divider { border: none; border-top: 1px solid #f3f4f6; margin: 20px 0; }
         .legal-note { font-size: 11px; color: var(--muted); line-height: 1.6; }
         #status-msg { font-size: 13px; color: var(--muted); text-align: center; margin-top: 12px; }
+        .doc-frame { width: 100%; height: 560px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; display: block; }
+        .doc-hint { font-size: 11px; color: var(--muted); margin-top: 8px; }
         .hidden { display: none !important; }
     </style>
 </head>
@@ -95,6 +97,17 @@
             <p class="doc-sub">Signing as: <strong><apex:outputText value="{!signerName}"/></strong> (<apex:outputText value="{!signerRole}"/>)</p>
         </div>
 
+        <div class="card">
+            <p class="section-label">Review the document</p>
+            <apex:outputPanel rendered="{!hasPreview}">
+                <iframe id="doc-frame" class="doc-frame" sandbox="" title="Document preview"></iframe>
+                <p class="doc-hint">Highlighted boxes show where your signature will appear.</p>
+            </apex:outputPanel>
+            <apex:outputPanel rendered="{!NOT(hasPreview)}">
+                <p class="doc-sub">A preview of this document is not available. Please contact the sender if you need a copy before signing.</p>
+            </apex:outputPanel>
+        </div>
+
         <!-- Signature pads rendered by JS from placementsJson -->
         <div class="card" id="sig-section">
             <p class="section-label">Your Signature</p>
@@ -124,6 +137,7 @@
     var SIGNER_ID = '{!JSENCODE(signerIdStr)}';
     var placements = JSON.parse('{!JSENCODE(placementsJson)}');
     var formFieldDefs = JSON.parse('{!JSENCODE(formFieldsJson)}');
+    var DOC_HTML = '{!JSENCODE(previewHtml)}';
 
     // ── Build signature canvases ──────────────────────────────────────────────
     var sigData = {};
@@ -334,6 +348,10 @@
 
     // ── Init ──────────────────────────────────────────────────────────────────
     document.addEventListener('DOMContentLoaded', function() {
+        var frame = document.getElementById('doc-frame');
+        if (frame) {
+            frame.srcdoc = '<!DOCTYPE html><html><head><meta charset="UTF-8"><base target="_blank"><style>body{margin:16px;font-family:Arial,sans-serif;font-size:13px;color:#222;}img{max-width:100%;height:auto;}table{border-collapse:collapse;max-width:100%;}</style></head><body>' + DOC_HTML + '</body></html>';
+        }
         buildPads();
         buildFields();
     });

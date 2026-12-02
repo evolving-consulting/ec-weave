@@ -13,7 +13,7 @@ public with sharing class WeaveSignatureConfigService {
             List<Weave_Signature_Config__c> rows = [
                 SELECT Id, Name, Signature_Site_URL__c, Default_From_Email__c,
                        Link_Expiration_Days__c, Reminders_Enabled__c, Reminder_Hours__c,
-                       Require_Email_Verification__c, Prefill_Signer_Email__c
+                       Require_Email_Verification__c, Prefill_Signer_Email__c, Default_Brand__c
                 FROM Weave_Signature_Config__c
                 WITH USER_MODE
                 LIMIT 1
@@ -22,6 +22,18 @@ public with sharing class WeaveSignatureConfigService {
             return toDTO(rows[0]);
         } catch (Exception e) {
             throw new AuraHandledException('Failed to load signature config: ' + e.getMessage());
+        }
+    }
+
+    // Brand used for signature emails when the document template has none.
+    public static Id getDefaultBrandId() {
+        try {
+            List<Weave_Signature_Config__c> rows = [
+                SELECT Default_Brand__c FROM Weave_Signature_Config__c WITH USER_MODE LIMIT 1
+            ];
+            return rows.isEmpty() ? null : rows[0].Default_Brand__c;
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -42,6 +54,7 @@ public with sharing class WeaveSignatureConfigService {
             rec.Reminder_Hours__c              = dto.reminderHours;
             rec.Require_Email_Verification__c  = dto.requireEmailVerification == true;
             rec.Prefill_Signer_Email__c        = dto.prefillSignerEmail == true;
+            rec.Default_Brand__c               = dto.defaultBrandId;
 
             upsert as user rec;
             dto.id = rec.Id;
@@ -217,6 +230,7 @@ public with sharing class WeaveSignatureConfigService {
         dto.reminderHours           = rec.Reminder_Hours__c;
         dto.requireEmailVerification = rec.Require_Email_Verification__c;
         dto.prefillSignerEmail      = rec.Prefill_Signer_Email__c;
+        dto.defaultBrandId          = rec.Default_Brand__c;
         return dto;
     }
 

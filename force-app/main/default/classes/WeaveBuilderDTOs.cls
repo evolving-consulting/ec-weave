@@ -301,6 +301,7 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String reminderHours { get; set; }
         @AuraEnabled public Boolean requireEmailVerification { get; set; }
         @AuraEnabled public Boolean prefillSignerEmail { get; set; }
+        @AuraEnabled public Id defaultBrandId { get; set; }
 
         public WeaveSignatureConfigDTO() {
             this.linkExpirationDays = 2;

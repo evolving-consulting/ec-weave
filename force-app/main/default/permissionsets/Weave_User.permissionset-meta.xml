@@ -27,6 +27,11 @@
     <description>Grants end users access to send emails using Weave templates. Read access to all Weave template metadata; create access on Send Log and Scheduled Send. Does not grant Weave_Manage_Templates — that permission is for template builders only.</description>
     <fieldPermissions>
         <editable>false</editable>
+        <field>Weave_Signature_Request__c.Preview_Html__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
         <field>Weave_Signature_Placement__c.Collected_Value__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -715,6 +720,11 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Weave_Template_Recipient__c.Source_Object_API_Name__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Config__c.Default_Brand__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

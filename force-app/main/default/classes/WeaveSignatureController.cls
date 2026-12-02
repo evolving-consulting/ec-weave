@@ -28,6 +28,9 @@ global without sharing class WeaveSignatureController {
     public String placementsJson { get; private set; }
     // Form fields serialized to JSON
     public String formFieldsJson { get; private set; }
+    // Read-only document preview (HTML) shown in a sandboxed iframe
+    public String previewHtml    { get; private set; }
+    public Boolean hasPreview    { get; private set; }
 
     public WeaveSignatureController() {
         isPinVerified   = false;
@@ -36,6 +39,8 @@ global without sharing class WeaveSignatureController {
         errorMessage    = '';
         placementsJson  = '[]';
         formFieldsJson  = '[]';
+        previewHtml     = '';
+        hasPreview      = false;
         brandColor      = '#1f5f5b';
         brandColorMid   = '#2d7a73';
         brandLogoUrl    = '';
@@ -113,19 +118,52 @@ global without sharing class WeaveSignatureController {
                 return;
             }
 
-            String result = WeaveSignatureService.validateAndOpenPin(signerId, pin);
+            // DML is not allowed in a constructor: defer PIN validation to onLoad() (page action).
+            pendingPin        = pin;
+            pendingRequestId  = s.Signature_Request__c;
+            pendingTemplateId = s.Signature_Request__r.Template_Id__c;
+        } catch (Exception e) {
+            errorMessage = 'An error occurred loading this signing link.';
+            isTerminal   = true;
+        }
+    }
+
+    private String pendingPin;
+    private Id pendingRequestId;
+    private Id pendingTemplateId;
+
+    // Page action: DML (PIN attempts / Opened status) is permitted here.
+    public PageReference onLoad() {
+        if (pendingPin == null || isTerminal || isAlreadySigned) return null;
+        try {
+            String result = WeaveSignatureService.validateAndOpenPin(signerId, pendingPin);
             if (result == 'OK') {
                 isPinVerified = true;
-                loadPlacements(s.Signature_Request__c, s.Signature_Request__r.Template_Id__c);
+                loadPlacements(pendingRequestId, pendingTemplateId);
             } else {
                 errorMessage = result;
             }
         } catch (Exception e) {
             errorMessage = 'An error occurred loading this signing link.';
         }
+        return null;
+    }
+
+    private void loadPreview(Id requestId) {
+        try {
+            // System-mode read: Preview_Html__c is only reachable after PIN validation.
+            List<Weave_Signature_Request__c> rows = [SELECT Preview_Html__c FROM Weave_Signature_Request__c WHERE Id = :requestId LIMIT 1];
+            if (!rows.isEmpty() && String.isNotBlank(rows[0].Preview_Html__c)) {
+                previewHtml = WeaveSignatureService.buildSigningPreview(rows[0].Preview_Html__c, signerRole);
+                hasPreview  = String.isNotBlank(previewHtml);
+            }
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'Preview load failed (non-blocking): ' + e.getMessage());
+        }
     }
 
     private void loadPlacements(Id requestId, Id templateId) {
+        loadPreview(requestId);
         // Deduplicate by role+type so the signer draws once per unique combo
         // (same tag repeated in doc = multiple DB records but one input widget)
         Set<String> seen = new Set<String>();

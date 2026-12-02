@@ -24,7 +24,9 @@ public with sharing class WeaveSignatureService {
 
         Savepoint sp = Database.setSavepoint();
         try {
+            String baseHtml = renderBaseHtml(templateId, sourceRecordId);
             Weave_Signature_Request__c req = new Weave_Signature_Request__c(
+                Preview_Html__c      = baseHtml.length() <= MAX_PREVIEW_CHARS ? baseHtml : null,
                 Status__c            = 'Draft',
                 Source_Record_Id__c  = String.valueOf(sourceRecordId),
                 Template_Id__c       = templateId,
@@ -48,7 +50,7 @@ public with sharing class WeaveSignatureService {
             }
             insert as user signers;
 
-            List<Weave_Signature_Placement__c> placements = buildPlacements(req.Id, signers, templateId, sourceRecordId);
+            List<Weave_Signature_Placement__c> placements = buildPlacements(req.Id, signers, baseHtml);
             if (!placements.isEmpty()) insert as user placements;
 
             if (signingMode == 'Sequential') {
@@ -75,11 +77,14 @@ public with sharing class WeaveSignatureService {
 
     public static void cancelRequest(Id requestId, String cancelReason) {
         List<Weave_Signature_Request__c> reqs = [
-            SELECT Id FROM Weave_Signature_Request__c WHERE Id = :requestId WITH USER_MODE LIMIT 1
+            SELECT Id, Status__c FROM Weave_Signature_Request__c WHERE Id = :requestId WITH USER_MODE LIMIT 1
         ];
         if (reqs.isEmpty()) throw new AuraHandledException('Signature request not found.');
 
         Weave_Signature_Request__c req = reqs[0];
+        if (req.Status__c == 'Completed' || req.Status__c == 'Canceled' || req.Status__c == 'Declined' || req.Status__c == 'Expired') {
+            throw new AuraHandledException('This request is already ' + req.Status__c.toLowerCase() + ' and cannot be canceled.');
+        }
         req.Status__c      = 'Canceled';
         req.Cancel_Reason__c = cancelReason;
         req.Canceled_Date__c = DateTime.now();
@@ -101,28 +106,35 @@ public with sharing class WeaveSignatureService {
     // ─── Finalize ─────────────────────────────────────────────────────────────
 
     public static void finalizeDocument(Id requestId) {
+        new SystemFinalizer().run(requestId);
+    }
+
+    // Runs in system mode: the final signer is usually a Site guest user with read-only access.
+    // Authorization is the PIN-validated signing session that triggered finalization.
+    private without sharing class SystemFinalizer {
+    public void run(Id requestId) {
         List<Weave_Signature_Request__c> reqs = [
-            SELECT Id, Status__c, Source_Record_Id__c, Template_Id__c, Completed_Date__c
-            FROM Weave_Signature_Request__c WHERE Id = :requestId WITH USER_MODE LIMIT 1
+            SELECT Id, Status__c, Source_Record_Id__c, Template_Id__c, Completed_Date__c, Preview_Html__c, CreatedBy.Name, CreatedBy.Email
+            FROM Weave_Signature_Request__c WHERE Id = :requestId LIMIT 1
         ];
         if (reqs.isEmpty()) throw new AuraHandledException('Signature request not found.');
         Weave_Signature_Request__c req = reqs[0];
 
         List<Weave_Signature_Placement__c> placements = [
             SELECT Id, Type__c, Role__c, Field_Label__c, Page__c, X_In__c, Y_In__c, W_In__c, H_In__c, Collected_Value__c, Signer__c
-            FROM Weave_Signature_Placement__c WHERE Signature_Request__c = :requestId WITH USER_MODE
+            FROM Weave_Signature_Placement__c WHERE Signature_Request__c = :requestId 
         ];
         List<Weave_Signer__c> signers = [
             SELECT Id, Name, Email__c, Role__c, Status__c, Signed_At__c, IP_Address__c
-            FROM Weave_Signer__c WHERE Signature_Request__c = :requestId WITH USER_MODE
+            FROM Weave_Signer__c WHERE Signature_Request__c = :requestId 
         ];
 
         Id templateId    = req.Template_Id__c;
         Id sourceRecordId = req.Source_Record_Id__c != null ? (Id) req.Source_Record_Id__c : null;
 
         // Re-render base document with sig-box placeholders replaced
-        String renderedHtml = '';
-        if (templateId != null && sourceRecordId != null) {
+        String renderedHtml = req.Preview_Html__c;
+        if (String.isBlank(renderedHtml) && templateId != null && sourceRecordId != null) {
             Boolean isCanvas = isDocumentTemplate(templateId);
             WeaveEmailTemplateRenderer.RenderedEmailDTO rendered = isCanvas
                 ? WeaveEmailTemplateRenderer.renderCanvas(templateId, sourceRecordId)
@@ -171,14 +183,98 @@ public with sharing class WeaveSignatureService {
         cv.PathOnClient     = 'signed_document.pdf';
         cv.VersionData      = finalPdf;
         cv.FirstPublishLocationId = sourceRecordId;
-        insert as user cv;
+        insert cv;
 
-        List<ContentVersion> saved = [SELECT Id FROM ContentVersion WHERE Id = :cv.Id WITH USER_MODE LIMIT 1];
+        List<ContentVersion> saved = [SELECT Id, ContentDocumentId FROM ContentVersion WHERE Id = :cv.Id LIMIT 1];
         req.Status__c              = 'Completed';
         req.Completed_Date__c      = DateTime.now();
         req.Final_Content_Version_Id__c = saved[0].Id;
         if (String.isNotBlank(writeBackErrors)) req.WriteBack_Errors__c = writeBackErrors;
-        update as user req;
+        update req;
+
+        // Also link the signed copy to the signature request record itself.
+        try {
+            insert new ContentDocumentLink(
+                ContentDocumentId = saved[0].ContentDocumentId,
+                LinkedEntityId    = req.Id,
+                ShareType         = 'V'
+            );
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'Link signed copy to request failed (non-blocking): ' + e.getMessage());
+        }
+
+        String mailErr = sendCompletionEmails(req, signers, finalPdf);
+        if (String.isNotBlank(mailErr)) {
+            update new Weave_Signature_Request__c(Id = req.Id, WriteBack_Errors__c =
+                (String.isNotBlank(writeBackErrors) ? writeBackErrors + '\n' : '') + mailErr);
+        }
+    }
+
+    private String sendCompletionEmails(Weave_Signature_Request__c req, List<Weave_Signer__c> signers, Blob pdf) {
+        try {
+            Id brandId = null;
+            String documentTitle = 'Document';
+            if (req.Template_Id__c != null) {
+                List<Weave_Template_Config__c> tpls = [SELECT Brand__c, Name FROM Weave_Template_Config__c WHERE Id = :req.Template_Id__c LIMIT 1];
+                if (!tpls.isEmpty()) { brandId = tpls[0].Brand__c; documentTitle = tpls[0].Name; }
+            }
+            if (brandId == null) brandId = WeaveSignatureConfigService.getDefaultBrandId();
+
+            Id orgWideId = null;
+            List<Weave_Signature_Config__c> cfg = [SELECT Default_From_Email__c FROM Weave_Signature_Config__c WHERE Default_From_Email__c != null LIMIT 1];
+            if (!cfg.isEmpty()) {
+                List<OrgWideEmailAddress> owes = [SELECT Id FROM OrgWideEmailAddress WHERE Address = :cfg[0].Default_From_Email__c LIMIT 1];
+                if (!owes.isEmpty()) orgWideId = owes[0].Id;
+            }
+
+            WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO tpl =
+                WeaveSignatureEmailTemplateService.getEmailTemplate(brandId, WeaveSignatureEmailTemplateService.TYPE_COMPLETION);
+
+            Messaging.EmailFileAttachment att = new Messaging.EmailFileAttachment();
+            att.setFileName(documentTitle.replaceAll('[^A-Za-z0-9 _\\-]', '').trim().replaceAll('\\s+', '_') + '_signed.pdf');
+            att.setContentType('application/pdf');
+            att.setBody(pdf);
+
+            // One email per recipient (signers + the person who sent the request)
+            Map<String, String> recipients = new Map<String, String>();
+            for (Weave_Signer__c s : signers) {
+                if (String.isNotBlank(s.Email__c) && s.Status__c == 'Signed') recipients.put(s.Email__c.toLowerCase(), s.Name);
+            }
+            String senderName = req.CreatedBy.Name;
+            if (String.isNotBlank(req.CreatedBy.Email) && !recipients.containsKey(req.CreatedBy.Email.toLowerCase())) {
+                recipients.put(req.CreatedBy.Email.toLowerCase(), senderName);
+            }
+
+            List<Messaging.SingleEmailMessage> mails = new List<Messaging.SingleEmailMessage>();
+            for (String addr : recipients.keySet()) {
+                Map<String, Object> ctx = new Map<String, Object>{
+                    'SignerName'    => recipients.get(addr),
+                    'SenderName'    => senderName,
+                    'CompanyName'   => UserInfo.getOrganizationName(),
+                    'DocumentTitle' => documentTitle,
+                    'DocumentInfo'  => '<div style="border-left:4px solid #1f5f5b;padding:12px 16px;margin:16px 0;background:#f9fafb;"><p style="margin:0;color:#6b7280;font-size:12px;">Document</p><p style="margin:4px 0 0;font-weight:700;">' + documentTitle.escapeHtml4() + '</p></div>'
+                };
+                Messaging.SingleEmailMessage m = new Messaging.SingleEmailMessage();
+                m.setToAddresses(new List<String>{ addr });
+                String subj = WeaveSignatureEmailTemplateService.renderSubject(tpl, ctx);
+                m.setSubject(String.isNotBlank(subj) ? subj : documentTitle + ' Has Been Signed');
+                m.setHtmlBody(WeaveSignatureEmailTemplateService.renderBody(tpl, ctx, brandId));
+                m.setFileAttachments(new List<Messaging.EmailFileAttachment>{ att });
+                m.setSaveAsActivity(false);
+                if (orgWideId != null) m.setOrgWideEmailAddressId(orgWideId);
+                mails.add(m);
+            }
+            if (mails.isEmpty()) return '';
+            List<Messaging.SendEmailResult> results = Messaging.sendEmail(mails, false);
+            String err = '';
+            for (Messaging.SendEmailResult r : results) {
+                if (!r.isSuccess()) err += 'Completion email failed: ' + r.getErrors()[0].getMessage() + '; ';
+            }
+            return err;
+        } catch (Exception e) {
+            return 'Completion email failed: ' + e.getMessage();
+        }
+    }
     }
 
     // ─── PIN Validation (called without sharing from VF controller) ───────────
@@ -261,6 +357,7 @@ public with sharing class WeaveSignatureService {
         } catch (Exception e) {
             System.debug(LoggingLevel.WARN, 'Template lookup failed during notification send (non-blocking): ' + e.getMessage());
         }
+        if (brandId == null) brandId = WeaveSignatureConfigService.getDefaultBrandId();
 
         String token      = EncodingUtil.base64Encode(Blob.valueOf(signer.Id + ':' + pin + ':' + (brandId != null ? String.valueOf(brandId) : '')));
         String signingUrl = buildSigningUrl(token);
@@ -366,17 +463,22 @@ public with sharing class WeaveSignatureService {
         return first;
     }
 
-    private static List<Weave_Signature_Placement__c> buildPlacements(
-        Id requestId, List<Weave_Signer__c> signers, Id templateId, Id sourceRecordId
-    ) {
-        String html = '';
+    private static final Integer MAX_PREVIEW_CHARS = 131000;
+
+    private static String renderBaseHtml(Id templateId, Id sourceRecordId) {
         try {
             Boolean isCanvas = isDocumentTemplate(templateId);
             WeaveEmailTemplateRenderer.RenderedEmailDTO r = isCanvas
                 ? WeaveEmailTemplateRenderer.renderCanvas(templateId, sourceRecordId)
                 : WeaveEmailTemplateRenderer.renderEmail(templateId, sourceRecordId);
-            html = r.htmlBody != null ? r.htmlBody : '';
-        } catch (Exception e) { return new List<Weave_Signature_Placement__c>(); }
+            return r.htmlBody != null ? r.htmlBody : '';
+        } catch (Exception e) { return ''; }
+    }
+
+    private static List<Weave_Signature_Placement__c> buildPlacements(
+        Id requestId, List<Weave_Signer__c> signers, String html
+    ) {
+        if (String.isBlank(html)) return new List<Weave_Signature_Placement__c>();
 
         // Strip {{#Signers}}...{{/Signers}} blocks before scanning for placement tags
         html = html.replaceAll('(?s)\\{\\{#Signers\\}\\}.*?\\{\\{/Signers\\}\\}', '');
@@ -417,6 +519,35 @@ public with sharing class WeaveSignatureService {
             ));
         }
         return results;
+    }
+
+    /**
+     * Turns the cached base HTML into a read-only signing preview: signer blocks are removed and each
+     * {{@Role:Type[:Label]}} tag becomes a labelled placeholder (highlighted for the current signer's role).
+     */
+    public static String buildSigningPreview(String html, String currentRole) {
+        if (String.isBlank(html)) return '';
+        html = html.replaceAll('(?s)\\{\\{#Signers\\}\\}.*?\\{\\{/Signers\\}\\}', '');
+        Matcher m = Pattern.compile('\\{\\{@([A-Za-z][A-Za-z0-9_]*):(Full|Initials|Date|DatePick|Field)(?::([^}\\n]+))?\\}\\}').matcher(html);
+        String out = '';
+        Integer last = 0;
+        while (m.find()) {
+            out += html.substring(last, m.start());
+            last = m.end();
+            String role = m.group(1);
+            String type = m.group(2);
+            String label = m.group(3);
+            Boolean mine = String.isNotBlank(currentRole) && role.equalsIgnoreCase(currentRole);
+            String text = type == 'Full' ? 'Signature' : type == 'Initials' ? 'Initials'
+                : type == 'Field' ? (String.isNotBlank(label) ? label.trim() : 'Field')
+                : (type == 'Date' ? 'Date (auto)' : 'Date');
+            text += ' — ' + role.replace('_', ' ');
+            out += '<span style="display:inline-block;padding:6px 14px;font:12px Arial,sans-serif;border-radius:4px;'
+                + (mine ? 'border:2px dashed #2261d5;background:#eef2fb;color:#2a48c4;'
+                        : 'border:1px dashed #9ca3af;background:#f3f4f6;color:#6b7280;')
+                + '">' + text.escapeHtml4() + '</span>';
+        }
+        return out + html.substring(last);
     }
 
     private static String buildCertificatePage(List<Weave_Signer__c> signers, Weave_Signature_Request__c req) {
