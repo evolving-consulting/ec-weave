@@ -6,8 +6,8 @@ public with sharing class WeavePdfService {
 
     public static ContentVersion generatePdf(Id templateId, Id recordId) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
-        if (templateId == null) throw new AuraHandledException('Template Id is required.');
-        if (recordId == null) throw new AuraHandledException('Record Id is required.');
+        if (templateId == null) throw WeaveErrors.fail('Template Id is required.');
+        if (recordId == null) throw WeaveErrors.fail('Record Id is required.');
 
         Boolean isCanvas = isDocumentTemplate(templateId);
         WeaveEmailTemplateRenderer.RenderedEmailDTO rendered = isCanvas
@@ -32,8 +32,8 @@ public with sharing class WeavePdfService {
 
     public static ContentVersion generateCombinedPdf(List<Id> templateIds, List<Id> recordIds, String title) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
-        if (templateIds == null || templateIds.isEmpty()) throw new AuraHandledException('At least one template is required.');
-        if (recordIds == null || recordIds.size() != templateIds.size()) throw new AuraHandledException('Template and record lists must match.');
+        if (templateIds == null || templateIds.isEmpty()) throw WeaveErrors.fail('At least one template is required.');
+        if (recordIds == null || recordIds.size() != templateIds.size()) throw WeaveErrors.fail('Template and record lists must match.');
         if (String.isBlank(title)) title = 'Combined Document';
 
         List<String> htmlParts = new List<String>();
@@ -63,8 +63,8 @@ public with sharing class WeavePdfService {
 
     public static ContentVersion generatePacketPdf(Id packetId, Id sourceRecordId) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
-        if (packetId == null) throw new AuraHandledException('Packet Id is required.');
-        if (sourceRecordId == null) throw new AuraHandledException('Source Record Id is required.');
+        if (packetId == null) throw WeaveErrors.fail('Packet Id is required.');
+        if (sourceRecordId == null) throw WeaveErrors.fail('Source Record Id is required.');
 
         List<Weave_Document_Packet__c> packets = [
             SELECT Id, Name, Title_Template__c,
@@ -75,7 +75,7 @@ public with sharing class WeavePdfService {
             FROM Weave_Document_Packet__c
             WHERE Id = :packetId WITH USER_MODE LIMIT 1
         ];
-        if (packets.isEmpty()) throw new AuraHandledException('Packet not found.');
+        if (packets.isEmpty()) throw WeaveErrors.fail('Packet not found.');
         Weave_Document_Packet__c packet = packets[0];
 
         // Resolve merge tags in the title against the source record
@@ -104,7 +104,7 @@ public with sharing class WeavePdfService {
             htmlParts.add(rendered.htmlBody != null ? rendered.htmlBody : '');
         }
 
-        if (htmlParts.isEmpty()) throw new AuraHandledException('No renderable items found in packet.');
+        if (htmlParts.isEmpty()) throw WeaveErrors.fail('No renderable items found in packet.');
 
         Id firstTemplateId = packet.Packet_Items__r.isEmpty() ? null : packet.Packet_Items__r[0].Template__c;
         String pageSizeProp = firstTemplateId != null ? resolvePageSizeProperty(firstTemplateId) : '';
@@ -149,10 +149,17 @@ public with sharing class WeavePdfService {
         String objectType;
         try { objectType = recordId.getSObjectType().getDescribe().getName(); } catch (Exception e) { return null; }
         // Extract field API names from {{FieldName}} placeholders
-        Set<String> fields = new Set<String>{ 'Id', 'Name' };
+        Set<String> fields = new Set<String>{ 'Id' };
+        String nameField = GenericDynamicQueryService.getNameFieldApiName(objectType);
+        if (nameField != null) fields.add(nameField);
         Pattern p = Pattern.compile('\\{\\{([A-Za-z_][A-Za-z0-9_.]*(?:__[cr])?)\\}\\}');
         Matcher m = p.matcher(template);
-        while (m.find()) { fields.add(m.group(1).split('\\.')[0]); }
+        while (m.find()) {
+            String path = m.group(1);
+            // {{Parent.QuoteNumber}} refers to the source record itself
+            if (path.startsWith('Parent.')) path = path.substringAfter('Parent.');
+            if (GenericDynamicQueryService.isValidFieldPath(objectType, path)) fields.add(path);
+        }
         try {
             String q = 'SELECT ' + String.join(new List<String>(fields), ',')
                 + ' FROM ' + String.escapeSingleQuotes(objectType)
@@ -164,7 +171,7 @@ public with sharing class WeavePdfService {
 
     public static ContentVersion previewPdf(String htmlBody, String title) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
-        if (String.isBlank(htmlBody)) throw new AuraHandledException('HTML content is required.');
+        if (String.isBlank(htmlBody)) throw WeaveErrors.fail('HTML content is required.');
         if (String.isBlank(title)) title = 'Preview';
 
         Blob pdfBlob = Test.isRunningTest()

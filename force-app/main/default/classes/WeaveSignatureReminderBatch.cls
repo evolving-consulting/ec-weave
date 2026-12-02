@@ -54,9 +54,11 @@ public with sharing class WeaveSignatureReminderBatch implements Database.Batcha
             reqToTitle.put(r.Id, tpl != null ? tpl.Name : '');
         }
 
+        Id defaultBrandId = WeaveSignatureConfigService.getDefaultBrandId();
         List<Messaging.SingleEmailMessage> emails = new List<Messaging.SingleEmailMessage>();
         for (Weave_Signer__c s : signers) {
             Id brandId = reqToBrand.get(s.Signature_Request__c);
+            if (brandId == null) brandId = defaultBrandId;
             String docTitle = reqToTitle.get(s.Signature_Request__c);
             Map<String, Object> tokenCtx = new Map<String, Object>{
                 'SignerName'    => s.Name,

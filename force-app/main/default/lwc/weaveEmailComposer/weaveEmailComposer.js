@@ -8,6 +8,7 @@ import scheduleEmail from '@salesforce/apex/WeaveEmailTemplateController.schedul
 import scheduleRecurringEmail from '@salesforce/apex/WeaveEmailTemplateController.scheduleRecurringEmail';
 import getObjectApiNameFromRecordId from '@salesforce/apex/WeaveEmailTemplateController.getObjectApiNameFromRecordId';
 import getRecordSummary from '@salesforce/apex/WeaveEmailTemplateController.getRecordSummary';
+import isSchedulerActive from '@salesforce/apex/WeaveEmailTemplateController.isSchedulerActive';
 import getActiveSegments from '@salesforce/apex/WeaveEmailTemplateController.getActiveSegments';
 import resolveSegmentRecipients from '@salesforce/apex/WeaveEmailTemplateController.resolveSegmentRecipients';
 import generatePdf from '@salesforce/apex/WeaveEmailTemplateController.generatePdf';
@@ -119,6 +120,7 @@ export default class WeaveEmailComposer extends LightningElement {
 
     // Schedule — once
     @track scheduleType = 'once';
+    schedulerInactive = false;
     @track scheduleDate = '';
     @track scheduleTime = '09:00';
 
@@ -404,6 +406,7 @@ export default class WeaveEmailComposer extends LightningElement {
 
     connectedCallback() {
         this._isConnected = true;
+        Promise.resolve(isSchedulerActive()).then(active => { this.schedulerInactive = active === false; }).catch(() => { this.schedulerInactive = false; });
         this.initializeWhenReady();
     }
 

@@ -1,0 +1,147 @@
+/* Weave website visuals — shared styles.
+   Tokens and component shapes are copied from the real product
+   (lwc/weaveTemplateBuilder/weaveTemplateBuilder.css, branding/ui-system/src/ds.css).
+   Everything is scoped under .wv so it can sit inside the marketing site without leaking. */
+
+.wv {
+  --ink: #0f1d2e; --ink2: #33445a; --muted: #5b6270; --line: #d9dedf;
+  --paper: #f2f4f4; --paper2: #e6e9ea; --card: #fbfcfc; --navy: #1f3550;
+  --accent: #2a48c4; --accent-hover: #1f3aa8; --accent-light: #3b5ae6;
+  --accent-bg: #eef2fb; --accent-border: #cfd9f5;
+  --sea: #dcecf1; --sea-hover: #cbe2eb; --focus: #2f6fe0;
+  --ok-bg: #d9f0e8; --ok: #167a5a; --warn-bg: #fef3c7; --warn: #92400e;
+  --danger: #dc2626;
+  --shadow: 0 34px 70px -46px rgba(15, 29, 46, .45);
+  --sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --serif: 'Newsreader', Georgia, serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  font: 400 13px/1.5 var(--sans); color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+.wv *, .wv *::before, .wv *::after { box-sizing: border-box; }
+
+/* ── Page wrapper used when a visual is opened on its own ───────────────── */
+html, body { margin: 0; }
+body.wv-page { background: transparent; padding: 24px 16px; }
+
+/* ── Stage: fixed design-size frame scaled to its container ─────────────── */
+.wv-stage { position: relative; width: 100%; max-width: 1040px; margin: 0 auto; }
+.wv-frame {
+  position: absolute; top: 0; left: 0; transform-origin: 0 0;
+  width: 960px; height: 600px; border-radius: 18px; overflow: hidden;
+  background: var(--paper); border: 1px solid var(--line);
+  box-shadow: 0 40px 90px -50px rgba(15, 29, 46, .55), 0 2px 6px rgba(15, 29, 46, .04);
+}
+.wv-frame.bare { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+
+/* Browser-ish chrome bar */
+.wv-chrome {
+  height: 34px; display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  background: #fff; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11.5px;
+}
+.wv-chrome i { width: 9px; height: 9px; border-radius: 50%; background: var(--paper2); display: inline-block; margin-right: -6px; }
+.wv-chrome .crumb { margin-left: 14px; }
+.wv-chrome .crumb b { color: var(--ink2); font-weight: 600; }
+
+/* ── App shell (sidebar + main) ─────────────────────────────────────────── */
+.wv .shell { display: flex; height: calc(100% - 34px); }
+.wv .sb { width: 188px; background: var(--navy); color: #fff; flex-shrink: 0; display: flex; flex-direction: column; }
+.wv .br { display: flex; gap: 10px; padding: 18px 16px; border-bottom: 1px solid rgba(255,255,255,.12); align-items: center; }
+.wv .br svg { width: 26px; height: 26px; }
+.wv .br span { font: 500 21px var(--serif); letter-spacing: -.02em; }
+.wv .ni { padding: 8px 12px; margin: 2px 8px; border-radius: 999px; font-weight: 500; color: #c9d4e1; font-size: 12.5px; }
+.wv .ni:first-of-type { margin-top: 10px; }
+.wv .ni.on { background: rgba(255,255,255,.14); color: #fff; font-weight: 600; }
+.wv .sbf { margin-top: auto; padding: 12px 16px; border-top: 1px solid rgba(255,255,255,.12); color: rgba(255,255,255,.45); font-size: 10px; }
+.wv .main { flex: 1; padding: 0 26px; overflow: hidden; position: relative; }
+.wv .hd { display: flex; justify-content: space-between; align-items: center; padding: 20px 0 12px; }
+.wv .hd h1 { margin: 4px 0 0; font: 430 28px/1.06 var(--serif); letter-spacing: -.022em; }
+.wv .eyebrow { display: inline-flex; align-items: center; gap: 10px; font: 600 10.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.wv .eyebrow::before { content: ''; width: 26px; height: 9px; border-right: 1.5px solid currentColor; background: linear-gradient(currentColor, currentColor) center/100% 1.5px no-repeat; }
+.wv .crumbrow { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.wv .crumbrow a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+.wv .crumbrow h2 { margin: 0; font: 430 21px var(--serif); letter-spacing: -.015em; }
+
+/* ── Buttons (the seven product variants) ───────────────────────────────── */
+.wv .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 16px; border-radius: 999px; font: 600 12.5px/1 var(--sans); border: 1.5px solid transparent; white-space: nowrap; transition: background .2s, color .2s, transform .12s, opacity .2s; }
+.wv .btn-primary { background: var(--sea); color: var(--accent); border-color: rgba(42,72,196,.22); }
+.wv .btn-dark { background: var(--ink); color: #fff; }
+.wv .btn-ghost { background: transparent; color: var(--ink); border-color: var(--ink); }
+.wv .btn-danger { background: transparent; color: var(--danger); border-color: #f3b4b4; }
+.wv .btn-sm { padding: 6px 12px; font-size: 11.5px; }
+.wv .btn-link { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.wv .btn-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; background: var(--paper2); border: 1px solid var(--line); color: var(--ink2); font: 500 11.5px var(--sans); white-space: nowrap; transition: background .2s, color .2s, transform .12s; }
+.wv .btn-chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.wv .btn.press, .wv .btn-chip.press { transform: scale(.94); }
+.wv .btn.busy { opacity: .55; }
+
+/* ── Tabs, pills, chips, tokens ─────────────────────────────────────────── */
+.wv .utabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.wv .utab { padding: 7px 0; color: var(--muted); font-weight: 500; font-size: 12.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .2s, border-color .2s; }
+.wv .utab.on { color: var(--accent); font-weight: 600; border-color: var(--accent); }
+.wv .ftabs { display: flex; gap: 6px; }
+.wv .ftab { border: 1.5px solid var(--line); border-radius: 999px; padding: 5px 13px; color: var(--muted); font-weight: 500; font-size: 12px; transition: all .2s; }
+.wv .ftab.on { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 600; }
+.wv .pill { display: inline-block; font: 700 10.5px var(--sans); padding: 3px 10px; border-radius: 999px; transition: background .3s, color .3s; white-space: nowrap; }
+.wv .p-a { background: var(--ok-bg); color: var(--ok); }
+.wv .p-d { background: var(--warn-bg); color: var(--warn); }
+.wv .p-i { background: var(--paper2); color: var(--muted); }
+.wv .p-b { background: var(--sea); color: var(--accent); }
+.wv .chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border-radius: 999px; background: var(--sea); color: var(--accent); font-weight: 600; font-size: 11.5px; }
+.wv .tok { font: 500 11.5px var(--mono); background: var(--accent-bg); border: 1px dashed #b9c6ee; border-radius: 6px; padding: 1px 6px; color: var(--accent); white-space: nowrap; }
+.wv .val { background: var(--sea); border-radius: 6px; padding: 1px 6px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+
+/* ── Cards, tables, forms ───────────────────────────────────────────────── */
+.wv .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+.wv .card.pad { padding: 16px 18px; }
+.wv .card h3 { margin: 0 0 10px; font: 500 18px var(--serif); letter-spacing: -.01em; }
+.wv .sech { font: 600 10.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+.wv table { width: 100%; border-collapse: collapse; }
+.wv th { background: var(--paper2); color: var(--muted); font: 700 10px var(--sans); letter-spacing: .1em; text-align: left; padding: 9px 12px; text-transform: uppercase; }
+.wv td { padding: 10px 12px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.wv .tcard { overflow: hidden; }
+.wv .n { color: var(--accent); font-weight: 600; }
+.wv .muted { color: var(--muted); }
+.wv .f { margin-bottom: 10px; }
+.wv .f label { display: block; font: 600 11.5px var(--sans); color: var(--ink2); margin-bottom: 4px; }
+.wv .in { width: 100%; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 11px; font: 400 12.5px var(--sans); color: var(--ink); min-height: 34px; transition: border-color .2s, box-shadow .2s; }
+.wv .in.foc { border-color: var(--focus); box-shadow: 0 0 0 3px rgba(47,111,224,.18); }
+.wv .rte { border: 1.5px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
+.wv .rte .tb { display: flex; gap: 4px; padding: 5px 8px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.wv .rte .tb span { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--ink2); font-weight: 700; font-size: 12px; }
+.wv .rte .bd { padding: 12px 14px; line-height: 2; }
+.wv .panel { background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 14px; padding: 14px 16px; }
+.wv .banner-i { background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent); border-radius: 10px; padding: 8px 12px; font-size: 12px; }
+
+/* ── Toast (mirrors ShowToastEvent success) ─────────────────────────────── */
+.wv .toast { position: absolute; left: 50%; top: 46px; transform: translate(-50%, -16px); opacity: 0; display: flex; gap: 10px; align-items: center; background: var(--ink); color: #fff; border-radius: 12px; padding: 11px 16px; box-shadow: var(--shadow); transition: opacity .3s, transform .3s; z-index: 30; white-space: nowrap; font-size: 12.5px; }
+.wv .toast .d { width: 20px; height: 20px; border-radius: 50%; background: #2a9c75; display: grid; place-items: center; font-size: 11px; }
+.wv .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ── Spinner (lightning-spinner stand-in) ───────────────────────────────── */
+.wv .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: wv-spin .7s linear infinite; display: inline-block; }
+.wv .spin.dk { border-color: var(--line); border-top-color: var(--accent); }
+@keyframes wv-spin { to { transform: rotate(360deg); } }
+
+/* ── Fake pointer ───────────────────────────────────────────────────────── */
+.wv-cursor { position: absolute; left: 0; top: 0; width: 22px; height: 22px; z-index: 50; pointer-events: none; transition: transform .7s cubic-bezier(.45,.05,.25,1), opacity .3s; opacity: 0; filter: drop-shadow(0 2px 3px rgba(15,29,46,.3)); }
+.wv-cursor.show { opacity: 1; }
+.wv-cursor::after { content: ''; position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: rgba(47,111,224,.35); transform: scale(0); opacity: 0; }
+.wv-cursor.click::after { animation: wv-ripple .45s ease-out; }
+@keyframes wv-ripple { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(1.8); opacity: 0; } }
+
+/* ── Small motion helpers ───────────────────────────────────────────────── */
+.wv .fade { transition: opacity .35s, transform .35s; }
+.wv .hide { opacity: 0; transform: translateY(6px); }
+.wv .gone { display: none !important; }
+.wv .pop { animation: wv-pop .45s cubic-bezier(.2,1.4,.4,1); }
+@keyframes wv-pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+.wv .flash { animation: wv-flash 1.2s ease-out; }
+@keyframes wv-flash { 0% { background: #fff4c2; } 100% { background: transparent; } }
+.wv .caret { display: inline-block; width: 1.5px; height: 15px; background: var(--ink); vertical-align: -3px; animation: wv-blink 1s steps(1) infinite; }
+@keyframes wv-blink { 50% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wv *, .wv-cursor { transition: none !important; animation: none !important; }
+}
+.wv-static .wv *, .wv-static .wv-cursor { transition: none !important; animation: none !important; }

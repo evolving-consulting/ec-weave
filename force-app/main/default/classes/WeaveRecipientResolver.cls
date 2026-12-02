@@ -7,8 +7,8 @@ public with sharing class WeaveRecipientResolver {
     private static final String EMAIL_REGEX = '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$';
 
     public static List<RecipientOptionDTO> getRecipientOptions(Id templateId, Id recordId) {
-        if (templateId == null) throw new AuraHandledException('Template Id is required.');
-        if (recordId == null) throw new AuraHandledException('Record Id is required.');
+        if (templateId == null) throw WeaveErrors.fail('Template Id is required.');
+        if (recordId == null) throw WeaveErrors.fail('Record Id is required.');
 
         Weave_Template_Config__c template = loadTemplate(templateId);
         List<Weave_Template_Recipient__c> configs = loadRecipientConfigs(templateId);
@@ -23,7 +23,7 @@ public with sharing class WeaveRecipientResolver {
                 parentFieldConfigs.add(config);
             } else if (config.Recipient_Source_Type__c == SOURCE_TYPE_RELATED_RECORDS) {
                 if (relatedRecordConfig != null) {
-                    throw new AuraHandledException('This template has more than one active Related Records recipient source. Keep one active source and try again.');
+                    throw WeaveErrors.fail('This template has more than one active Related Records recipient source. Keep one active source and try again.');
                 }
                 relatedRecordConfig = config;
             } else if (config.Recipient_Source_Type__c == SOURCE_TYPE_MANUAL) {
@@ -50,10 +50,10 @@ public with sharing class WeaveRecipientResolver {
             FROM Weave_Template_Config__c
             WHERE Id = :templateId WITH USER_MODE LIMIT 1
         ];
-        if (templates.isEmpty()) throw new AuraHandledException('Template not found.');
+        if (templates.isEmpty()) throw WeaveErrors.fail('Template not found.');
         Weave_Template_Config__c template = templates[0];
-        if (template.Status__c != 'Active') throw new AuraHandledException('Template is not active.');
-        if (String.isBlank(template.Parent_Object_API_Name__c)) throw new AuraHandledException('Template parent object is not configured.');
+        if (template.Status__c != 'Active') throw WeaveErrors.fail('Template is not active.');
+        if (String.isBlank(template.Parent_Object_API_Name__c)) throw WeaveErrors.fail('Template parent object is not configured.');
         GenericDynamicQueryService.assertValidObject(template.Parent_Object_API_Name__c);
         return template;
     }
@@ -152,17 +152,17 @@ public with sharing class WeaveRecipientResolver {
     }
 
     private static void validateParentFieldConfig(Weave_Template_Recipient__c config) {
-        if (String.isBlank(config.Email_Field_API_Name__c)) throw new AuraHandledException('Recipient configuration is missing email field.');
-        if (String.isBlank(config.Name_Field_API_Name__c)) throw new AuraHandledException('Recipient configuration is missing name field.');
-        if (String.isBlank(config.Recipient_Type__c)) throw new AuraHandledException('Recipient configuration is missing recipient type.');
+        if (String.isBlank(config.Email_Field_API_Name__c)) throw WeaveErrors.fail('Recipient configuration is missing email field.');
+        if (String.isBlank(config.Name_Field_API_Name__c)) throw WeaveErrors.fail('Recipient configuration is missing name field.');
+        if (String.isBlank(config.Recipient_Type__c)) throw WeaveErrors.fail('Recipient configuration is missing recipient type.');
     }
 
     private static void validateRelatedRecordConfig(Weave_Template_Recipient__c config) {
-        if (String.isBlank(config.Source_Object_API_Name__c)) throw new AuraHandledException('Recipient configuration is missing source object.');
-        if (String.isBlank(config.Parent_Lookup_Field_API_Name__c)) throw new AuraHandledException('Recipient configuration is missing parent lookup field.');
-        if (String.isBlank(config.Email_Field_API_Name__c)) throw new AuraHandledException('Recipient configuration is missing email field.');
-        if (String.isBlank(config.Name_Field_API_Name__c)) throw new AuraHandledException('Recipient configuration is missing name field.');
-        if (String.isBlank(config.Recipient_Type__c)) throw new AuraHandledException('Recipient configuration is missing recipient type.');
+        if (String.isBlank(config.Source_Object_API_Name__c)) throw WeaveErrors.fail('Recipient configuration is missing source object.');
+        if (String.isBlank(config.Parent_Lookup_Field_API_Name__c)) throw WeaveErrors.fail('Recipient configuration is missing parent lookup field.');
+        if (String.isBlank(config.Email_Field_API_Name__c)) throw WeaveErrors.fail('Recipient configuration is missing email field.');
+        if (String.isBlank(config.Name_Field_API_Name__c)) throw WeaveErrors.fail('Recipient configuration is missing name field.');
+        if (String.isBlank(config.Recipient_Type__c)) throw WeaveErrors.fail('Recipient configuration is missing recipient type.');
     }
 
     private static Object getValueByPath(SObject record, String fieldPath) {

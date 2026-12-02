@@ -116,10 +116,11 @@ public with sharing class DceHtmlPolicy {
         }
     }
 
-    private static AuraHandledException unsafeHtmlException(String regionName, String reason) {
-        return new AuraHandledException(
+    private static Exception unsafeHtmlException(String regionName, String reason) {
+        return WeaveErrors.fail(
             (String.isBlank(regionName) ? 'HTML' : regionName) +
             ' contains ' + reason + '. Remove it before saving or sending.'
+            + (reason == 'active or executable content' || reason == 'prohibited <style> markup' ? ' Use inline styles instead of <style> blocks, and remove scripts and event handlers.' : '')
         );
     }
 }

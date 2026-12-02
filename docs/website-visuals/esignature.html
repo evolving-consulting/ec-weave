@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weave E-Signature</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="weave-visuals.css">
+<style>
+  .wv-frame.bare { height: 480px; }
+  .wv .lay { position: relative; height: 100%; }
+  /* Left: record-page status card */
+  .wv .status { position: absolute; left: 0; top: 34px; width: 420px; padding: 18px 20px; z-index: 2; }
+  .wv .status h3 { font: 430 22px var(--serif); margin: 0 0 2px; }
+  .wv .doc { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .wv .sg { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: #fff; transition: border-color .3s, background .3s; }
+  .wv .sg.cur { border-color: var(--accent-border); background: var(--accent-bg); }
+  .wv .num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; border: 1.5px solid var(--line); color: var(--muted); background: #fff; transition: all .3s; }
+  .wv .sg.cur .num { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .wv .sg.done .num { background: var(--sea); color: var(--accent); border-color: var(--accent); }
+  .wv .sg small { display: block; font: 600 9.5px var(--sans); letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
+  .wv .sg b { font-size: 13px; }
+  .wv .sg .pill { margin-left: auto; }
+  .wv .bar { height: 6px; border-radius: 999px; background: var(--paper2); overflow: hidden; margin: 12px 0 6px; }
+  .wv .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .6s ease; }
+  .wv .meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; }
+  .wv .wb { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .wv .wbr { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: 7px 10px; border-radius: 10px; background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+  .wv .wbr code { font: 500 11px var(--mono); color: var(--ink2); font-weight: 500; }
+
+  /* Right: branded public signing page */
+  .wv .sp { position: absolute; right: 0; top: 0; width: 520px; height: 480px; overflow: hidden; border-radius: 18px; }
+  .wv .sp .bh { background: #123c5a; color: #fff; padding: 14px 20px; display: flex; align-items: center; gap: 10px; }
+  .wv .sp .lg { width: 28px; height: 28px; border-radius: 8px; background: #5ec2c6; display: grid; place-items: center; font-weight: 800; color: #123c5a; }
+  .wv .sp .bh b { font-size: 14px; }
+  .wv .sp .bh span:last-child { margin-left: auto; font-size: 11px; opacity: .7; }
+  .wv .sp .bdy { padding: 18px 22px 0; position: relative; height: calc(100% - 56px); background: var(--paper); }
+  .wv .who { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .wv .who b { color: var(--ink); }
+  .wv .paper { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; height: 290px; position: relative; }
+  .wv .paper h4 { margin: 0 0 8px; font: 500 16px var(--serif); }
+  .wv .ln { height: 7px; background: var(--paper2); border-radius: 4px; margin-bottom: 7px; }
+  .wv .sigbox { position: absolute; left: 18px; right: 18px; bottom: 16px; height: 86px; border: 1.5px dashed #b9c6ee; border-radius: 10px; background: #fbfcff; }
+  .wv .sigbox .lbl { position: absolute; left: 10px; top: 6px; font: 600 9.5px var(--sans); letter-spacing: .12em; color: var(--accent); }
+  .wv .sigbox svg { position: absolute; inset: 14px 30px 4px; width: calc(100% - 60px); height: 68px; }
+  .wv .sigbox path { fill: none; stroke: #0f1d2e; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 900; stroke-dashoffset: 900; }
+  .wv .sigbox path.draw { transition: stroke-dashoffset 1.6s ease-in-out; stroke-dashoffset: 0; }
+  .wv .spf { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  /* PIN gate */
+  .wv .gate { position: absolute; inset: 56px 0 0 0; background: var(--paper); display: grid; place-items: center; transition: opacity .4s; z-index: 3; }
+  .wv .gate.off { opacity: 0; pointer-events: none; }
+  .wv .gbox { text-align: center; width: 270px; }
+  .wv .gbox h4 { font: 500 20px var(--serif); margin: 0 0 4px; }
+  .wv .gbox p { color: var(--muted); font-size: 12px; margin: 0 0 14px; }
+  .wv .pins { display: flex; gap: 8px; justify-content: center; margin-bottom: 14px; }
+  .wv .pins i { width: 38px; height: 44px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; display: grid; place-items: center; font-style: normal; font-size: 20px; transition: border-color .2s; }
+  .wv .pins i.f { border-color: var(--focus); }
+  .wv .done-ov { position: absolute; inset: 56px 0 0 0; display: grid; place-items: center; background: rgba(242,244,244,.92); opacity: 0; transition: opacity .4s; z-index: 4; }
+  .wv .done-ov.on { opacity: 1; }
+  .wv .done-ov .ck { width: 52px; height: 52px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); display: grid; place-items: center; font-size: 24px; margin: 0 auto 10px; }
+</style>
+</head>
+<body class="wv-page">
+<div class="wv-stage" id="stage">
+  <div class="wv-frame wv bare">
+    <div class="lay">
+      <div class="card sp" style="box-shadow:0 40px 90px -50px rgba(15,29,46,.55)">
+        <div class="bh"><span class="lg">B</span><b>Brightwater Logistics</b><span>Secure signing · no login needed</span></div>
+        <div class="bdy">
+          <div class="who">Signing as <b id="whoName">Sarah Mitchell</b> · <span id="whoRole">Customer</span></div>
+          <div class="paper">
+            <h4>Renewal Agreement</h4>
+            <div class="ln" style="width:92%"></div><div class="ln" style="width:86%"></div><div class="ln" style="width:95%"></div><div class="ln" style="width:60%"></div>
+            <div class="ln" style="width:90%;margin-top:14px"></div><div class="ln" style="width:74%"></div>
+            <div class="sigbox"><span class="lbl">SIGN HERE</span>
+              <svg viewBox="0 0 300 68"><path id="sig" d=""/></svg>
+            </div>
+          </div>
+          <div class="spf"><span class="btn btn-ghost btn-sm">Decline</span><span class="btn btn-dark" id="signBtn">Sign document</span></div>
+        </div>
+        <div class="gate" id="gate"><div class="gbox">
+          <h4>Enter your PIN</h4><p>We sent a 4-digit code to the number on file.</p>
+          <div class="pins"><i></i><i></i><i></i><i></i></div>
+          <span class="btn btn-primary" id="pinBtn">Open document</span>
+        </div></div>
+        <div class="done-ov" id="doneOv"><div style="text-align:center"><div class="ck">✓</div><b style="font:500 18px var(--serif)">Signed. Thank you.</b><div class="muted" style="font-size:12px">A copy is on its way to your inbox.</div></div></div>
+      </div>
+
+      <div class="card status">
+        <div class="sech">E-Signature Status</div>
+        <h3>Renewal Agreement</h3>
+        <div class="doc">Brightwater Logistics · expires Dec 15</div>
+        <div id="signers"></div>
+        <div class="bar"><i id="bar"></i></div>
+        <div class="meta"><span id="meta">0 of 3 signed</span><span id="state" class="pill p-b">Sent</span></div>
+        <div class="wb" id="wb"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="weave-visuals.js"></script>
+<script>
+const S = [
+  { role: 'Customer', name: 'Sarah Mitchell', d: 'M8 46 C 20 10, 30 10, 34 40 S 50 60, 58 30 S 76 8, 82 40 C 86 58, 98 52, 104 34 C 110 18, 118 22, 120 40 S 140 52, 150 30 L 158 44 C 170 30, 190 28, 206 38 S 240 44, 262 30' },
+  { role: 'Approver', name: 'J. Thompson', d: 'M14 20 L 30 20 M 22 20 C 22 40, 20 54, 10 56 M 46 52 C 60 10, 70 10, 74 50 C 80 30, 96 26, 104 46 C 112 30, 130 30, 140 44 S 170 50, 190 34 S 230 26, 270 40' },
+  { role: 'Witness', name: 'Emily Carter', d: 'M10 40 C 10 20, 40 16, 40 30 C 40 44, 12 46, 14 34 M 50 46 C 60 26, 68 26, 72 46 C 78 30, 88 30, 92 46 M 102 44 C 112 20, 120 20, 124 44 M 136 30 C 150 60, 160 20, 176 40 S 210 52, 236 30 S 262 30, 280 42' },
+];
+
+WeaveVisual.scene('#stage', async (t) => {
+  const { $, $$ } = t;
+  $('#signers').innerHTML = S.map((s, i) => `<div class="sg" data-i="${i}"><span class="num">${i + 1}</span><div><small>${s.role}</small><b>${s.name}</b></div><span class="pill p-i">Waiting</span></div>`).join('');
+  $('#bar').style.width = '0'; $('#meta').textContent = '0 of 3 signed';
+  $('#state').className = 'pill p-b'; $('#state').textContent = 'Sent';
+  $('#wb').innerHTML = '';
+
+  for (let i = 0; i < S.length; i++) {
+    const s = S[i], row = $(`.sg[data-i="${i}"]`), first = i === 0;
+    row.classList.add('cur'); row.querySelector('.pill').className = 'pill p-d'; row.querySelector('.pill').textContent = 'Pending';
+    $('#whoName').textContent = s.name; $('#whoRole').textContent = s.role;
+    $('#doneOv').classList.remove('on');
+    const sig = $('#sig'); sig.classList.remove('draw'); sig.setAttribute('d', s.d);
+    $('#signBtn').textContent = 'Sign document';
+    // PIN gate (full walkthrough for the first signer, quick for the rest)
+    $('#gate').classList.remove('off');
+    $$('.pins i').forEach((p) => { p.textContent = ''; p.classList.remove('f'); });
+    await t.wait(first ? 900 : 500);
+    for (const p of $$('.pins i')) { p.classList.add('f'); p.textContent = '•'; await t.wait(first ? 200 : 90); }
+    if (first) await t.click('#pinBtn'); else await t.wait(200);
+    $('#gate').classList.add('off');
+    await t.wait(first ? 700 : 400);
+    // draw signature
+    void sig.getBoundingClientRect(); sig.classList.add('draw');
+    await t.wait(1700);
+    if (first) await t.click('#signBtn'); else await t.wait(250);
+    $('#doneOv').classList.add('on');
+    row.classList.remove('cur'); row.classList.add('done');
+    row.querySelector('.pill').className = 'pill p-a pop'; row.querySelector('.pill').textContent = '✓ Signed';
+    $('#bar').style.width = ((i + 1) / S.length) * 100 + '%';
+    $('#meta').textContent = `${i + 1} of 3 signed`;
+    if (i === 0) {
+      $('#wb').innerHTML = '<div class="wbr pop">↩ Write-back <code>Contact.Title = "VP Operations"</code></div>';
+    }
+    t.hideCursor();
+    await t.wait(first ? 1300 : 900);
+  }
+  $('#state').className = 'pill p-a pop'; $('#state').textContent = 'Completed';
+  const r = document.createElement('div'); r.className = 'wbr pop';
+  r.innerHTML = '📎 Signed PDF saved to Files <code>Renewal_Agreement_signed.pdf</code>';
+  $('#wb').appendChild(r);
+  await t.wait(3200);
+});
+</script>
+</body>
+</html>

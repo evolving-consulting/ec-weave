@@ -77,6 +77,7 @@ public with sharing class WeaveRecipientSegmentController {
             GenericDynamicQueryService.assertValidField(objectApiName, emailField);
 
             String countSoql = 'SELECT COUNT() FROM ' + objectApiName;
+            assertBalancedFilter(soqlFilter);
             if (String.isNotBlank(soqlFilter)) countSoql += ' WHERE (' + soqlFilter + ')';
             countSoql += ' WITH USER_MODE';
             Integer total = Database.countQuery(countSoql);
@@ -141,6 +142,10 @@ public with sharing class WeaveRecipientSegmentController {
             if (String.isBlank(segment.Email_Field_API_Name__c)) throw new AuraHandledException('Email field API name is required.');
             GenericDynamicQueryService.assertValidObject(segment.Object_API_Name__c);
             GenericDynamicQueryService.assertValidField(segment.Object_API_Name__c, segment.Email_Field_API_Name__c);
+            // Field may not be populated on partial updates; only validate what is being written
+            if (segment.getPopulatedFieldsAsMap().containsKey('SOQL_Filter__c')) {
+                assertBalancedFilter(segment.SOQL_Filter__c);
+            }
             if (String.isNotBlank(segment.Name_Field_API_Name__c)) {
                 GenericDynamicQueryService.assertValidField(segment.Object_API_Name__c, segment.Name_Field_API_Name__c);
             }
@@ -188,6 +193,7 @@ public with sharing class WeaveRecipientSegmentController {
         GenericDynamicQueryService.assertValidObject(segment.Object_API_Name__c);
         String soql = 'SELECT COUNT() FROM ' + segment.Object_API_Name__c;
         if (String.isNotBlank(segment.SOQL_Filter__c)) {
+            assertBalancedFilter(segment.SOQL_Filter__c);
             soql += ' WHERE (' + segment.SOQL_Filter__c + ')';
         }
         soql += ' WITH USER_MODE';
@@ -208,6 +214,7 @@ public with sharing class WeaveRecipientSegmentController {
         String soql = 'SELECT ' + String.join(new List<String>(selectFields), ', ')
             + ' FROM ' + segment.Object_API_Name__c;
         if (String.isNotBlank(segment.SOQL_Filter__c)) {
+            assertBalancedFilter(segment.SOQL_Filter__c);
             soql += ' WHERE (' + segment.SOQL_Filter__c + ')';
         }
         soql += ' WITH USER_MODE ORDER BY ' + segment.Email_Field_API_Name__c + ' ASC NULLS LAST LIMIT 2000';
@@ -238,5 +245,35 @@ public with sharing class WeaveRecipientSegmentController {
             options.add(opt);
         }
         return options;
+    }
+
+    /**
+     * Rejects filters that could escape the wrapping WHERE ( ... ) clause: unbalanced or
+     * premature closing parentheses, or statement separators outside string literals.
+     * @param filter Raw segment SOQL filter (blank is allowed)
+     * @throws Exception (Aura-safe via WeaveErrors) when the filter is malformed
+     */
+    @TestVisible
+    private static void assertBalancedFilter(String filter) {
+        if (String.isBlank(filter)) return;
+        Integer depth = 0;
+        Boolean inQuote = false;
+        for (Integer i = 0; i < filter.length(); i++) {
+            String ch = filter.substring(i, i + 1);
+            if (inQuote) {
+                if (ch == '\\') { i++; } else if (ch == '\'') { inQuote = false; }
+                continue;
+            }
+            if (ch == '\'') { inQuote = true; }
+            else if (ch == '(') { depth++; }
+            else if (ch == ')') {
+                depth--;
+                if (depth < 0) throw WeaveErrors.fail('Segment filter has an unmatched closing parenthesis.');
+            } else if (ch == ';') {
+                throw WeaveErrors.fail('Segment filter cannot contain semicolons.');
+            }
+        }
+        if (inQuote) throw WeaveErrors.fail('Segment filter has an unterminated quoted value.');
+        if (depth != 0) throw WeaveErrors.fail('Segment filter has unbalanced parentheses.');
     }
 }

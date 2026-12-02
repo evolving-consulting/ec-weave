@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weave Admin Controls</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="weave-visuals.css">
+<style>
+  .wv .viewas { position: absolute; right: 10px; top: 4px; z-index: 20; display: flex; align-items: center; gap: 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 2px 2px 2px 10px; font-size: 10.5px; color: var(--muted); }
+  .wv .viewas .o { padding: 3px 10px; border-radius: 999px; font-weight: 600; color: var(--muted); transition: all .25s; }
+  .wv .viewas .o.on { background: var(--ink); color: #fff; }
+  .wv .filter { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .wv .search { width: 200px; color: #8a919c; display: flex; gap: 6px; align-items: center; }
+  .wv .acts { display: flex; gap: 12px; font-size: 12px; }
+  .wv .acts span { transition: opacity .3s; }
+  .wv .acts .e { color: var(--accent); font-weight: 600; }
+  .wv .acts .p { color: var(--muted); }
+  .wv .acts .x { color: var(--danger); }
+  .wv .acts .a { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .wv .sender .bo { opacity: 0; pointer-events: none; }
+  .wv .sender .ni.bo { display: none; }
+  .wv tbody tr { transition: opacity .35s; }
+  .wv .sender tr.draft { opacity: .0; }
+  .wv .bo { transition: opacity .3s; }
+  .wv .hist { margin-top: 14px; }
+  .wv .hist .hh { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px 8px; }
+  .wv .hist tr.new td { animation: wv-flash 1.4s ease-out; }
+  .wv .ok { color: var(--ok); font-weight: 600; }
+  .wv .lock { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body class="wv-page">
+<div class="wv-stage" id="stage">
+  <div class="wv-frame wv" style="height:540px">
+    <div class="wv-chrome"><i></i><i></i><i></i><span class="crumb">Salesforce · <b>Weave</b> · Templates</span></div>
+    <div class="viewas">Signed in as <span class="o on" id="vb">Builder</span><span class="o" id="vs">Sender</span></div>
+    <div class="shell" id="shell">
+      <aside class="sb">
+        <div class="br">
+          <svg viewBox="0 0 100 100" fill="none" aria-hidden="true"><defs><linearGradient id="g" x1="15" y1="15" x2="85" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#00CFD8"/><stop offset=".55" stop-color="#2261D5"/><stop offset="1" stop-color="#5948F1"/></linearGradient></defs><path d="M15 15 L85 85" stroke="url(#g)" stroke-width="13" stroke-linecap="round"/><path d="M85 15 L57.07 42.93" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M42.93 57.07 L15 85" stroke="#fff" stroke-width="13" stroke-linecap="round"/></svg>
+          <span>weave</span>
+        </div>
+        <div class="ni on">Templates</div><div class="ni bo">Segments</div><div class="ni bo">Brands</div><div class="ni bo">Signatures</div><div class="ni bo">Bulk Send</div><div class="ni bo">Scheduler</div><div class="ni">Send Log</div>
+        <div class="sbf">Weave v1.0 · Atlaz Consulting</div>
+      </aside>
+      <main class="main">
+        <div class="hd"><div><span class="eyebrow">Weave</span><h1>Templates</h1></div><span class="btn btn-primary bo">New Template</span></div>
+        <div class="filter">
+          <div class="ftabs"><span class="ftab on">All</span><span class="ftab">Active</span><span class="ftab">Draft</span><span class="ftab">Inactive</span></div>
+          <div class="in search">⌕ Search templates…</div>
+        </div>
+        <div class="card tcard">
+          <table>
+            <thead><tr><th>Name</th><th>Object</th><th>Status</th><th>Last sent</th><th>Actions</th></tr></thead>
+            <tbody>
+              <tr><td class="n">Case resolved</td><td>Case</td><td><span class="pill p-a">Active</span></td><td class="muted">1h ago</td><td><span class="acts"><span class="e bo">Edit</span><span class="p">Preview</span><span class="x bo">Delete</span></span></td></tr>
+              <tr class="draft" id="row"><td class="n">Renewal reminder</td><td>Opportunity</td><td><span class="pill p-d" id="st">Draft</span></td><td class="muted" id="ls">—</td><td><span class="acts"><span class="a bo" id="act">Activate</span><span class="p">Preview</span><span class="x bo">Delete</span></span></td></tr>
+              <tr><td class="n">Quote follow-up</td><td>Quote</td><td><span class="pill p-a">Active</span></td><td class="muted">Yesterday</td><td><span class="acts"><span class="e bo">Edit</span><span class="p">Preview</span><span class="x bo">Delete</span></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card tcard hist">
+          <div class="hh"><span class="sech" style="margin:0">Send history</span><span class="lock">🔒 Sharing rules &amp; field-level security respected</span></div>
+          <table>
+            <thead><tr><th>Template</th><th>To</th><th>Sent by</th><th>When</th><th></th></tr></thead>
+            <tbody id="hist">
+              <tr><td>Case resolved</td><td>rachel@harborfreight.co</td><td>Rachel B.</td><td class="muted">1h ago</td><td class="ok">✓ Delivered</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<script src="weave-visuals.js"></script>
+<script>
+WeaveVisual.scene('#stage', async (t) => {
+  const { $, $$ } = t;
+  $('#shell').classList.remove('sender'); $('#vb').classList.add('on'); $('#vs').classList.remove('on');
+  $('#row').classList.add('draft'); $('#st').className = 'pill p-d'; $('#st').textContent = 'Draft'; $('#ls').textContent = '—';
+  $('#act').style.display = '';
+  $$('#hist tr.new').forEach((r) => r.remove());
+
+  await t.wait(1000);
+  // builder activates the draft
+  await t.click('#act');
+  $('#st').className = 'pill p-a pop'; $('#st').textContent = 'Active';
+  $('#row').classList.remove('draft'); $('#act').style.display = 'none';
+  t.hideCursor();
+  t.toast('Renewal reminder is now Active', 1800);
+  await t.wait(1600);
+  // sends land in history
+  for (const [to, by] of [['sarah@brightwater.com', 'Sarah M.'], ['ops@northwindhealth.org', 'Emily C.']]) {
+    const tr = document.createElement('tr'); tr.className = 'new';
+    tr.innerHTML = `<td>Renewal reminder</td><td>${to}</td><td>${by}</td><td class="muted">just now</td><td class="ok">✓ Delivered</td>`;
+    $('#hist').prepend(tr); $('#ls').textContent = 'just now';
+    $$('#hist tr').slice(3).forEach((r) => r.remove());
+    await t.wait(900);
+  }
+  await t.wait(800);
+  // switch to sender permission set
+  await t.click('#vs');
+  $('#vs').classList.add('on'); $('#vb').classList.remove('on');
+  $('#shell').classList.add('sender');
+  t.hideCursor();
+  await t.wait(3000);
+});
+</script>
+</body>
+</html>

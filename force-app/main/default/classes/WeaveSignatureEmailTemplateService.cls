@@ -29,12 +29,12 @@ public with sharing class WeaveSignatureEmailTemplateService {
     @AuraEnabled(cacheable=false)
     public static WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO getEmailTemplate(Id brandId, String emailType) {
         try {
-            Map<String, Weave_Signature_Email_Template__c> byType = queryTemplates(brandId);
+            Map<String, Weave_Signature_Email_Template__c> byType = querySendTemplates(brandId);
             if (byType.containsKey(emailType)) return toDTO(byType.get(emailType));
 
             // Try org default (null brand)
             if (brandId != null) {
-                Map<String, Weave_Signature_Email_Template__c> defaults = queryTemplates(null);
+                Map<String, Weave_Signature_Email_Template__c> defaults = querySendTemplates(null);
                 if (defaults.containsKey(emailType)) return toDTO(defaults.get(emailType));
             }
 
@@ -94,6 +94,33 @@ public with sharing class WeaveSignatureEmailTemplateService {
         }
     }
 
+    @AuraEnabled(cacheable=false)
+    public static String previewEmail(String dtoJson, Id brandId) {
+        try {
+            WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO tpl =
+                (WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO) JSON.deserialize(
+                    dtoJson, WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO.class);
+            Map<String, Object> ctx = new Map<String, Object>{
+                'SignerName'       => 'Jordan Rivera',
+                'SenderName'       => UserInfo.getName(),
+                'CompanyName'      => UserInfo.getOrganizationName(),
+                'DocumentTitle'    => 'Master Services Agreement',
+                'RoleName'         => 'Authorized Signer',
+                'Message'          => 'Please review and sign the attached agreement at your earliest convenience.',
+                'ActionButton'     => '<p><a href="#" style="display:inline-block;background:#1f5f5b;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">Review &amp; Sign Document</a></p>',
+                'DocumentInfo'     => '<div style="border-left:4px solid #1f5f5b;padding:12px 16px;margin:16px 0;background:#f9fafb;"><strong>Master Services Agreement</strong><br/>Your role: <strong>Authorized Signer</strong></div>',
+                'SecurityNote'     => '<p style="color:#6b7280;font-size:12px;">This link is unique to you and will expire in 48 hours.</p>',
+                'SignatureUrl'     => 'https://example.com/sign?token=SAMPLE',
+                'ExpirationHours'  => '48',
+                'LogoUrl'          => '',
+                'VerificationCode' => '482913'
+            };
+            return renderBody(tpl, ctx, brandId);
+        } catch (Exception e) {
+            throw new AuraHandledException('Failed to render preview: ' + e.getMessage());
+        }
+    }
+
     // ─── Render ───────────────────────────────────────────────────────────────
 
     public static String renderSubject(WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO tpl, Map<String, Object> ctx) {
@@ -114,7 +141,9 @@ public with sharing class WeaveSignatureEmailTemplateService {
         String footerHtml = '';
         if (brandId != null) {
             try {
-                WeaveBuilderDTOs.WeaveBrandDTO brand = WeaveBrandService.loadBrand(brandId);
+                // Render-only system read: guest senders (sequential signing) lack brand access.
+                WeaveBuilderDTOs.WeaveBrandDTO brand = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
+                if (brand == null) brand = new WeaveBuilderDTOs.WeaveBrandDTO();
                 if (String.isNotBlank(brand.headerHtml)) {
                     headerHtml = brand.headerHtml;
                     if (String.isNotBlank(brand.primaryColor)) brandColor = brand.primaryColor;
@@ -136,6 +165,17 @@ public with sharing class WeaveSignatureEmailTemplateService {
     }
 
     // ─── Private helpers ──────────────────────────────────────────────────────
+
+    // Send-time lookup (also reached from the guest signing page): system-mode read.
+    private static Map<String, Weave_Signature_Email_Template__c> querySendTemplates(Id brandId) {
+        return byEmailType(WeaveSignatureSystemAccess.queryEmailTemplates(brandId));
+    }
+
+    private static Map<String, Weave_Signature_Email_Template__c> byEmailType(List<Weave_Signature_Email_Template__c> recs) {
+        Map<String, Weave_Signature_Email_Template__c> byType = new Map<String, Weave_Signature_Email_Template__c>();
+        for (Weave_Signature_Email_Template__c r : recs) byType.put(r.Email_Type__c, r);
+        return byType;
+    }
 
     private static Map<String, Weave_Signature_Email_Template__c> queryTemplates(Id brandId) {
         List<Weave_Signature_Email_Template__c> recs = brandId != null
@@ -195,8 +235,8 @@ public with sharing class WeaveSignatureEmailTemplateService {
                 + '<p style="color:#6b7280;font-size:12px;">This code expires in 10 minutes. Do not share it with anyone.</p>';
         } else {
             dto.subject = '{DocumentTitle} Has Been Signed';
-            dto.body    = '<p>Hi {SenderName},</p>'
-                + '<p>All signers have completed <strong>{DocumentTitle}</strong>. The signed document has been attached to the original record.</p>'
+            dto.body    = '<p>Hi {SignerName},</p>'
+                + '<p>All signers have completed <strong>{DocumentTitle}</strong>. A fully signed copy is attached to this email for your records.</p>'
                 + '<p>{DocumentInfo}</p>';
         }
         return dto;

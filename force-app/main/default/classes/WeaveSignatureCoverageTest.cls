@@ -450,6 +450,7 @@ private class WeaveSignatureCoverageTest {
         System.runAs(u) {
             setPage(token(s.Id, PIN, null));
             ctrl = new WeaveSignatureController();
+            ctrl.onLoad();
         }
         System.assertEquals(true, ctrl.isPinVerified, 'Error: ' + ctrl.errorMessage);
         System.assertEquals('Ctrl Signer', ctrl.signerName);

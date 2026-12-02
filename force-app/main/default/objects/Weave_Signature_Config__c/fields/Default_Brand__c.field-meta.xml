@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Default_Brand__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <description>Brand applied to signature emails when the document template has no brand.</description>
+    <label>Default Email Brand</label>
+    <referenceTo>Weave_Brand__c</referenceTo>
+    <relationshipLabel>Signature Configs</relationshipLabel>
+    <relationshipName>Signature_Configs</relationshipName>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>Lookup</type>
+</CustomField>

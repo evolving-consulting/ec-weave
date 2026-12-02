@@ -119,7 +119,9 @@
               <h1 class="page-title">Template Library</h1>
             </div>
             <div class="page-header-right">
-              <span class="env-badge">Sandbox</span>
+              <template if:true={isSandbox}>
+                <span class="env-badge">Sandbox</span>
+              </template>
               <button class="btn-new-template" onclick={handleNew}>+ New Template</button>
             </div>
           </div>

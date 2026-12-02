@@ -23,7 +23,7 @@ public with sharing class WeaveEmailSendService {
             List<String> ccAddresses = normalizeRecipients(request.ccRecipients, 'CC');
             List<String> bccAddresses = normalizeRecipients(request.bccRecipients, 'BCC');
             dedupeRecipientBuckets(toAddresses, ccAddresses, bccAddresses);
-            if (toAddresses.isEmpty()) throw new AuraHandledException('At least one To recipient is required.');
+            if (toAddresses.isEmpty()) throw WeaveErrors.fail('At least one To recipient is required.');
             validateRecipientLimit(toAddresses, ccAddresses, bccAddresses);
             Integer totalRecipients = toAddresses.size() + ccAddresses.size() + bccAddresses.size();
             assertWithinRateLimit(totalRecipients);
@@ -52,7 +52,7 @@ public with sharing class WeaveEmailSendService {
 
             Messaging.SendEmailResult[] results = Messaging.sendEmail(new Messaging.SingleEmailMessage[] { msg });
             if (results == null || results.isEmpty() || !results[0].isSuccess()) {
-                throw new AuraHandledException('Email failed to send: ' + getSendEmailErrorMessage(results));
+                throw WeaveErrors.fail('Email failed to send: ' + getSendEmailErrorMessage(results));
             }
 
             logSend(template, totalRecipients, request.recordId);
@@ -71,8 +71,10 @@ public with sharing class WeaveEmailSendService {
             return result;
         } catch (AuraHandledException handledException) {
             throw handledException;
+        } catch (WeaveErrors.WeaveException handledException) {
+            throw handledException;
         } catch (Exception unexpectedException) {
-            throw new AuraHandledException('Unable to send email. Please contact your administrator.');
+            throw WeaveErrors.fail('Unable to send email. Please contact your administrator.');
         }
     }
 
@@ -87,14 +89,14 @@ public with sharing class WeaveEmailSendService {
             WITH USER_MODE
             LIMIT 1
         ];
-        if (templates.isEmpty()) throw new AuraHandledException('Template not found.');
-        if (templates[0].Status__c != 'Active') throw new AuraHandledException('Template is not active.');
+        if (templates.isEmpty()) throw WeaveErrors.fail('Template not found.');
+        if (templates[0].Status__c != 'Active') throw WeaveErrors.fail('Template is not active.');
         return templates[0];
     }
 
     private static void validateBaseRequest(GenericEmailSendRequest request) {
-        if (request == null) throw new AuraHandledException('Email send request is required.');
-        if (request.recordId == null) throw new AuraHandledException('Record Id is required.');
+        if (request == null) throw WeaveErrors.fail('Email send request is required.');
+        if (request.recordId == null) throw WeaveErrors.fail('Record Id is required.');
     }
 
     private static void applyAuthoritativeContent(GenericEmailSendRequest request, Weave_Template_Config__c template) {
@@ -105,11 +107,11 @@ public with sharing class WeaveEmailSendService {
     }
 
     private static void validateContent(GenericEmailSendRequest request) {
-        if (String.isBlank(request.subject)) throw new AuraHandledException('Email subject is required.');
-        if (String.isBlank(request.htmlBody)) throw new AuraHandledException('Email body is required.');
+        if (String.isBlank(request.subject)) throw WeaveErrors.fail('Email subject is required.');
+        if (String.isBlank(request.htmlBody)) throw WeaveErrors.fail('Email body is required.');
         DceHtmlPolicy.assertSafeUserHtml(request.htmlBody);
         if (request.htmlBody != null && request.htmlBody.length() > MAX_RENDERED_HTML_LENGTH) {
-            throw new AuraHandledException(
+            throw WeaveErrors.fail(
                 'Rendered email HTML exceeds ' + String.valueOf(MAX_RENDERED_HTML_LENGTH) +
                 ' characters. Move large images or assets to public HTTPS URLs.'
             );
@@ -123,7 +125,7 @@ public with sharing class WeaveEmailSendService {
         for (RecipientInputDTO recipient : recipients) {
             if (recipient == null || String.isBlank(recipient.email)) continue;
             String email = recipient.email.trim();
-            if (!isValidEmail(email)) throw new AuraHandledException('Invalid email address: ' + email);
+            if (!isValidEmail(email)) throw WeaveErrors.fail('Invalid email address: ' + email);
             String key = email.toLowerCase();
             if (!seenAddresses.contains(key)) {
                 addresses.add(email);
@@ -160,18 +162,18 @@ public with sharing class WeaveEmailSendService {
     private static void validateRecipientLimit(List<String> toAddresses, List<String> ccAddresses, List<String> bccAddresses) {
         Integer count = toAddresses.size() + ccAddresses.size() + bccAddresses.size();
         if (count > MAX_SINGLE_EMAIL_RECIPIENTS) {
-            throw new AuraHandledException('Email recipient count exceeds the Salesforce limit of 150 recipients.');
+            throw WeaveErrors.fail('Email recipient count exceeds the Salesforce limit of 150 recipients.');
         }
     }
 
     private static Id findOrgWideEmailAddressId(String fromEmail) {
         if (String.isBlank(fromEmail)) return null;
         String normalized = fromEmail.trim();
-        if (!isValidEmail(normalized)) throw new AuraHandledException('Configured default from email does not match an Org-Wide Email Address.');
+        if (!isValidEmail(normalized)) throw WeaveErrors.fail('Configured default from email does not match an Org-Wide Email Address.');
         List<OrgWideEmailAddress> addrs = [
             SELECT Id, Address FROM OrgWideEmailAddress WHERE Address = :normalized WITH USER_MODE LIMIT 1
         ];
-        if (addrs.isEmpty()) throw new AuraHandledException('Configured default from email does not match an Org-Wide Email Address.');
+        if (addrs.isEmpty()) throw WeaveErrors.fail('Configured default from email does not match an Org-Wide Email Address.');
         return addrs[0].Id;
     }
 
@@ -249,14 +251,14 @@ public with sharing class WeaveEmailSendService {
 
     private static void assertWithinRateLimit(Integer recipientCount) {
         if (recipientCount > BULK_SEND_THRESHOLD && !FeatureManagement.checkPermission('DCE_Bulk_Send')) {
-            throw new AuraHandledException('Sending to more than ' + BULK_SEND_THRESHOLD + ' recipients requires the DCE Bulk Send permission.');
+            throw WeaveErrors.fail('Sending to more than ' + BULK_SEND_THRESHOLD + ' recipients requires the DCE Bulk Send permission.');
         }
         Datetime startOfDay = Datetime.newInstance(Date.today(), Time.newInstance(0, 0, 0, 0));
         Integer todayCount = [
             SELECT COUNT() FROM Weave_Send_Log__c WHERE Running_User__c = :UserInfo.getUserId() AND Sent_At__c >= :startOfDay WITH USER_MODE
         ];
         if (todayCount >= MAX_SENDS_PER_USER_PER_DAY) {
-            throw new AuraHandledException('You have reached your daily email send limit of ' + MAX_SENDS_PER_USER_PER_DAY + '.');
+            throw WeaveErrors.fail('You have reached your daily email send limit of ' + MAX_SENDS_PER_USER_PER_DAY + '.');
         }
     }
 

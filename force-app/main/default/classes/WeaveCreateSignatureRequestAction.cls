@@ -1,0 +1,99 @@
+/**
+ * Invocable Apex action that sends a Weave document for e-signature from a Flow.
+ * Wraps WeaveSignatureService.createRequest (same path as the signature UI).
+ *
+ * Usage: Flow Action element → category "Dynamic Communication Engine" → "Send Weave Signature Request"
+ */
+@SuppressWarnings('PMD.IfStmtsMustUseBraces,PMD.IfElseStmtsMustUseBraces,PMD.ApexDoc,PMD.CyclomaticComplexity,PMD.CognitiveComplexity')
+public with sharing class WeaveCreateSignatureRequestAction {
+
+    public class ActionRequest {
+        @InvocableVariable(label='Template Id' required=true description='The Weave document template that defines the signature tags and write-back fields.')
+        public Id templateId;
+
+        @InvocableVariable(label='Source Record Id' required=true description='Record the document is generated from (e.g. the Opportunity). Write-back fields update this record.')
+        public Id sourceRecordId;
+
+        @InvocableVariable(label='Content Document Id' required=false description='Optional generated PDF (output of Generate Weave PDF). Its latest version is stored on the request.')
+        public Id contentDocumentId;
+
+        @InvocableVariable(label='Signer Name' required=true)
+        public String signerName;
+
+        @InvocableVariable(label='Signer Email' required=true)
+        public String signerEmail;
+
+        @InvocableVariable(label='Signer Role' required=false description='Must match the role used in the template tags, e.g. Client. Defaults to Signer.')
+        public String signerRole;
+
+        @InvocableVariable(label='Expiry Days' required=false description='Days until the request expires. Default 30.')
+        public Integer expiryDays;
+    }
+
+    public class ActionResult {
+        @InvocableVariable(label='Success')
+        public Boolean success;
+
+        @InvocableVariable(label='Signature Request Id')
+        public Id signatureRequestId;
+
+        @InvocableVariable(label='Error Message')
+        public String errorMessage;
+    }
+
+    @InvocableMethod(
+        label='Send Weave Signature Request'
+        description='Creates a Weave e-signature request for a single signer and emails the signing link/PIN.'
+        category='Dynamic Communication Engine'
+    )
+    public static List<ActionResult> sendForSignature(List<ActionRequest> requests) {
+        List<ActionResult> results = new List<ActionResult>();
+        for (ActionRequest req : requests) {
+            results.add(process(req));
+        }
+        return results;
+    }
+
+    private static ActionResult process(ActionRequest req) {
+        ActionResult res = new ActionResult();
+        res.success = false;
+        try {
+            WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_SIGNATURE);
+            if (req.templateId == null || req.sourceRecordId == null) {
+                res.errorMessage = 'Template Id and Source Record Id are required.';
+                return res;
+            }
+            if (String.isBlank(req.signerName) || String.isBlank(req.signerEmail)) {
+                res.errorMessage = 'Signer name and email are required.';
+                return res;
+            }
+
+            String cvId = null;
+            if (req.contentDocumentId != null) {
+                List<ContentVersion> cvs = [
+                    SELECT Id FROM ContentVersion
+                    WHERE ContentDocumentId = :req.contentDocumentId AND IsLatest = true
+                    WITH USER_MODE LIMIT 1
+                ];
+                if (!cvs.isEmpty()) cvId = cvs[0].Id;
+            }
+
+            WeaveSignatureService.SignerInput si = new WeaveSignatureService.SignerInput();
+            si.name = req.signerName;
+            si.email = req.signerEmail;
+            si.role = String.isBlank(req.signerRole) ? 'Signer' : req.signerRole;
+            si.signOrder = 1;
+
+            Weave_Signature_Request__c created = WeaveSignatureService.createRequest(
+                req.templateId, req.sourceRecordId, cvId, 'Parallel', req.expiryDays,
+                new List<WeaveSignatureService.SignerInput>{ si }
+            );
+            res.success = true;
+            res.signatureRequestId = created.Id;
+        } catch (Exception e) {
+            res.success = false;
+            res.errorMessage = e.getMessage();
+        }
+        return res;
+    }
+}

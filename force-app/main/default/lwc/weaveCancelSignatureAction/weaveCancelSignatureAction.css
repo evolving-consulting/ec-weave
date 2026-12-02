@@ -1,0 +1,28 @@
+:host {
+    --weave-ink: #0f1d2e;
+}
+.btn-dark {
+    background: var(--weave-ink);
+    color: #fff;
+    border: 1.5px solid var(--weave-ink);
+    border-radius: 999px;
+    padding: 6px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.btn-ghost {
+    background: transparent;
+    color: var(--weave-ink);
+    border: 1.5px solid var(--weave-ink);
+    border-radius: 999px;
+    padding: 6px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.btn-dark:disabled,
+.btn-ghost:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

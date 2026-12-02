@@ -1,7 +1,17 @@
 @SuppressWarnings('PMD.IfStmtsMustUseBraces,PMD.IfElseStmtsMustUseBraces,PMD.CyclomaticComplexity,PMD.CognitiveComplexity,PMD.ApexDoc,PMD.NcssMethodCount,PMD.NcssTypeCount,PMD.NcssConstructorCount')
 public with sharing class WeaveEmailTemplateController {
 
-    @AuraEnabled(cacheable=true)
+    /** True when the Weave Scheduler is running; scheduled sends stay Pending until it is activated. */
+    @AuraEnabled
+    public static Boolean isSchedulerActive() {
+        try {
+            return WeaveTemplateBuilderController.getSchedulerStatus().isActive == true;
+        } catch (Exception e) {
+            return true; // unknown: do not show a misleading warning
+        }
+    }
+
+    @AuraEnabled
     public static List<GenericEmailTemplateDTO> getAvailableTemplates(String parentObjectApiName) {
         try {
             if (String.isBlank(parentObjectApiName)) throw new AuraHandledException('Parent object API name is required.');
@@ -53,7 +63,9 @@ public with sharing class WeaveEmailTemplateController {
 
     @AuraEnabled
     public static WeaveEmailTemplateRenderer.RenderedEmailDTO renderEmail(Id templateId, Id recordId) {
-        return WeaveEmailTemplateRenderer.renderEmail(templateId, recordId);
+        WeaveEmailTemplateRenderer.RenderedEmailDTO rendered = WeaveEmailTemplateRenderer.renderEmail(templateId, recordId);
+        DceHtmlPolicy.assertSafeUserHtml(rendered.htmlBody);
+        return rendered;
     }
 
     @AuraEnabled
@@ -164,11 +176,11 @@ public with sharing class WeaveEmailTemplateController {
             summary.put('objectApiName', describeResult.getName());
             summary.put('objectLabel', describeResult.getLabel());
             summary.put('recordName', String.valueOf(recordId));
-            Schema.DescribeFieldResult nameField = describeResult.fields.getMap().containsKey('Name')
-                ? describeResult.fields.getMap().get('Name').getDescribe() : null;
-            if (describeResult.isAccessible() && nameField != null && nameField.isAccessible()) {
-                SObject record = GenericDynamicQueryService.queryRecordById(describeResult.getName(), recordId, new Set<String>{ 'Name' });
-                Object nameValue = record.get('Name');
+            String nameFieldApiName = describeResult.isAccessible()
+                ? GenericDynamicQueryService.getNameFieldApiName(describeResult.getName()) : null;
+            if (nameFieldApiName != null) {
+                SObject record = GenericDynamicQueryService.queryRecordById(describeResult.getName(), recordId, new Set<String>{ nameFieldApiName });
+                Object nameValue = record.get(nameFieldApiName);
                 if (nameValue != null) summary.put('recordName', String.valueOf(nameValue));
             }
             return summary;

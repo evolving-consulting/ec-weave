@@ -48,7 +48,7 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get draftTemplate() { return this._draftTemplate; }
     set draftTemplate(val) {
         this._draftTemplate = val || {};
-        const htmlComp = (val?.components || []).find(c => this._isHtmlModeComponent(c));
+        const htmlComp = this._findHtmlSource(val?.components);
         this.htmlContent = htmlComp?.htmlOutput || '';
     }
 
@@ -1219,6 +1219,16 @@ Generate the complete HTML template now.`;
         this.ctaTagSearch = '';
     }
 
+    // Templates created by API/migration have no htmlMode flag: fall back to the first plain Body component
+    // that carries HTML, so the builder is not empty and saving updates it instead of duplicating content.
+    _findHtmlSource(components) {
+        const list = components || [];
+        const flagged = list.find(c => this._isHtmlModeComponent(c));
+        if (flagged) return flagged;
+        return list.find(c => c && c.region === 'Body' && c.canvasMode !== true
+            && c.componentType !== 'Related Table' && c.htmlOutput) || null;
+    }
+
     _isHtmlModeComponent(c) {
         if (!c) return false;
         try {
@@ -1228,8 +1238,8 @@ Generate the complete HTML template now.`;
     }
 
     _emitHtmlChanged() {
-        const existing = (this._draftTemplate.components || []).find(c => this._isHtmlModeComponent(c));
-        const otherComps = (this._draftTemplate.components || []).filter(c => !this._isHtmlModeComponent(c));
+        const existing = this._findHtmlSource(this._draftTemplate.components);
+        const otherComps = (this._draftTemplate.components || []).filter(c => c !== existing);
         const htmlComp = {
             id: existing?.id || null,
             localKey: existing?.localKey || 'html-mode-content',

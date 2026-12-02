@@ -53,6 +53,11 @@
         <viewAllFields>false</viewAllFields>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Signature_Request__c.Preview_Html__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <pageAccesses>
         <apexPage>WeaveSignaturePage</apexPage>
         <enabled>true</enabled>

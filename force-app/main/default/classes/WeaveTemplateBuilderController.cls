@@ -3,6 +3,13 @@
 @SuppressWarnings('PMD.IfStmtsMustUseBraces,PMD.IfElseStmtsMustUseBraces,PMD.AvoidBooleanMethodParameters,PMD.ExcessiveParameterList,PMD.CyclomaticComplexity,PMD.CognitiveComplexity,PMD.ApexDoc,PMD.ApexCRUDViolation,PMD.NcssMethodCount,PMD.NcssTypeCount,PMD.NcssConstructorCount')
 public with sharing class WeaveTemplateBuilderController {
 
+    /** True when running in a sandbox; drives the environment badge (hidden in production / Developer Edition). */
+    @AuraEnabled(cacheable=true)
+    public static Boolean isSandboxOrg() {
+        List<Organization> orgs = [SELECT IsSandbox FROM Organization WITH USER_MODE LIMIT 1];
+        return !orgs.isEmpty() && orgs[0].IsSandbox == true;
+    }
+
     @AuraEnabled(cacheable=true)
     public static List<WeaveBuilderDTOs.WeaveBuilderObjectDTO> getAvailableObjects() {
         return WeaveTemplateBuilderService.getAvailableObjects();
@@ -74,7 +81,10 @@ public with sharing class WeaveTemplateBuilderController {
 
     @AuraEnabled
     public static WeaveEmailTemplateRenderer.RenderedEmailDTO previewTemplate(Id templateId, Id recordId) {
-        return WeaveEmailTemplateRenderer.renderEmail(templateId, recordId, false);
+        WeaveEmailTemplateRenderer.RenderedEmailDTO rendered = WeaveEmailTemplateRenderer.renderEmail(templateId, recordId, false);
+        // Same policy as send, so unsafe markup (<style>, scripts, onerror) is caught at preview time
+        DceHtmlPolicy.assertSafeUserHtml(rendered.htmlBody);
+        return rendered;
     }
 
     @AuraEnabled
@@ -415,9 +425,16 @@ public with sharing class WeaveTemplateBuilderController {
                 Batch_Size__c        = req.batchSize != null ? req.batchSize : 20,
                 Job_Name__c          = 'Recurring Bulk: ' + tmplRows[0].Name
             );
-            insert as user rec;
-            String cron = WeaveRecurringEmailJob.buildCron(firstOccurrence);
-            System.schedule('WeaveRecurring-' + rec.Id, cron, new WeaveRecurringEmailJob(rec.Id));
+            // Atomic: if scheduling fails the record is rolled back so no orphan Pending row remains.
+            Savepoint recurringSp = Database.setSavepoint();
+            try {
+                insert as user rec;
+                String cron = WeaveRecurringEmailJob.buildCron(firstOccurrence);
+                System.schedule('WeaveRecurring-' + rec.Id, cron, new WeaveRecurringEmailJob(rec.Id));
+            } catch (Exception schedEx) {
+                Database.rollback(recurringSp);
+                throw schedEx;
+            }
             return rec.Id;
         }
 
@@ -448,15 +465,24 @@ public with sharing class WeaveTemplateBuilderController {
             Filter_Clause__c      = filterClause,
             Batch_Size__c         = req.batchSize != null ? req.batchSize : 20
         );
-        insert as user rec;
+        // Atomic: roll back the record and abort the job on any failure so nothing is left orphaned.
+        Savepoint bulkSp = Database.setSavepoint();
+        Id scheduledJobId = null;
+        try {
+            insert as user rec;
 
-        String jobName = 'WeaveBulk_' + rec.Id + '_' + System.now().getTime();
-        String cronStr = scheduledDt.second() + ' ' + scheduledDt.minute() + ' ' + scheduledDt.hour()
-            + ' ' + scheduledDt.day() + ' ' + scheduledDt.month() + ' ? ' + scheduledDt.year();
-        System.schedule(jobName, cronStr, new WeaveScheduledEmailJob(rec.Id));
-        rec.Job_Name__c = jobName;
-        // Template__c is not updateable after insert: update only the changed field.
-        update as user new Weave_Scheduled_Send__c(Id = rec.Id, Job_Name__c = jobName);
+            String jobName = 'WeaveBulk_' + rec.Id + '_' + System.now().getTime();
+            String cronStr = scheduledDt.second() + ' ' + scheduledDt.minute() + ' ' + scheduledDt.hour()
+                + ' ' + scheduledDt.day() + ' ' + scheduledDt.month() + ' ? ' + scheduledDt.year();
+            scheduledJobId = System.schedule(jobName, cronStr, new WeaveScheduledEmailJob(rec.Id));
+            rec.Job_Name__c = jobName;
+            // Template__c is not updateable after insert: update only the changed field.
+            update as user new Weave_Scheduled_Send__c(Id = rec.Id, Job_Name__c = jobName);
+        } catch (Exception schedEx) {
+            Database.rollback(bulkSp);
+            if (scheduledJobId != null) System.abortJob(scheduledJobId);
+            throw schedEx;
+        }
         return rec.Id;
         } catch (AuraHandledException e) {
             throw e;

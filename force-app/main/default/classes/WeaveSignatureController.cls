@@ -1,8 +1,10 @@
 // PMD.ApexXSSFromURLParam: 'token' from URL is base64-decoded, then cast to Salesforce Id type.
 // The cast fails fast if the value is not a valid Id. signerIdStr (the only string property set
 // from token data) is escaped with {!JSENCODE()} in WeaveSignaturePage before script injection.
-// PMD.ApexCRUDViolation: without sharing is required so unauthenticated site-guest users can
-// reach signing records regardless of sharing rules. SOQL uses WITH USER_MODE to enforce FLS.
+// PMD.ApexCRUDViolation: without sharing + WITH SYSTEM_MODE are required so unauthenticated
+// site-guest users can reach signing records. The guest has no FLS or sharing on these objects;
+// authorization is the signed token (signer Id + PIN), validated before any data is exposed.
+// Do NOT switch these queries to USER_MODE: that enforces guest FLS + sharing and breaks signing.
 @SuppressWarnings('PMD.IfStmtsMustUseBraces,PMD.IfElseStmtsMustUseBraces,PMD.CyclomaticComplexity,PMD.CognitiveComplexity,PMD.ApexDoc,PMD.ApexXSSFromURLParam,PMD.ApexCRUDViolation,PMD.NcssMethodCount,PMD.NcssTypeCount,PMD.NcssConstructorCount,PMD.AvoidDebugStatements')
 global without sharing class WeaveSignatureController {
 
@@ -28,6 +30,9 @@ global without sharing class WeaveSignatureController {
     public String placementsJson { get; private set; }
     // Form fields serialized to JSON
     public String formFieldsJson { get; private set; }
+    // Read-only document preview (HTML) shown in a sandboxed iframe
+    public String previewHtml    { get; private set; }
+    public Boolean hasPreview    { get; private set; }
 
     public WeaveSignatureController() {
         isPinVerified   = false;
@@ -36,6 +41,8 @@ global without sharing class WeaveSignatureController {
         errorMessage    = '';
         placementsJson  = '[]';
         formFieldsJson  = '[]';
+        previewHtml     = '';
+        hasPreview      = false;
         brandColor      = '#1f5f5b';
         brandColorMid   = '#2d7a73';
         brandLogoUrl    = '';
@@ -65,7 +72,9 @@ global without sharing class WeaveSignatureController {
             if (parts.size() >= 3 && String.isNotBlank(parts[2])) {
                 try {
                     Id brandId = (Id) parts[2];
-                    WeaveBuilderDTOs.WeaveBrandDTO b = WeaveBrandService.loadBrand(brandId);
+                    // System-mode, render-only read: the guest user cannot read Weave_Brand__c.
+                    WeaveBuilderDTOs.WeaveBrandDTO b = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
+                    if (b == null) b = new WeaveBuilderDTOs.WeaveBrandDTO();
                     if (String.isNotBlank(b.primaryColor))   brandColor    = b.primaryColor;
                     if (String.isNotBlank(b.secondaryColor)) brandColorMid = b.secondaryColor;
                     if (String.isNotBlank(b.logoUrl))        brandLogoUrl  = b.logoUrl;
@@ -82,7 +91,7 @@ global without sharing class WeaveSignatureController {
                        Signature_Request__r.Status__c,
                        Signature_Request__r.Template_Id__c,
                        Signature_Request__r.Template_Id__r.Name
-                FROM Weave_Signer__c WHERE Id = :signerId WITH USER_MODE LIMIT 1
+                FROM Weave_Signer__c WHERE Id = :signerId WITH SYSTEM_MODE LIMIT 1
             ];
             if (rows.isEmpty()) {
                 errorMessage = 'Invalid signing link.';
@@ -113,19 +122,52 @@ global without sharing class WeaveSignatureController {
                 return;
             }
 
-            String result = WeaveSignatureService.validateAndOpenPin(signerId, pin);
+            // DML is not allowed in a constructor: defer PIN validation to onLoad() (page action).
+            pendingPin        = pin;
+            pendingRequestId  = s.Signature_Request__c;
+            pendingTemplateId = s.Signature_Request__r.Template_Id__c;
+        } catch (Exception e) {
+            errorMessage = 'An error occurred loading this signing link.';
+            isTerminal   = true;
+        }
+    }
+
+    private String pendingPin;
+    private Id pendingRequestId;
+    private Id pendingTemplateId;
+
+    // Page action: DML (PIN attempts / Opened status) is permitted here.
+    public PageReference onLoad() {
+        if (pendingPin == null || isTerminal || isAlreadySigned) return null;
+        try {
+            String result = WeaveSignatureService.validateAndOpenPin(signerId, pendingPin);
             if (result == 'OK') {
                 isPinVerified = true;
-                loadPlacements(s.Signature_Request__c, s.Signature_Request__r.Template_Id__c);
+                loadPlacements(pendingRequestId, pendingTemplateId);
             } else {
                 errorMessage = result;
             }
         } catch (Exception e) {
             errorMessage = 'An error occurred loading this signing link.';
         }
+        return null;
+    }
+
+    private void loadPreview(Id requestId) {
+        try {
+            // System-mode read: Preview_Html__c is only reachable after PIN validation.
+            List<Weave_Signature_Request__c> rows = [SELECT Preview_Html__c FROM Weave_Signature_Request__c WHERE Id = :requestId LIMIT 1];
+            if (!rows.isEmpty() && String.isNotBlank(rows[0].Preview_Html__c)) {
+                previewHtml = WeaveSignatureService.buildSigningPreview(rows[0].Preview_Html__c, signerRole);
+                hasPreview  = String.isNotBlank(previewHtml);
+            }
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'Preview load failed (non-blocking): ' + e.getMessage());
+        }
     }
 
     private void loadPlacements(Id requestId, Id templateId) {
+        loadPreview(requestId);
         // Deduplicate by role+type so the signer draws once per unique combo
         // (same tag repeated in doc = multiple DB records but one input widget)
         Set<String> seen = new Set<String>();
@@ -136,7 +178,7 @@ global without sharing class WeaveSignatureController {
             WHERE Signature_Request__c = :requestId
             AND Signer__c = :signerId
             AND Type__c IN ('Full','Initials','Date','DatePick')
-            WITH USER_MODE
+            WITH SYSTEM_MODE
         ]) {
             String key = pl.Role__c.toLowerCase() + ':' + pl.Type__c.toLowerCase();
             if (seen.contains(key)) continue;
@@ -160,7 +202,7 @@ global without sharing class WeaveSignatureController {
                 FROM Weave_Signature_Form_Field__c
                 WHERE Weave_Template_Config__c = :templateId
                 AND Signer_Role__c = :signerRole
-                WITH USER_MODE
+                WITH SYSTEM_MODE
                 ORDER BY Display_Order__c ASC NULLS LAST
             ]) {
                 ffs.add(new Map<String,Object>{
@@ -189,7 +231,7 @@ global without sharing class WeaveSignatureController {
                 SELECT Id, Status__c, Signature_Request__c,
                        Signature_Request__r.Status__c,
                        Signature_Request__r.Signing_Mode__c
-                FROM Weave_Signer__c WHERE Id = :sigId WITH USER_MODE LIMIT 1
+                FROM Weave_Signer__c WHERE Id = :sigId WITH SYSTEM_MODE LIMIT 1
             ];
             if (signers.isEmpty()) return 'Error: Signer not found.';
             Weave_Signer__c signer = signers[0];
@@ -204,7 +246,7 @@ global without sharing class WeaveSignatureController {
                 FROM Weave_Signature_Placement__c
                 WHERE Signature_Request__c = :signer.Signature_Request__c
                 AND Signer__c = :sigId
-                WITH USER_MODE
+                WITH SYSTEM_MODE
             ];
             List<Weave_Signature_Placement__c> toUpdate = new List<Weave_Signature_Placement__c>();
             for (Weave_Signature_Placement__c pl : placements) {
@@ -247,7 +289,7 @@ global without sharing class WeaveSignatureController {
         try {
             Id sigId = (Id) signerIdStr;
             List<Weave_Signer__c> rows = [
-                SELECT Id, Status__c, Signature_Request__c FROM Weave_Signer__c WHERE Id = :sigId WITH USER_MODE LIMIT 1
+                SELECT Id, Status__c, Signature_Request__c FROM Weave_Signer__c WHERE Id = :sigId WITH SYSTEM_MODE LIMIT 1
             ];
             if (rows.isEmpty()) return 'Error: Not found.';
             Weave_Signer__c s = rows[0];
@@ -270,15 +312,12 @@ global without sharing class WeaveSignatureController {
             SELECT Id FROM Weave_Signer__c
             WHERE Signature_Request__c = :requestId
             AND Status__c NOT IN ('Signed', 'Declined', 'Canceled')
-            WITH USER_MODE
+            WITH SYSTEM_MODE
             LIMIT 1
         ];
         if (pending.isEmpty()) {
-            try {
-                WeaveSignatureService.finalizeDocument(requestId);
-            } catch (Exception e) {
-                update new Weave_Signature_Request__c(Id = requestId, WriteBack_Errors__c = e.getMessage());
-            }
+            // Finalize asynchronously: PDF render + emails can exceed the guest remoting timeout.
+            System.enqueueJob(new WeaveSignatureFinalizeJob(requestId));
         } else if (signingMode == 'Sequential') {
             WeaveSignatureService.advanceSequentialSigning(requestId);
         }

@@ -13,7 +13,7 @@ public with sharing class WeaveSignatureConfigService {
             List<Weave_Signature_Config__c> rows = [
                 SELECT Id, Name, Signature_Site_URL__c, Default_From_Email__c,
                        Link_Expiration_Days__c, Reminders_Enabled__c, Reminder_Hours__c,
-                       Require_Email_Verification__c, Prefill_Signer_Email__c
+                       Require_Email_Verification__c, Prefill_Signer_Email__c, Default_Brand__c
                 FROM Weave_Signature_Config__c
                 WITH USER_MODE
                 LIMIT 1
@@ -22,6 +22,16 @@ public with sharing class WeaveSignatureConfigService {
             return toDTO(rows[0]);
         } catch (Exception e) {
             throw new AuraHandledException('Failed to load signature config: ' + e.getMessage());
+        }
+    }
+
+    // Brand used for signature emails when the document template has none.
+    public static Id getDefaultBrandId() {
+        try {
+            // System mode: also called while sending signature emails from the guest signing page.
+            return WeaveSignatureSystemAccess.getDefaultBrandId();
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -42,6 +52,7 @@ public with sharing class WeaveSignatureConfigService {
             rec.Reminder_Hours__c              = dto.reminderHours;
             rec.Require_Email_Verification__c  = dto.requireEmailVerification == true;
             rec.Prefill_Signer_Email__c        = dto.prefillSignerEmail == true;
+            rec.Default_Brand__c               = dto.defaultBrandId;
 
             upsert as user rec;
             dto.id = rec.Id;
@@ -153,9 +164,9 @@ public with sharing class WeaveSignatureConfigService {
 
         // Check 4: Guest permission set assigned
         Boolean guestPermAssigned = false;
-        String guestPermDetail = 'DocGen Guest Signature permission set not found or not assigned.';
+        String guestPermDetail = 'Weave Signature Guest permission set not found.';
         try {
-            List<PermissionSet> ps = [SELECT Id FROM PermissionSet WHERE Name = 'DocGen_Guest_Signature' WITH USER_MODE LIMIT 1];
+            List<PermissionSet> ps = [SELECT Id FROM PermissionSet WHERE Name = 'Weave_Signature_Guest' WITH USER_MODE LIMIT 1];
             if (!ps.isEmpty()) {
                 List<PermissionSetAssignment> psa = [
                     SELECT Id FROM PermissionSetAssignment
@@ -163,18 +174,20 @@ public with sharing class WeaveSignatureConfigService {
                 ];
                 guestPermAssigned = !psa.isEmpty();
                 guestPermDetail = guestPermAssigned
-                    ? 'DocGen Guest Signature permission set is assigned.'
+                    ? 'Weave Signature Guest permission set is assigned.'
                     : 'Permission set exists but is not assigned to any user.';
             }
         } catch (Exception e) {
-            guestPermDetail = 'Could not check permission set: ' + e.getMessage();
+            // Cannot confirm either way: report unknown (null) rather than a false failure.
+            guestPermAssigned = null;
+            guestPermDetail = 'Could not verify permission set assignment: ' + e.getMessage();
         }
         status.checks.add(check(
             'Guest Permission Set Assigned',
             guestPermAssigned,
             guestPermDetail,
-            guestPermAssigned ? null : 'Go to Setup',
-            guestPermAssigned ? null : '/lightning/setup/PermSets/home'
+            guestPermAssigned == false ? 'Go to Setup' : null,
+            guestPermAssigned == false ? '/lightning/setup/PermSets/home' : null
         ));
 
         // Check 5: VF pages deployed
@@ -197,7 +210,7 @@ public with sharing class WeaveSignatureConfigService {
 
         status.allPassed = true;
         for (WeaveBuilderDTOs.WeaveSignatureSetupCheckDTO c : status.checks) {
-            if (!c.passed) { status.allPassed = false; break; }
+            if (c.passed == false) { status.allPassed = false; break; }
         }
 
         return status;
@@ -215,6 +228,7 @@ public with sharing class WeaveSignatureConfigService {
         dto.reminderHours           = rec.Reminder_Hours__c;
         dto.requireEmailVerification = rec.Require_Email_Verification__c;
         dto.prefillSignerEmail      = rec.Prefill_Signer_Email__c;
+        dto.defaultBrandId          = rec.Default_Brand__c;
         return dto;
     }
 
