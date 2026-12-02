@@ -125,6 +125,7 @@
 }
 .check-icon_pass { background: #d1fae5; color: #065f46; }
 .check-icon_fail { background: #fef2f2; color: #991b1b; }
+.check-icon_unknown { background: var(--weave-paper-2, #e6e9ea); color: var(--weave-muted, #5b6270); }
 .check-content { flex: 1; }
 .check-label { color: var(--weave-ink); line-height: 1.4; }
 .check-action {

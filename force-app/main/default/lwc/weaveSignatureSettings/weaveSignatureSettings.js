@@ -95,9 +95,9 @@ export default class WeaveSignatureSettings extends LightningElement {
           ...rawStatus,
           checks: (rawStatus.checks || []).map(c => ({
             ...c,
-            rowClass:  'check-row'  + (c.passed ? ' check-row_pass'  : ' check-row_fail'),
-            iconClass: 'check-icon' + (c.passed ? ' check-icon_pass' : ' check-icon_fail'),
-            iconLabel: c.passed ? '✓' : '✕'
+            rowClass:  'check-row'  + (c.passed === true ? ' check-row_pass'  : c.passed === false ? ' check-row_fail' : ' check-row_unknown'),
+            iconClass: 'check-icon' + (c.passed === true ? ' check-icon_pass' : c.passed === false ? ' check-icon_fail' : ' check-icon_unknown'),
+            iconLabel: c.passed === true ? '✓' : c.passed === false ? '✕' : '–'
           }))
         };
         this.brands = brands || [];
@@ -168,9 +168,9 @@ export default class WeaveSignatureSettings extends LightningElement {
           ...s,
           checks: (s.checks || []).map(c => ({
             ...c,
-            rowClass:  'check-row'  + (c.passed ? ' check-row_pass'  : ' check-row_fail'),
-            iconClass: 'check-icon' + (c.passed ? ' check-icon_pass' : ' check-icon_fail'),
-            iconLabel: c.passed ? '✓' : '✕'
+            rowClass:  'check-row'  + (c.passed === true ? ' check-row_pass'  : c.passed === false ? ' check-row_fail' : ' check-row_unknown'),
+            iconClass: 'check-icon' + (c.passed === true ? ' check-icon_pass' : c.passed === false ? ' check-icon_fail' : ' check-icon_unknown'),
+            iconLabel: c.passed === true ? '✓' : c.passed === false ? '✕' : '–'
           }))
         };
         this.isLoadingStatus = false;

@@ -153,9 +153,9 @@ public with sharing class WeaveSignatureConfigService {
 
         // Check 4: Guest permission set assigned
         Boolean guestPermAssigned = false;
-        String guestPermDetail = 'DocGen Guest Signature permission set not found or not assigned.';
+        String guestPermDetail = 'Weave Signature Guest permission set not found.';
         try {
-            List<PermissionSet> ps = [SELECT Id FROM PermissionSet WHERE Name = 'DocGen_Guest_Signature' WITH USER_MODE LIMIT 1];
+            List<PermissionSet> ps = [SELECT Id FROM PermissionSet WHERE Name = 'Weave_Signature_Guest' WITH USER_MODE LIMIT 1];
             if (!ps.isEmpty()) {
                 List<PermissionSetAssignment> psa = [
                     SELECT Id FROM PermissionSetAssignment
@@ -163,18 +163,20 @@ public with sharing class WeaveSignatureConfigService {
                 ];
                 guestPermAssigned = !psa.isEmpty();
                 guestPermDetail = guestPermAssigned
-                    ? 'DocGen Guest Signature permission set is assigned.'
+                    ? 'Weave Signature Guest permission set is assigned.'
                     : 'Permission set exists but is not assigned to any user.';
             }
         } catch (Exception e) {
-            guestPermDetail = 'Could not check permission set: ' + e.getMessage();
+            // Cannot confirm either way: report unknown (null) rather than a false failure.
+            guestPermAssigned = null;
+            guestPermDetail = 'Could not verify permission set assignment: ' + e.getMessage();
         }
         status.checks.add(check(
             'Guest Permission Set Assigned',
             guestPermAssigned,
             guestPermDetail,
-            guestPermAssigned ? null : 'Go to Setup',
-            guestPermAssigned ? null : '/lightning/setup/PermSets/home'
+            guestPermAssigned == false ? 'Go to Setup' : null,
+            guestPermAssigned == false ? '/lightning/setup/PermSets/home' : null
         ));
 
         // Check 5: VF pages deployed
@@ -197,7 +199,7 @@ public with sharing class WeaveSignatureConfigService {
 
         status.allPassed = true;
         for (WeaveBuilderDTOs.WeaveSignatureSetupCheckDTO c : status.checks) {
-            if (!c.passed) { status.allPassed = false; break; }
+            if (c.passed == false) { status.allPassed = false; break; }
         }
 
         return status;
