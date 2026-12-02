@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weave Website Visuals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root { --ink: #0f1d2e; --muted: #5b6270; --line: #d9dedf; --paper: #f2f4f4; --accent: #2a48c4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.55 'Plus Jakarta Sans', system-ui, sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 48px 16px 80px; }
+  h1 { font: 430 40px/1.05 'Newsreader', Georgia, serif; letter-spacing: -.02em; margin: 6px 0 8px; }
+  .eb { font: 600 11px 'Plus Jakarta Sans'; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  p.lead { color: var(--muted); max-width: 680px; margin: 0 0 40px; }
+  section { margin-bottom: 56px; }
+  section h2 { font: 430 26px 'Newsreader', Georgia, serif; margin: 4px 0 4px; }
+  section p { color: var(--muted); margin: 0 0 12px; font-size: 14px; }
+  section .links { font-size: 13px; margin-bottom: 8px; }
+  section .links a { color: var(--accent); margin-right: 14px; }
+  iframe { width: 100%; border: 0; display: block; background: transparent; }
+  code { font: 500 12.5px ui-monospace, Menlo, monospace; background: #e6e9ea; padding: 1px 6px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="eb">Weave · website visuals</span>
+  <h1>Product visuals built from the real UI</h1>
+  <p class="lead">Each visual reuses the Weave LWC design tokens and screens (sidebar, tabs, buttons, pills, tables) and plays a short looping demo. They pause when scrolled off screen, and show a still final frame for visitors who prefer reduced motion. Add <code>?static</code> to any URL for a poster frame.</p>
+
+  <section>
+    <span class="eb">Hero</span><h2>Reads the record, merges related data, sends and logs it</h2>
+    <p>Composer on an Opportunity: merge tags resolve field by field, recipients and the PDF attach, Send, toast, activity logged.</p>
+    <div class="links"><a href="hero-composer.html">Open</a><a href="hero-composer.html?static">Static</a></div>
+    <iframe src="hero-composer.html" title="Weave email composer demo" loading="lazy"></iframe>
+  </section>
+  <section>
+    <span class="eb">Templates</span><h2>Templates that reach every related record</h2>
+    <p>Body Builder: find a field, insert a merge tag, add a related table, then preview with real data.</p>
+    <div class="links"><a href="templates.html">Open</a><a href="templates.html?static">Static</a></div>
+    <iframe src="templates.html" title="Weave template builder demo" loading="lazy"></iframe>
+  </section>
+  <section>
+    <span class="eb">Branding</span><h2>Set your brand once. Use it everywhere.</h2>
+    <p>Switch brand kits and the email, PDF and signing page all pick up the new look.</p>
+    <div class="links"><a href="branding.html">Open</a><a href="branding.html?static">Static</a></div>
+    <iframe src="branding.html" title="Weave brand kit demo" loading="lazy"></iframe>
+  </section>
+  <section>
+    <span class="eb">Sending &amp; automation</span><h2>Sends that run themselves</h2>
+    <p>Scheduler fires a bulk send to a segment, stamps a field, creates a follow-up task; a Flow-triggered send fires on its own.</p>
+    <div class="links"><a href="sending.html">Open</a><a href="sending.html?static">Static</a></div>
+    <iframe src="sending.html" title="Weave scheduled send demo" loading="lazy"></iframe>
+  </section>
+  <section>
+    <span class="eb">E-signature</span><h2>Send documents out for e-signature</h2>
+    <p>Three signers in order: PIN check, branded signing page, signature drawn, write-back to the record, signed PDF saved to Files.</p>
+    <div class="links"><a href="esignature.html">Open</a><a href="esignature.html?static">Static</a></div>
+    <iframe src="esignature.html" title="Weave e-signature demo" loading="lazy"></iframe>
+  </section>
+  <section>
+    <span class="eb">Documents &amp; PDFs</span><h2>One click, one finished PDF</h2>
+    <p>A named packet renders three templates, merges them into one PDF, saves it to Files with a time-limited public link.</p>
+    <div class="links"><a href="pdfs.html">Open</a><a href="pdfs.html?static">Static</a></div>
+    <iframe src="pdfs.html" title="Weave PDF packet demo" loading="lazy"></iframe>
+  </section>
+  <section>
+    <span class="eb">Admin &amp; control</span><h2>Built for the admins who keep the org clean</h2>
+    <p>Draft → Active, sends land in Send History, then the same screen as a Sender: no builder tools, send-only.</p>
+    <div class="links"><a href="admin.html">Open</a><a href="admin.html?static">Static</a></div>
+    <iframe src="admin.html" title="Weave admin controls demo" loading="lazy"></iframe>
+  </section>
+</div>
+<script>
+  // Size each iframe to its content (same origin).
+  function size(f) { try { f.style.height = f.contentDocument.documentElement.scrollHeight + 'px'; } catch (e) {} }
+  document.querySelectorAll('iframe').forEach((f) => {
+    f.addEventListener('load', () => { size(f); setTimeout(() => size(f), 600); });
+  });
+  addEventListener('resize', () => document.querySelectorAll('iframe').forEach(size));
+</script>
+</body>
+</html>

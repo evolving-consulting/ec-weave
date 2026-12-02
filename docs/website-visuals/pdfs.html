@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weave PDF Packets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="weave-visuals.css">
+<style>
+  .wv .grid { display: grid; grid-template-columns: 400px 1fr; gap: 18px; padding: 18px; height: calc(100% - 34px); }
+  .wv .gen h3 { font: 430 22px var(--serif); margin: 0; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .wv .gen .b { padding: 14px 18px; }
+  .wv .tr { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; margin-bottom: 7px; font-size: 12.5px; }
+  .wv .tr .h { color: #a3abb5; letter-spacing: -2px; }
+  .wv .tr .pdf { font: 700 9px var(--sans); background: #fde2e2; color: #b42318; border-radius: 4px; padding: 2px 5px; }
+  .wv .tr .muted { margin-left: auto; font-size: 11px; }
+  .wv .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .wv .sel::after { content: '▾'; float: right; color: var(--muted); }
+  .wv .prog { height: 6px; border-radius: 999px; background: var(--paper2); overflow: hidden; margin-top: 12px; opacity: 0; transition: opacity .3s; }
+  .wv .prog.on { opacity: 1; }
+  .wv .prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .5s; }
+
+  .wv .stagebox { position: relative; border-radius: 14px; background: linear-gradient(160deg, #e9f1f7, #eceaf9); border: 1px solid var(--line); overflow: hidden; }
+  .wv .pg { position: absolute; width: 150px; height: 196px; background: #fff; border-radius: 10px; box-shadow: 0 18px 40px -22px rgba(15,29,46,.45); padding: 14px; transition: transform .9s cubic-bezier(.3,.9,.3,1), opacity .4s; }
+  .wv .pg .tag { font: 700 8.5px var(--sans); background: #fde2e2; color: #b42318; border-radius: 4px; padding: 2px 5px; }
+  .wv .pg h5 { font: 500 15px/1.1 var(--serif); margin: 8px 0 10px; }
+  .wv .pg .ln { height: 5px; background: var(--paper2); border-radius: 3px; margin-bottom: 6px; }
+  .wv .pg .tb { margin-top: 8px; border: 1px solid var(--line); border-radius: 4px; height: 40px; background: repeating-linear-gradient(#fff 0 9px, var(--paper) 9px 10px); }
+  .wv .merged { position: absolute; left: 50%; top: 50%; width: 170px; height: 220px; margin: -130px 0 0 -85px; background: #fff; border-radius: 12px; box-shadow: 0 24px 50px -24px rgba(15,29,46,.5); opacity: 0; transform: scale(.85); transition: all .5s cubic-bezier(.2,1.3,.4,1); padding: 16px; z-index: 5; }
+  .wv .merged.on { opacity: 1; transform: none; }
+  .wv .merged h5 { font: 500 17px var(--serif); margin: 10px 0 4px; }
+  .wv .files { position: absolute; left: 16px; right: 16px; bottom: 14px; }
+  .wv .files .row { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; font-size: 12.5px; opacity: 0; transform: translateY(10px); transition: all .45s; }
+  .wv .files .row.on { opacity: 1; transform: none; }
+  .wv .stlabel { position: absolute; left: 16px; top: 14px; transition: opacity .3s; }
+  .wv .idle { position: absolute; left: 50%; top: 50%; width: 170px; height: 220px; margin: -130px 0 0 -85px; border: 1.5px dashed #b6c3d6; border-radius: 12px; display: grid; place-items: center; color: var(--muted); font-size: 12px; text-align: center; transition: opacity .3s; }
+</style>
+</head>
+<body class="wv-page">
+<div class="wv-stage" id="stage">
+  <div class="wv-frame wv">
+    <div class="wv-chrome"><i></i><i></i><i></i><span class="crumb">Salesforce · Accounts · <b>Brightwater Logistics</b></span></div>
+    <div class="grid">
+      <div class="card gen">
+        <h3>PDF Packet Generator</h3>
+        <div class="b">
+          <div class="ftabs" style="margin-bottom:12px"><span class="ftab">Ad-hoc</span><span class="ftab on">Named Packet</span></div>
+          <div class="f"><label>Packet</label><div class="in sel">Onboarding packet</div></div>
+          <label style="font:600 11.5px var(--sans);color:var(--ink2);display:block;margin-bottom:5px">Templates, in order</label>
+          <div id="list"></div>
+          <div class="two" style="margin-top:8px">
+            <div class="f"><label>Page size</label><div class="in sel">Letter</div></div>
+            <div class="f"><label>Orientation</label><div class="in sel">Portrait</div></div>
+          </div>
+          <div class="f"><label>PDF title</label><div class="in">Brightwater – Onboarding packet</div></div>
+          <span class="btn btn-primary" id="gen">Generate PDF Packet</span>
+          <div class="prog" id="prog"><i></i></div>
+        </div>
+      </div>
+      <div class="stagebox" id="sb">
+        <div class="idle" id="idle">Pick templates,<br>get one PDF</div>
+        <span class="sech stlabel" id="stlabel">Rendering from the record…</span>
+        <div class="merged" id="merged"><span class="tag" style="font:700 9px var(--sans);background:#fde2e2;color:#b42318;border-radius:4px;padding:2px 6px">PDF</span><h5>Onboarding packet</h5><div class="muted" style="font-size:11px;margin-bottom:12px">3 documents · 7 pages</div><div class="ln" style="height:5px;background:var(--paper2);border-radius:3px;margin-bottom:6px"></div><div class="ln" style="height:5px;width:80%;background:var(--paper2);border-radius:3px;margin-bottom:6px"></div><div class="ln" style="height:5px;width:90%;background:var(--paper2);border-radius:3px"></div></div>
+        <div class="files">
+          <div class="row" id="fileRow"><span class="pdf" style="font:700 9px var(--sans);background:#fde2e2;color:#b42318;border-radius:4px;padding:2px 5px">PDF</span><div><b>Brightwater – Onboarding packet.pdf</b><div class="muted" style="font-size:11px">Saved to Files · Brightwater Logistics</div></div><span class="chip" style="margin-left:auto">🔗 Public link · 7 days</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="weave-visuals.js"></script>
+<script>
+const DOCS = [['Proposal', '2 pages'], ['Statement of work', '3 pages'], ['Pricing', '2 pages']];
+const POS = [[-150, -20, -8], [0, -34, 0], [150, -20, 8]];
+
+WeaveVisual.scene('#stage', async (t) => {
+  const { $, $$ } = t;
+  $('#list').innerHTML = '';
+  $$('.pg').forEach((p) => p.remove());
+  $('#merged').classList.remove('on'); $('#fileRow').classList.remove('on');
+  $('#prog').classList.remove('on'); $('#prog i').style.width = '0';
+  $('#gen').innerHTML = 'Generate PDF Packet'; $('#gen').classList.remove('busy');
+  $('#stlabel').style.opacity = 0; $('#idle').style.opacity = 1;
+
+  await t.wait(300);
+  for (const [n, p] of DOCS) {
+    const r = document.createElement('div'); r.className = 'tr pop';
+    r.innerHTML = `<span class="h">⋮⋮</span><span class="pdf">PDF</span><b>${n}</b><span class="muted">${p}</span>`;
+    $('#list').appendChild(r); await t.wait(320);
+  }
+  await t.wait(500);
+  await t.click('#gen');
+  $('#gen').classList.add('busy'); $('#gen').innerHTML = '<span class="spin dk"></span> Generating…';
+  $('#prog').classList.add('on'); $('#stlabel').style.opacity = 1; $('#idle').style.opacity = 0;
+  t.hideCursor();
+  // pages render in, fanned out
+  const sb = $('#sb'), cx = sb.clientWidth / 2 - 75, cy = sb.clientHeight / 2 - 120;
+  for (let i = 0; i < DOCS.length; i++) {
+    const p = document.createElement('div'); p.className = 'pg';
+    p.innerHTML = `<span class="tag">PDF</span><h5>${DOCS[i][0]}</h5><div class="ln"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:90%"></div><div class="tb"></div>`;
+    p.style.left = cx + 'px'; p.style.top = cy + 'px';
+    p.style.transform = `translate(${POS[i][0]}px, ${POS[i][1] + 40}px) rotate(${POS[i][2]}deg)`; p.style.opacity = 0;
+    sb.appendChild(p); void p.offsetWidth;
+    p.style.opacity = 1; p.style.transform = `translate(${POS[i][0]}px, ${POS[i][1]}px) rotate(${POS[i][2]}deg)`;
+    $('#prog i').style.width = ((i + 1) / 4) * 100 + '%';
+    await t.wait(650);
+  }
+  await t.wait(500);
+  // merge into one
+  $('#stlabel').textContent = 'Merging into one PDF…';
+  $$('.pg').forEach((p) => { p.style.transform = 'translate(0, 10px) scale(.9)'; p.style.opacity = 0; });
+  await t.wait(500);
+  $('#merged').classList.add('on'); $('#prog i').style.width = '100%';
+  await t.wait(600);
+  $('#gen').classList.remove('busy'); $('#gen').innerHTML = 'Generate PDF Packet';
+  $('#stlabel').style.opacity = 0;
+  $('#fileRow').classList.add('on');
+  t.toast('PDF saved to Files', 2200);
+  await t.wait(2600);
+  $('#stlabel').textContent = 'Rendering from the record…';
+});
+</script>
+</body>
+</html>

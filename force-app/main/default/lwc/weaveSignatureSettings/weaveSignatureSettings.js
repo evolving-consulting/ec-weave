@@ -5,6 +5,7 @@ import saveConfig from '@salesforce/apex/WeaveSignatureConfigService.saveConfig'
 import getSetupStatus from '@salesforce/apex/WeaveSignatureConfigService.getSetupStatus';
 import getEmailTemplates from '@salesforce/apex/WeaveSignatureEmailTemplateService.getEmailTemplates';
 import saveEmailTemplate from '@salesforce/apex/WeaveSignatureEmailTemplateService.saveEmailTemplate';
+import previewEmail from '@salesforce/apex/WeaveSignatureEmailTemplateService.previewEmail';
 import resetToDefault from '@salesforce/apex/WeaveSignatureEmailTemplateService.resetToDefault';
 import getBrands from '@salesforce/apex/WeaveTemplateBuilderController.getBrands';
 import getOrgWideEmails from '@salesforce/apex/WeaveSignatureConfigService.getOrgWideEmailAddresses';
@@ -101,6 +102,7 @@ export default class WeaveSignatureSettings extends LightningElement {
           }))
         };
         this.brands = brands || [];
+        this.selectedBrandId = this.config.defaultBrandId || null;
         this.orgWideEmailOptions = (owes || []).map(e => ({ label: e.label || e.address, value: e.address }));
         this.isLoadingStatus = false;
       })
@@ -129,6 +131,7 @@ export default class WeaveSignatureSettings extends LightningElement {
   syncActiveTemplate() {
     this.activeTemplate = (this.emailTemplates || []).find(t => t.emailType === this.activeEmailType) || null;
     this.previewHtml = '';
+    if (this.activeTemplate) this.handleRefreshPreview();
   }
 
   // ─── Settings handlers ────────────────────────────────────────────────────
@@ -182,6 +185,10 @@ export default class WeaveSignatureSettings extends LightningElement {
 
   handleBrandSelect(evt) {
     this.selectedBrandId = evt.detail.value || null;
+    this.config = { ...this.config, defaultBrandId: this.selectedBrandId };
+    saveConfig({ dtoJson: JSON.stringify(this.config) })
+      .then(saved => { this.config = saved; })
+      .catch(e => { this.errorMessage = e.body?.message || 'Failed to save brand selection.'; });
     this.loadEmailTemplates();
   }
 
@@ -218,6 +225,8 @@ export default class WeaveSignatureSettings extends LightningElement {
     if (!this.activeTemplate) return;
     this.isSavingTemplate = true;
     const dto = { ...this.activeTemplate, brandId: this.selectedBrandId };
+    const brandRec = (this.brands || []).find(b => b.id === this.selectedBrandId);
+    dto.brandName = brandRec ? (brandRec.displayName || brandRec.name) : null;
     saveEmailTemplate({ dtoJson: JSON.stringify(dto) })
       .then(saved => {
         const idx = this.emailTemplates.findIndex(t => t.emailType === this.activeEmailType);
@@ -252,21 +261,10 @@ export default class WeaveSignatureSettings extends LightningElement {
   handleRefreshPreview() {
     if (!this.activeTemplate) return;
     this.isLoadingPreview = true;
-    // Build a simple sample preview — just show subject + body with sample tokens replaced
-    const sample = {
-      SignerName: 'Jordan Rivera', SenderName: 'Kriss Lugo', CompanyName: 'Evolving Consulting',
-      DocumentTitle: 'Master Services Agreement', RoleName: 'Authorized Signer',
-      Message: 'Please review and sign the attached agreement at your earliest convenience.',
-      ActionButton: '<div style="margin:16px 0"><a href="#" style="background:#1f5f5b;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">Review &amp; Sign Document</a></div>',
-      DocumentInfo: '<div style="border-left:4px solid #1f5f5b;padding:12px 16px;margin:16px 0;background:#f9fafb;"><strong>Master Services Agreement</strong><br/>Your role: <strong>Authorized Signer</strong></div>',
-      SecurityNote: '<p style="color:#6b7280;font-size:12px;">This link is unique to you and will expire in 48 hours.</p>',
-      SignatureUrl: 'https://example.com/sign?token=SAMPLE-TOKEN',
-      ExpirationHours: '48', LogoUrl: '', VerificationCode: '482913'
-    };
-    let preview = this.activeTemplate.body || '';
-    Object.keys(sample).forEach(k => { preview = preview.split('{' + k + '}').join(sample[k]); });
-    this.previewHtml = preview;
-    this.isLoadingPreview = false;
+    previewEmail({ dtoJson: JSON.stringify(this.activeTemplate), brandId: this.selectedBrandId })
+      .then(html => { this.previewHtml = html; })
+      .catch(e => { this.errorMessage = e.body?.message || 'Preview failed.'; })
+      .finally(() => { this.isLoadingPreview = false; });
   }
 
   clearError() { this.errorMessage = ''; }

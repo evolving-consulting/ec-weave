@@ -41,7 +41,9 @@ public with sharing class WeavePostSendActionService {
     private static SObject querySourceRecordForTasks(List<Weave_Template_Action__c> actions, Id sourceRecordId, String parentObjectApiName) {
         if (String.isBlank(parentObjectApiName) || !Schema.getGlobalDescribe().containsKey(parentObjectApiName)) return null;
 
-        Set<String> fieldPaths = new Set<String>{ 'Id', 'Name' };
+        Set<String> fieldPaths = new Set<String>{ 'Id' };
+        String nameField = GenericDynamicQueryService.getNameFieldApiName(parentObjectApiName);
+        if (nameField != null) fieldPaths.add(nameField);
         for (Weave_Template_Action__c action : actions) {
             if (action.Action_Type__c == 'Create Task') {
                 if (!String.isBlank(action.Task_Subject__c)) {

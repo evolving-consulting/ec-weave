@@ -29,12 +29,12 @@ public with sharing class WeaveSignatureEmailTemplateService {
     @AuraEnabled(cacheable=false)
     public static WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO getEmailTemplate(Id brandId, String emailType) {
         try {
-            Map<String, Weave_Signature_Email_Template__c> byType = queryTemplates(brandId);
+            Map<String, Weave_Signature_Email_Template__c> byType = querySendTemplates(brandId);
             if (byType.containsKey(emailType)) return toDTO(byType.get(emailType));
 
             // Try org default (null brand)
             if (brandId != null) {
-                Map<String, Weave_Signature_Email_Template__c> defaults = queryTemplates(null);
+                Map<String, Weave_Signature_Email_Template__c> defaults = querySendTemplates(null);
                 if (defaults.containsKey(emailType)) return toDTO(defaults.get(emailType));
             }
 
@@ -141,7 +141,9 @@ public with sharing class WeaveSignatureEmailTemplateService {
         String footerHtml = '';
         if (brandId != null) {
             try {
-                WeaveBuilderDTOs.WeaveBrandDTO brand = WeaveBrandService.loadBrand(brandId);
+                // Render-only system read: guest senders (sequential signing) lack brand access.
+                WeaveBuilderDTOs.WeaveBrandDTO brand = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
+                if (brand == null) brand = new WeaveBuilderDTOs.WeaveBrandDTO();
                 if (String.isNotBlank(brand.headerHtml)) {
                     headerHtml = brand.headerHtml;
                     if (String.isNotBlank(brand.primaryColor)) brandColor = brand.primaryColor;
@@ -163,6 +165,17 @@ public with sharing class WeaveSignatureEmailTemplateService {
     }
 
     // ─── Private helpers ──────────────────────────────────────────────────────
+
+    // Send-time lookup (also reached from the guest signing page): system-mode read.
+    private static Map<String, Weave_Signature_Email_Template__c> querySendTemplates(Id brandId) {
+        return byEmailType(WeaveSignatureSystemAccess.queryEmailTemplates(brandId));
+    }
+
+    private static Map<String, Weave_Signature_Email_Template__c> byEmailType(List<Weave_Signature_Email_Template__c> recs) {
+        Map<String, Weave_Signature_Email_Template__c> byType = new Map<String, Weave_Signature_Email_Template__c>();
+        for (Weave_Signature_Email_Template__c r : recs) byType.put(r.Email_Type__c, r);
+        return byType;
+    }
 
     private static Map<String, Weave_Signature_Email_Template__c> queryTemplates(Id brandId) {
         List<Weave_Signature_Email_Template__c> recs = brandId != null

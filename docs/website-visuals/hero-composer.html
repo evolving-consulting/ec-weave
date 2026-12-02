@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weave Email Composer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="weave-visuals.css">
+<style>
+  .wv .rec { display: grid; grid-template-columns: 330px 1fr; gap: 16px; padding: 16px; height: calc(100% - 34px); }
+  .wv .hl { padding: 14px 16px; }
+  .wv .obj { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .wv .obj .ic { width: 30px; height: 30px; border-radius: 8px; background: #fcb95b; display: grid; place-items: center; color: #fff; font-weight: 700; }
+  .wv .obj small { display: block; color: var(--muted); font-size: 11px; }
+  .wv .obj b { font: 500 17px var(--serif); }
+  .wv .fld { display: flex; justify-content: space-between; padding: 7px 8px; border-top: 1px dashed var(--line); font-size: 12.5px; border-radius: 6px; transition: background .3s; }
+  .wv .fld span:first-child { color: var(--muted); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
+  .wv .fld span:last-child { font-weight: 600; }
+  .wv .fld.lit { background: var(--sea); }
+  .wv .act { margin-top: 14px; padding: 14px 16px; }
+  .wv .ev { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 12px; }
+  .wv .ev .dt { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; flex-shrink: 0; }
+  .wv .ev small { display: block; color: var(--muted); font-size: 11px; }
+  .wv .ev.new { animation: wv-slide .5s ease-out; }
+  @keyframes wv-slide { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+  .wv .comp { display: flex; flex-direction: column; }
+  .wv .comp .top { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .wv .comp .top h3 { margin: 0; font: 430 24px var(--serif); }
+  .wv .comp .top p { margin: 2px 0 0; color: var(--muted); font-size: 11.5px; }
+  .wv .comp .bdy { padding: 12px 18px; flex: 1; }
+  .wv .tpl { display: flex; justify-content: space-between; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; background: #fff; margin-bottom: 10px; font-size: 12.5px; }
+  .wv .tpl small { display: block; color: var(--muted); font-size: 11px; }
+  .wv .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .wv .row label { font: 600 11.5px var(--sans); color: var(--ink2); }
+  .wv .chips { display: flex; gap: 6px; min-height: 26px; margin-bottom: 8px; flex-wrap: wrap; }
+  .wv .att { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: #fff; margin-bottom: 8px; min-height: 36px; font-size: 12.5px; }
+  .wv .att .pdf { font: 700 9px var(--sans); background: #fde2e2; color: #b42318; border-radius: 4px; padding: 2px 5px; }
+  .wv .rte .bd { font-size: 12.5px; line-height: 1.95; min-height: 92px; color: var(--ink2); }
+  .wv .rte .bd p { margin: 0; }
+  .wv .gen { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .wv .ft { display: flex; justify-content: space-between; padding: 10px 18px 14px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body class="wv-page">
+<div class="wv-stage" id="stage">
+  <div class="wv-frame wv" style="height:676px">
+    <div class="wv-chrome"><i></i><i></i><i></i><span class="crumb">Salesforce · Opportunities · <b>Renewal 2027</b></span></div>
+    <div class="rec">
+      <div>
+        <div class="card hl">
+          <div class="obj"><span class="ic">◆</span><div><small>Opportunity</small><b>Renewal 2027</b></div></div>
+          <div class="fld" id="fAcc"><span>Account</span><span>Brightwater Logistics</span></div>
+          <div class="fld" id="fCon"><span>Contact</span><span>Sarah Mitchell</span></div>
+          <div class="fld" id="fAmt"><span>Amount</span><span>$48,000</span></div>
+          <div class="fld" id="fEnd"><span>Contract ends</span><span>Mar 31, 2027</span></div>
+          <div class="fld" id="fOwn"><span>Owner</span><span>Emily Carter</span></div>
+          <div class="fld" id="fLast"><span>Last contacted</span><span id="lastVal">Oct 14</span></div>
+        </div>
+        <div class="card act">
+          <div class="sech">Activity</div>
+          <div id="feed">
+            <div class="ev"><span class="dt" style="background:var(--paper2)">✎</span><div>Stage changed to Negotiation<small>Emily Carter · 3 days ago</small></div></div>
+            <div class="ev"><span class="dt" style="background:var(--paper2)">☎</span><div>Call with Sarah Mitchell<small>Emily Carter · last week</small></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card comp">
+        <div class="top"><h3>Compose Email</h3><p>Generate and send a Weave email from this record.</p></div>
+        <div class="bdy">
+          <div class="tpl"><div><small>Template</small><b>Renewal Reminder</b> <span class="pill p-b">Auto-selected</span></div><div style="text-align:right"><small>Record</small><b>Brightwater Logistics</b></div></div>
+          <div class="utabs" style="margin-bottom:10px"><span class="utab on">Compose</span><span class="utab">Scheduled Sends</span></div>
+          <div class="row"><label>Recipients</label><span class="btn-link" style="font-size:12px">Add Recipient</span></div>
+          <div class="chips" id="rcpt"></div>
+          <div class="row"><label>Attachments <span id="attN"></span></label></div>
+          <div class="att" id="att"><span class="muted">No files yet</span></div>
+          <div class="row"><label>Subject</label></div>
+          <div class="in" style="margin-bottom:8px" id="subj">Your <span class="tok" data-v="Brightwater Logistics" data-f="fAcc">{{Account.Name}}</span> renewal</div>
+          <div class="row"><label>Message</label><span class="btn-link" style="font-size:12px">Regenerate</span></div>
+          <div class="rte"><div class="tb"><span>B</span><span>I</span><span>🔗</span></div>
+            <div class="bd" id="msg">
+              <p>Hi <span class="tok" data-v="Sarah" data-f="fCon">{{Contact.FirstName}}</span>,</p>
+              <p>Your <span class="tok" data-v="Brightwater Logistics" data-f="fAcc">{{Account.Name}}</span> contract ends on <span class="tok" data-v="March 31, 2027" data-f="fEnd">{{Contract.EndDate}}</span>. The renewal comes to <span class="tok" data-v="$48,000" data-f="fAmt">{{Opportunity.Amount}}</span>.</p>
+              <p>Questions? <span class="tok" data-v="Emily Carter" data-f="fOwn">{{Owner.Name}}</span> is on it.</p>
+            </div>
+          </div>
+        </div>
+        <div class="ft"><span class="btn btn-ghost">Cancel</span><span class="btn btn-dark" id="send">Send Email</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="weave-visuals.js"></script>
+<script>
+WeaveVisual.scene('#stage', async (t) => {
+  const { $, $$ } = t;
+  // reset
+  $('#rcpt').innerHTML = ''; $('#att').innerHTML = '<span class="muted">No files yet</span>'; $('#attN').textContent = '';
+  $$('[data-v]').forEach((s) => { if (!s.dataset.k) s.dataset.k = s.textContent; s.textContent = s.dataset.k; s.className = 'tok'; });
+  $$('.ev.new').forEach((n) => n.remove());
+  $('#lastVal').textContent = 'Oct 14';
+  $('#send').innerHTML = 'Send Email'; $('#send').classList.remove('busy');
+
+  await t.wait(900);
+  // 1. merge tags resolve against the record, field by field
+  for (const s of $$('[data-v]')) {
+    const f = $('#' + s.dataset.f);
+    f.classList.add('lit');
+    s.textContent = s.dataset.v; s.className = 'val pop';
+    await t.wait(380);
+    f.classList.remove('lit');
+  }
+  await t.wait(300);
+  // 2. recipients + auto-attached file from template rules
+  for (const r of ['To · sarah@brightwater.com', 'CC · emily@yourco.com']) {
+    const c = document.createElement('span'); c.className = 'chip pop'; c.textContent = r + '  ✕';
+    $('#rcpt').appendChild(c); await t.wait(300);
+  }
+  $('#att').innerHTML = '<span class="pdf">PDF</span><span class="pop">Renewal_Agreement.pdf</span><span class="muted" style="margin-left:auto;font-size:11px">auto-attached</span>';
+  $('#attN').textContent = '(1)';
+  await t.wait(900);
+  // 3. send
+  await t.click('#send');
+  $('#send').classList.add('busy'); $('#send').innerHTML = '<span class="spin"></span> Sending…';
+  await t.wait(1100);
+  $('#send').classList.remove('busy'); $('#send').innerHTML = 'Sent ✓';
+  t.hideCursor();
+  t.toast('Email sent to Sarah Mitchell · logged to Send History', 2400);
+  await t.wait(500);
+  const ev = document.createElement('div'); ev.className = 'ev new';
+  ev.innerHTML = '<span class="dt" style="background:var(--sea);color:var(--accent)">✉</span><div>Email: Your Brightwater Logistics renewal<small>Sent with Weave · just now</small></div>';
+  $('#feed').prepend(ev);
+  await t.wait(500);
+  $('#lastVal').textContent = 'Today'; $('#fLast').classList.add('flash');
+  await t.wait(1200); $('#fLast').classList.remove('flash');
+  await t.wait(2000);
+});
+</script>
+</body>
+</html>

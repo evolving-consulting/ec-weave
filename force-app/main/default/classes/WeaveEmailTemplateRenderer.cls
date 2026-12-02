@@ -12,8 +12,8 @@ public with sharing class WeaveEmailTemplateRenderer {
     }
 
     public static RenderedEmailDTO renderEmail(Id templateId, Id recordId, Boolean enforceActive) {
-        if (templateId == null) throw new AuraHandledException('Template Id is required.');
-        if (recordId == null) throw new AuraHandledException('Record Id is required.');
+        if (templateId == null) throw WeaveErrors.fail('Template Id is required.');
+        if (recordId == null) throw WeaveErrors.fail('Record Id is required.');
 
         Weave_Template_Config__c template = enforceActive ? loadTemplate(templateId) : loadTemplateForPreview(templateId);
         List<Weave_Template_Component__c> components = loadComponents(templateId);
@@ -24,11 +24,13 @@ public with sharing class WeaveEmailTemplateRenderer {
         GenericMergeFieldResolver.MergeContext context = buildContext(parentRecord, template.Parent_Object_API_Name__c);
         context.renderHtmlFormattedFields = true;
 
+        activeBrand = template.Brand__c != null ? loadBrand(template.Brand__c, enforceActive) : null;
+
         String headerHtml = assembleRegion(components, 'Header', parentRecord, template.Parent_Object_API_Name__c, recordId, context, queries);
         String bodyHtml   = assembleRegion(components, 'Body',   parentRecord, template.Parent_Object_API_Name__c, recordId, context, queries);
         String footerHtml = assembleRegion(components, 'Footer', parentRecord, template.Parent_Object_API_Name__c, recordId, context, queries);
 
-        Weave_Brand__c brand = template.Brand__c != null ? loadBrand(template.Brand__c, enforceActive) : null;
+        Weave_Brand__c brand = activeBrand;
         String brandHeader = brand != null ? resolveBrandMergeTags(brand.Header_HTML__c, brand) : '';
         String brandFooter = brand != null ? resolveBrandMergeTags(brand.Footer_HTML__c, brand) : '';
 
@@ -61,10 +63,10 @@ public with sharing class WeaveEmailTemplateRenderer {
             WITH USER_MODE
             LIMIT 1
         ];
-        if (templates.isEmpty()) throw new AuraHandledException('Template not found.');
+        if (templates.isEmpty()) throw WeaveErrors.fail('Template not found.');
         Weave_Template_Config__c template = templates[0];
-        if (template.Status__c != 'Active') throw new AuraHandledException('Template is not active.');
-        if (String.isBlank(template.Parent_Object_API_Name__c)) throw new AuraHandledException('Template parent object is not configured.');
+        if (template.Status__c != 'Active') throw WeaveErrors.fail('Template is not active.');
+        if (String.isBlank(template.Parent_Object_API_Name__c)) throw WeaveErrors.fail('Template parent object is not configured.');
         GenericDynamicQueryService.assertValidObject(template.Parent_Object_API_Name__c);
         return template;
     }
@@ -78,9 +80,9 @@ public with sharing class WeaveEmailTemplateRenderer {
             WITH USER_MODE
             LIMIT 1
         ];
-        if (templates.isEmpty()) throw new AuraHandledException('Template not found.');
+        if (templates.isEmpty()) throw WeaveErrors.fail('Template not found.');
         Weave_Template_Config__c template = templates[0];
-        if (String.isBlank(template.Parent_Object_API_Name__c)) throw new AuraHandledException('Template parent object is not configured.');
+        if (String.isBlank(template.Parent_Object_API_Name__c)) throw WeaveErrors.fail('Template parent object is not configured.');
         GenericDynamicQueryService.assertValidObject(template.Parent_Object_API_Name__c);
         return template;
     }
@@ -146,6 +148,8 @@ public with sharing class WeaveEmailTemplateRenderer {
         // {{Section.queryApiName}}<table>...</table> inline section patterns first
         if (String.isBlank(c.HTML_Output__c)) return '';
         String html = processInlineSections(c.HTML_Output__c, recordId, queries, parentObjectApiName);
+        // {{Brand.*}} tags are valid in component HTML, not only in the brand header/footer
+        if (activeBrand != null && html.contains('{{Brand.')) html = resolveBrandMergeTags(html, activeBrand);
         html = GenericMergeFieldResolver.resolveConditionals(html, context);
         return GenericMergeFieldResolver.resolveTemplate(html, context);
     }
@@ -176,7 +180,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         try {
             childRecords = Database.query(finalSoql);
         } catch (QueryException e) {
-            throw new AuraHandledException('Unable to execute query for Related Table component: ' + e.getMessage());
+            throw WeaveErrors.fail('Unable to execute query for Related Table component: ' + e.getMessage());
         }
         if (childRecords == null || childRecords.isEmpty()) return '';
 
@@ -246,6 +250,9 @@ public with sharing class WeaveEmailTemplateRenderer {
 
     // ── Parent record loading ─────────────────────────────────────────────────
 
+    /** Brand of the template currently being rendered (transaction-scoped; set per render call). */
+    private static Weave_Brand__c activeBrand;
+
     private static SObject loadParentRecord(
         Weave_Template_Config__c template,
         List<Weave_Template_Component__c> components,
@@ -253,11 +260,15 @@ public with sharing class WeaveEmailTemplateRenderer {
     ) {
         Set<String> fieldPaths = collectParentFieldPaths(components, template);
         fieldPaths.add('Id');
-        fieldPaths.add('Name');
-        // Load OwnerId only when the object supports it (master-detail objects don't have OwnerId)
-        if (GenericDynamicQueryService.isValidField(template.Parent_Object_API_Name__c, 'OwnerId')) {
+        // Record-name field is schema-defined (Name, CaseNumber, WorkOrderNumber, Subject, ...) or absent.
+        String nameField = GenericDynamicQueryService.getNameFieldApiName(template.Parent_Object_API_Name__c);
+        if (nameField != null) fieldPaths.add(nameField);
+        // OwnerId only where it exists and is readable (detail objects, some custom objects lack it)
+        if (GenericDynamicQueryService.isReadableField(template.Parent_Object_API_Name__c, 'OwnerId')) {
             fieldPaths.add('OwnerId');
         }
+        // {{Parent.Name}} on an object whose name field is named differently: query the real one
+        if (fieldPaths.remove('Name') && nameField != null) fieldPaths.add(nameField);
         return GenericDynamicQueryService.queryRecordById(
             template.Parent_Object_API_Name__c, recordId, fieldPaths
         );
@@ -291,8 +302,31 @@ public with sharing class WeaveEmailTemplateRenderer {
                     }
                 }
             }
+            // Fields referenced only inside conditions must also be queried, otherwise the condition is always false
+            for (String path : extractConditionFieldPaths(c.HTML_Output__c)) {
+                addConditionPath(paths, parentObjApi, path);
+            }
         }
         return paths;
+    }
+
+    private static void addConditionPath(Set<String> paths, String parentObjApi, String path) {
+        String p = path.startsWith('Parent.') ? path.substringAfter('Parent.') : path;
+        if (GenericDynamicQueryService.isValidFieldPath(parentObjApi, p)) paths.add(p);
+    }
+
+    /** Field names used in {{#IF expr}}, {{#unless expr}}, {{#Field}} and {{^Field}} conditions. */
+    private static Set<String> extractConditionFieldPaths(String html) {
+        Set<String> found = new Set<String>();
+        if (String.isBlank(html) || !html.contains('{{')) return found;
+        Matcher m = Pattern.compile('(?i)\\{\\{\\s*#(?:if|unless)\\s+([^}]+?)\\s*\\}\\}').matcher(html);
+        while (m.find()) {
+            Matcher f = Pattern.compile('([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)').matcher(m.group(1).replaceAll('\'[^\']*\'', ''));
+            if (f.find()) found.add(f.group(1));
+        }
+        Matcher t = Pattern.compile('\\{\\{[#^]([A-Za-z_][A-Za-z0-9_.]*(?:__[cr])?)\\}\\}').matcher(html);
+        while (t.find()) found.add(t.group(1));
+        return found;
     }
 
     // ── Merge context ─────────────────────────────────────────────────────────
@@ -648,8 +682,8 @@ public with sharing class WeaveEmailTemplateRenderer {
     }
 
     public static RenderedEmailDTO renderCanvas(Id templateId, Id recordId, Boolean enforceActive) {
-        if (templateId == null) throw new AuraHandledException('Template Id is required.');
-        if (recordId == null) throw new AuraHandledException('Record Id is required.');
+        if (templateId == null) throw WeaveErrors.fail('Template Id is required.');
+        if (recordId == null) throw WeaveErrors.fail('Record Id is required.');
 
         Weave_Template_Config__c template = enforceActive ? loadTemplate(templateId) : loadTemplateForPreview(templateId);
         List<Weave_Template_Component__c> components = loadComponents(templateId);
@@ -674,6 +708,8 @@ public with sharing class WeaveEmailTemplateRenderer {
             // Fields not yet deployed — use Letter portrait defaults
             System.debug(LoggingLevel.WARN, 'Page size/orientation fields unavailable (using defaults): ' + ex.getMessage());
         }
+
+        activeBrand = template.Brand__c != null ? loadBrand(template.Brand__c, enforceActive) : null;
 
         // Group canvas components by page
         Map<Integer, List<Weave_Template_Component__c>> byPage = new Map<Integer, List<Weave_Template_Component__c>>();
@@ -713,7 +749,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         // Apply brand header/footer — wrap in weave-pdf-header/footer classes so the PDF
         // wrapper can position them as fixed elements (repeating on every page) rather than
         // placing them in the document flow where they would push the canvas page off the PDF boundary.
-        Weave_Brand__c brand = template.Brand__c != null ? loadBrand(template.Brand__c, enforceActive) : null;
+        Weave_Brand__c brand = activeBrand;
         String brandHeader = brand != null ? resolveBrandMergeTags(brand.Header_HTML__c, brand) : '';
         String brandFooter = brand != null ? resolveBrandMergeTags(brand.Footer_HTML__c, brand) : '';
         String headerDiv = String.isNotBlank(brandHeader) ? '<div class="weave-pdf-header">' + brandHeader + '</div>' : '';

@@ -570,6 +570,10 @@ EC Weave includes a native PIN-based e-signature system for documents sent as PD
 | **Records Failed** | Skipped due to validation errors (invalid email, permission denied) |
 
 > [!WARNING]
+> **Scheduler required.** "Send Later" and bulk sends stay Pending until the Scheduler is activated under **Weave Builder → Scheduler**. The default frequency is hourly; pick a shorter interval for faster delivery.
+
+> **Recipient threshold.** A single send to more than 10 recipients needs the `DCE_Bulk_Send` custom permission (granted by `Weave_Builder_Access`). Salesforce's own cap is 150 recipients per email.
+
 > Bulk sends respect the 200-email-per-user limit. If a send hits a limit, it pauses and retries later. Monitor the status to ensure all records were sent.
 
 ---

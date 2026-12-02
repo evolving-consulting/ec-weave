@@ -385,6 +385,12 @@
                 <!-- Scheduled Sends tab -->
                 <template if:true={isScheduleTab}>
                     <div class="schedule-tab-content">
+                        <template if:true={schedulerInactive}>
+                            <div class="scheduler-warning" role="alert">
+                                The Weave Scheduler is not active, so scheduled emails will stay Pending and will not be sent.
+                                Ask an administrator to activate it under Weave Builder &rarr; Scheduler.
+                            </div>
+                        </template>
                         <div class="schedule-type-row">
                             <lightning-radio-group
                                 label="Schedule Type"

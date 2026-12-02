@@ -29,12 +29,12 @@ public with sharing class GenericDynamicQueryService {
 
     public static void assertValidObject(String objectApiName) {
         if (!isValidObject(objectApiName)) {
-            throw new AuraHandledException('Invalid object API name: ' + objectApiName);
+            throw WeaveErrors.fail('Invalid object API name: ' + objectApiName);
         }
 
         Schema.DescribeSObjectResult objectDescribe = getObjectDescribe(objectApiName);
         if (!objectDescribe.isAccessible()) {
-            throw new AuraHandledException('You do not have access to object: ' + objectApiName);
+            throw WeaveErrors.fail('You do not have access to object: ' + objectApiName);
         }
     }
 
@@ -46,14 +46,36 @@ public with sharing class GenericDynamicQueryService {
         return getFieldMap(objectApiName).containsKey(fieldApiName);
     }
 
+    /** True when the field exists on the object and the running user can read it. */
+    public static Boolean isReadableField(String objectApiName, String fieldApiName) {
+        return isValidField(objectApiName, fieldApiName)
+            && getFieldDescribe(objectApiName, fieldApiName).isAccessible();
+    }
+
+    /**
+     * Returns the API name of the object's record-name field as defined by the schema
+     * (Name, CaseNumber, WorkOrderNumber, Subject, ...), or null when it has none or it is not readable.
+     * Never assumes a field literally called Name exists.
+     */
+    public static String getNameFieldApiName(String objectApiName) {
+        if (!isValidObject(objectApiName)) return null;
+        for (Schema.SObjectField field : getFieldMap(objectApiName).values()) {
+            Schema.DescribeFieldResult fieldDescribe = field.getDescribe();
+            if (fieldDescribe.isNameField() && fieldDescribe.isAccessible()) {
+                return fieldDescribe.getName();
+            }
+        }
+        return null;
+    }
+
     public static void assertValidField(String objectApiName, String fieldApiName) {
         if (!isValidField(objectApiName, fieldApiName)) {
-            throw new AuraHandledException('Invalid field API name: ' + fieldApiName + ' on object: ' + objectApiName);
+            throw WeaveErrors.fail('Invalid field API name: ' + fieldApiName + ' on object: ' + objectApiName);
         }
 
         Schema.DescribeFieldResult fieldDescribe = getFieldDescribe(objectApiName, fieldApiName);
         if (!fieldDescribe.isAccessible()) {
-            throw new AuraHandledException('You do not have access to field: ' + fieldApiName + ' on object: ' + objectApiName);
+            throw WeaveErrors.fail('You do not have access to field: ' + fieldApiName + ' on object: ' + objectApiName);
         }
     }
 
@@ -92,7 +114,7 @@ public with sharing class GenericDynamicQueryService {
     public static void assertValidFieldPath(String baseObjectApiName, String fieldPath) {
         assertValidObject(baseObjectApiName);
         if (!isValidFieldPath(baseObjectApiName, fieldPath)) {
-            throw new AuraHandledException('Invalid field path: ' + fieldPath + ' on object: ' + baseObjectApiName);
+            throw WeaveErrors.fail('Invalid field path: ' + fieldPath + ' on object: ' + baseObjectApiName);
         }
     }
 
@@ -112,11 +134,11 @@ public with sharing class GenericDynamicQueryService {
         try {
             records = Database.query(soql);
         } catch (QueryException queryException) {
-            throw new AuraHandledException('Unable to read the requested record with your current access.');
+            throw WeaveErrors.fail('Unable to read the requested record with your current access.');
         }
 
         if (records.isEmpty()) {
-            throw new AuraHandledException('No record found for the provided record Id.');
+            throw WeaveErrors.fail('No record found for the provided record Id.');
         }
 
         return records[0];
@@ -138,7 +160,7 @@ public with sharing class GenericDynamicQueryService {
 
         Schema.DescribeFieldResult parentLookupDescribe = getFieldDescribe(childObjectApiName, parentLookupFieldApiName);
         if (parentLookupDescribe.getType() != Schema.DisplayType.Reference) {
-            throw new AuraHandledException('Parent lookup field must be a lookup or master-detail field: ' + parentLookupFieldApiName);
+            throw WeaveErrors.fail('Parent lookup field must be a lookup or master-detail field: ' + parentLookupFieldApiName);
         }
 
         String selectClause = buildSelectClause(childObjectApiName, fieldPaths);
@@ -164,7 +186,7 @@ public with sharing class GenericDynamicQueryService {
         try {
             return Database.query(soql);
         } catch (QueryException queryException) {
-            throw new AuraHandledException('Unable to read related records with your current access.');
+            throw WeaveErrors.fail('Unable to read related records with your current access.');
         }
     }
 
@@ -316,12 +338,12 @@ public with sharing class GenericDynamicQueryService {
             return normalizedDirection;
         }
 
-        throw new AuraHandledException('Invalid sort direction. Only ASC or DESC are supported.');
+        throw WeaveErrors.fail('Invalid sort direction. Only ASC or DESC are supported.');
     }
 
     private static void assertValidRecordId(Id recordId) {
         if (recordId == null) {
-            throw new AuraHandledException('Record Id is required.');
+            throw WeaveErrors.fail('Record Id is required.');
         }
     }
 

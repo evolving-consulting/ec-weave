@@ -110,7 +110,7 @@ EC Weave solves a classic Salesforce limitation: standard email templates cannot
 > `[End User]` `[5 min]`
 
 > [!INFO]
-> Scheduled emails must be at least **5 minutes** in the future. Delivery may occur within a minute or two of the target time.
+> Scheduled emails must be at least **5 minutes** in the future. Scheduled emails are delivered by the Weave Scheduler, which an administrator must activate (Weave Builder → Scheduler). Delivery happens at the next scheduler run after the target time (hourly by default, or as often as the frequency the admin chose). If the Scheduler is inactive, the schedule tab shows a warning and emails stay Pending.
 
 **Steps:**
 
@@ -210,6 +210,7 @@ Templates are configured by your admin to automatically resolve recipients — f
 |---|---|---|
 | "Template is not active" | The template has been deactivated | Ask your admin to reactivate it |
 | "Email recipient count exceeds the Salesforce limit of 150" | Too many recipients | Remove some recipients or ask your admin about bulk send |
+| "Sending to more than 10 recipients requires the DCE Bulk Send permission" | Your user lacks the `DCE_Bulk_Send` custom permission | Ask your admin to grant it (included in Weave Builder Access) |
 | "You have reached your daily email send limit of 200" | Daily limit hit | Limit resets at midnight in your org's timezone |
 | "At least one To recipient is required" | To field is empty | Add at least one valid email address |
 | "Invalid email address: [email]" | Bad email format | Check for typos — common issue is a missing dot in the domain |

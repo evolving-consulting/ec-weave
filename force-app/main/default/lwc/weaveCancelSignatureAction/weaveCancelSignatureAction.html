@@ -1,0 +1,24 @@
+<template>
+    <div class="slds-p-around_medium">
+        <template if:true={isLoading}>
+            <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+        </template>
+        <template if:true={errorMessage}>
+            <div class="slds-text-color_error slds-m-bottom_small">{errorMessage}</div>
+        </template>
+        <p class="slds-m-bottom_small">
+            Canceling stops all pending signers from signing. This cannot be undone.
+        </p>
+        <lightning-textarea
+            name="reason"
+            label="Reason for canceling"
+            required
+            value={reason}
+            onchange={handleReasonChange}
+        ></lightning-textarea>
+    </div>
+    <div class="slds-modal__footer slds-m-top_medium">
+        <button class="btn-ghost slds-m-right_small" onclick={handleClose} disabled={isLoading}>Close</button>
+        <button class="btn-dark" onclick={handleCancelRequest} disabled={isLoading}>Cancel Request</button>
+    </div>
+</template>

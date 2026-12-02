@@ -423,11 +423,31 @@ public with sharing class GenericMergeFieldResolver {
           return new ResolvedMergeValue(null, null);
         }
       } catch (Exception ignoredException) {
+        if (finalSegment && segment == 'Name') {
+          return resolveNameFieldFallback(currentRecord);
+        }
         return new ResolvedMergeValue(null, null);
       }
     }
 
     return new ResolvedMergeValue(null, null);
+  }
+
+  /** {{...Name}} on an object without a literal Name field: use its schema-defined name field. */
+  private static ResolvedMergeValue resolveNameFieldFallback(SObject record) {
+    if (record == null) return new ResolvedMergeValue(null, null);
+    try {
+      String nameField = GenericDynamicQueryService.getNameFieldApiName(
+        String.valueOf(record.getSObjectType())
+      );
+      if (nameField == null) return new ResolvedMergeValue(null, null);
+      return new ResolvedMergeValue(
+        record.get(nameField),
+        getFieldDescribe(record, nameField)
+      );
+    } catch (Exception ignoredException) {
+      return new ResolvedMergeValue(null, null);
+    }
   }
 
   private static Schema.DescribeFieldResult getFieldDescribe(
@@ -693,6 +713,8 @@ public with sharing class GenericMergeFieldResolver {
   public static String resolveConditionals(String template, MergeContext ctx) {
     if (String.isBlank(template)) return template;
     if (!template.contains('{{#') && !template.contains('{{^')) return template;
+    // Normalise lowercase keywords from the Admin Guide ({{#if}}, {{/if}}, {{#unless}}) to the canonical forms
+    template = normalizeConditionalKeywords(template);
 
     MergeContext safeCtx = normalizeContext(ctx);
     String result = template;
@@ -720,6 +742,20 @@ public with sharing class GenericMergeFieldResolver {
         changed = true; continue;
       }
 
+      // 2b. {{#UNLESS expr}}...{{:else}}...{{/UNLESS}} and {{#UNLESS expr}}...{{/UNLESS}} — inverse of IF
+      m = Pattern.compile('(?s)\\{\\{#UNLESS\\s+(.+?)\\}\\}(.*?)\\{\\{:else\\}\\}(.*?)\\{\\{/UNLESS\\}\\}').matcher(result);
+      if (m.find()) {
+        Boolean cond = evaluateCondition(m.group(1).trim(), safeCtx);
+        result = result.substring(0, m.start()) + (cond ? m.group(3) : m.group(2)) + result.substring(m.end());
+        changed = true; continue;
+      }
+      m = Pattern.compile('(?s)\\{\\{#UNLESS\\s+(.+?)\\}\\}(.*?)\\{\\{/UNLESS\\}\\}').matcher(result);
+      if (m.find()) {
+        Boolean cond = evaluateCondition(m.group(1).trim(), safeCtx);
+        result = result.substring(0, m.start()) + (cond ? '' : m.group(2)) + result.substring(m.end());
+        changed = true; continue;
+      }
+
       // 3. {{#FieldName}}...{{/FieldName}} — truthy
       Pattern truthyPat = Pattern.compile('(?s)\\{\\{#([A-Za-z_][A-Za-z0-9_.]*(?:__[cr])?)\\}\\}(.*?)\\{\\{/\\1\\}\\}');
       m = truthyPat.matcher(result);
@@ -739,6 +775,15 @@ public with sharing class GenericMergeFieldResolver {
       }
     }
     return result;
+  }
+
+  /** Upper-cases IF/UNLESS keywords so {{#if x}}, {{#unless x}}, {{/if}} behave like {{#IF x}} etc. */
+  private static String normalizeConditionalKeywords(String template) {
+    String r = Pattern.compile('(?i)\\{\\{#if\\s').matcher(template).replaceAll('{{#IF ');
+    r = Pattern.compile('(?i)\\{\\{/if\\}\\}').matcher(r).replaceAll('{{/IF}}');
+    r = Pattern.compile('(?i)\\{\\{#unless\\s').matcher(r).replaceAll('{{#UNLESS ');
+    r = Pattern.compile('(?i)\\{\\{/unless\\}\\}').matcher(r).replaceAll('{{/UNLESS}}');
+    return r;
   }
 
   public static Boolean evaluateCondition(String expr, MergeContext ctx) {

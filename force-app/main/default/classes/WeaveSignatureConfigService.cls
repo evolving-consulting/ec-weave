@@ -28,10 +28,8 @@ public with sharing class WeaveSignatureConfigService {
     // Brand used for signature emails when the document template has none.
     public static Id getDefaultBrandId() {
         try {
-            List<Weave_Signature_Config__c> rows = [
-                SELECT Default_Brand__c FROM Weave_Signature_Config__c WITH USER_MODE LIMIT 1
-            ];
-            return rows.isEmpty() ? null : rows[0].Default_Brand__c;
+            // System mode: also called while sending signature emails from the guest signing page.
+            return WeaveSignatureSystemAccess.getDefaultBrandId();
         } catch (Exception e) {
             return null;
         }

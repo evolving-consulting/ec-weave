@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weave Template Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="weave-visuals.css">
+<style>
+  .wv .bb { padding: 14px 16px; height: 392px; display: flex; flex-direction: column; }
+  .wv .bbbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .wv .bbbar .lbl { font: 600 10px var(--sans); letter-spacing: .14em; color: var(--muted); margin: 0 2px 0 10px; }
+  .wv .bbbar .ai { margin-left: auto; }
+  .wv .seg { display: inline-flex; gap: 4px; }
+  .wv .bbgrid { display: grid; grid-template-columns: 1fr 214px; gap: 12px; flex: 1; min-height: 0; }
+  .wv .rte { display: flex; flex-direction: column; }
+  .wv .rte .bd { flex: 1; font-size: 13px; color: var(--ink2); position: relative; }
+  .wv .rte .bd p { margin: 0 0 4px; }
+  .wv .tok, .wv .val { transition: background .3s, color .3s, border-color .3s; }
+  .wv .rt { border: 1.5px dashed #b9c6ee; border-radius: 10px; margin: 6px 0 8px; overflow: hidden; line-height: 1.4; transition: border-color .3s; }
+  .wv .rt .rth { display: flex; justify-content: space-between; background: var(--accent-bg); padding: 5px 10px; font: 600 9.5px var(--sans); letter-spacing: .12em; color: var(--accent); text-transform: uppercase; }
+  .wv .rt table th { padding: 5px 10px; font-size: 9px; background: #f6f7f8; }
+  .wv .rt table td { padding: 5px 10px; font-size: 12px; }
+  .wv .rt .r { transition: opacity .3s; }
+  .wv .rt.live { border-style: solid; border-color: var(--line); }
+  .wv .rt.live .rth { background: var(--paper); color: var(--muted); }
+  .wv .side { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 12px; position: relative; overflow: hidden; }
+  .wv .side .pane { position: absolute; inset: 12px; transition: opacity .35s, transform .35s; }
+  .wv .side .pane.off { opacity: 0; transform: translateX(14px); pointer-events: none; }
+  .wv .ff-in { display: flex; align-items: center; gap: 6px; }
+  .wv .ff-in svg { flex-shrink: 0; }
+  .wv .grp { font: 700 9.5px var(--sans); letter-spacing: .1em; color: var(--muted); text-transform: uppercase; margin: 10px 0 4px; }
+  .wv .it { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; border-radius: 8px; font-size: 12px; transition: background .2s, opacity .25s; }
+  .wv .it code { font: 500 10px var(--mono); color: var(--muted); }
+  .wv .it.hl { background: var(--accent-bg); }
+  .wv .it.hl code { color: var(--accent); }
+  .wv .it.gone, .wv .grp.gone { display: none; }
+  .wv .src { border: 1px solid var(--accent-border); border-radius: 10px; padding: 7px 10px; margin-bottom: 7px; background: #fff; }
+  .wv .src small { display: block; color: var(--accent); font-weight: 600; font-size: 10.5px; }
+  .wv .src span { font-size: 12px; }
+  .wv .prevbar { display: none; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .wv .frame.preview .prevbar { display: flex; }
+  .wv .subj { font: 500 16px var(--serif); color: var(--ink); padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px dashed var(--line); }
+</style>
+</head>
+<body class="wv-page">
+<div class="wv-stage" id="stage">
+  <div class="wv-frame wv">
+    <div class="wv-chrome"><i></i><i></i><i></i><span class="crumb">Salesforce · <b>Weave</b> · Templates</span></div>
+    <div class="shell">
+      <aside class="sb">
+        <div class="br">
+          <svg viewBox="0 0 100 100" fill="none" aria-hidden="true"><defs><linearGradient id="g" x1="15" y1="15" x2="85" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#00CFD8"/><stop offset=".55" stop-color="#2261D5"/><stop offset="1" stop-color="#5948F1"/></linearGradient></defs><path d="M15 15 L85 85" stroke="url(#g)" stroke-width="13" stroke-linecap="round"/><path d="M85 15 L57.07 42.93" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M42.93 57.07 L15 85" stroke="#fff" stroke-width="13" stroke-linecap="round"/></svg>
+          <span>weave</span>
+        </div>
+        <div class="ni on">Templates</div><div class="ni">Segments</div><div class="ni">Brands</div><div class="ni">Signatures</div><div class="ni">Bulk Send</div><div class="ni">Scheduler</div><div class="ni">Resources</div>
+        <div class="sbf">Weave v1.0 · Atlaz Consulting</div>
+      </aside>
+      <main class="main">
+        <div class="hd">
+          <div><span class="eyebrow">Weave</span><h1>Edit Template</h1></div>
+          <div style="display:flex;gap:8px"><span class="btn btn-ghost">Save Draft</span><span class="btn btn-dark">Save &amp; Activate</span></div>
+        </div>
+        <div class="crumbrow"><a>← Templates</a><h2>Renewal Reminder</h2><span class="pill p-d">Draft</span></div>
+        <div class="utabs">
+          <span class="utab">Settings</span><span class="utab">Queries</span><span class="utab">Files</span>
+          <span class="utab on" id="tabBody">Body Builder</span><span class="utab">Recipients</span><span class="utab">Actions</span><span class="utab" id="tabPrev">Preview</span>
+        </div>
+
+        <div class="card bb frame" id="bb">
+          <div class="bbbar" id="editbar">
+            <span class="seg"><span class="btn btn-dark btn-sm">Rich Text</span><span class="btn btn-ghost btn-sm" style="border-color:var(--line);color:var(--muted)">&lt;/&gt; HTML</span></span>
+            <span class="lbl">INSERT</span>
+            <span class="btn-chip" id="chipMerge">{ } Merge Tag</span>
+            <span class="btn-chip" id="chipTable">▦ Related Table</span>
+            <span class="btn-chip">⑂ Conditional</span>
+            <span class="btn btn-ghost btn-sm ai">✦ AI</span>
+          </div>
+          <div class="bbbar prevbar" id="prevbar">
+            <span>Previewing with</span><span class="chip">Opportunity · Renewal 2027</span><span class="muted">· real data, nothing sent</span>
+          </div>
+
+          <div class="bbgrid">
+            <div class="rte">
+              <div class="tb" id="rtetb"><span>B</span><span>I</span><span>U</span><span>•</span><span>🔗</span></div>
+              <div class="bd" id="body">
+                <div class="subj">Your <span class="tok" data-v="Brightwater Logistics">{{Account.Name}}</span> renewal</div>
+                <p>Hi <span class="tok" data-v="Sarah">{{Contact.FirstName}}</span>,</p>
+                <p>Your <span class="tok" data-v="Brightwater Logistics">{{Account.Name}}</span> contract ends on <span id="ins"></span>. Here is what renews:</p>
+                <div class="rt hide fade gone" id="rt">
+                  <div class="rth"><span id="rtLabel">Related table · OpportunityLineItems</span><span id="rtCount"></span></div>
+                  <table>
+                    <thead><tr><th>Product</th><th>Qty</th><th>Total</th></tr></thead>
+                    <tbody id="rtBody">
+                      <tr class="r tpl"><td><span class="tok">{{Product2.Name}}</span></td><td><span class="tok">{{Quantity}}</span></td><td><span class="tok">{{TotalPrice}}</span></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p>Questions? <span class="tok" data-v="Emily Carter">{{Owner.Name}}</span> is on it: <span class="tok" data-v="ext. 214">{{Owner.Extension}}</span>.</p>
+              </div>
+            </div>
+
+            <div class="side">
+              <div class="pane" id="paneFinder">
+                <div class="sech" style="margin-bottom:6px">Field finder</div>
+                <div class="in ff-in" id="search"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5b6270" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span id="q" class="muted">Search fields…</span></div>
+                <div class="grp" data-g="opp">Opportunity</div>
+                <div class="it" data-g="opp"><span>Amount</span><code>Amount</code></div>
+                <div class="it" data-g="opp"><span>Close Date</span><code>CloseDate</code></div>
+                <div class="grp" data-g="acc">Account</div>
+                <div class="it" data-g="acc"><span>Account Name</span><code>Account.Name</code></div>
+                <div class="grp" data-g="con">Contract</div>
+                <div class="it" data-g="con"><span>Start Date</span><code>Contract.StartDate</code></div>
+                <div class="it" data-g="con" id="itEnd"><span>End Date</span><code>Contract.EndDate</code></div>
+                <div class="grp" data-g="own">Owner (User)</div>
+                <div class="it" data-g="own"><span>Full Name</span><code>Owner.Name</code></div>
+                <div class="grp" data-g="rel">Related lists</div>
+                <div class="it" data-g="rel"><span>Line Items</span><code>▦ 3 rows</code></div>
+              </div>
+              <div class="pane off" id="paneSrc">
+                <div class="sech">Pulled from</div>
+                <div style="font:500 14px var(--serif);margin:-2px 0 10px;white-space:nowrap">Opportunity · Renewal 2027</div>
+                <div class="src"><small>Account</small><span>Brightwater Logistics</span></div>
+                <div class="src"><small>Contract</small><span>Ends Mar 31, 2027</span></div>
+                <div class="src"><small>Contact</small><span>Sarah Mitchell</span></div>
+                <div class="src"><small>Owner (User)</small><span>Emily Carter · ext. 214</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<script src="weave-visuals.js"></script>
+<script>
+const ROWS = [['Fleet tracking · annual', '40', '$28,000'], ['Route optimizer', '12', '$14,400'], ['Premium support', '1', '$5,600']];
+
+WeaveVisual.scene('#stage', async (t) => {
+  const { $, $$ } = t;
+  // ── reset to edit mode ──
+  $('#bb').classList.remove('preview');
+  $('#tabBody').classList.add('on'); $('#tabPrev').classList.remove('on');
+  $('#editbar').style.display = ''; $('#rtetb').style.display = '';
+  $('#paneFinder').classList.remove('off'); $('#paneSrc').classList.add('off');
+  $('#ins').innerHTML = '<span class="caret"></span>';
+  $('#q').textContent = 'Search fields…'; $('#q').className = 'muted';
+  $('#search').classList.remove('foc');
+  $$('.it, .grp').forEach((n) => n.classList.remove('gone', 'hl'));
+  $$('.btn-chip').forEach((c) => c.classList.remove('on'));
+  const rt = $('#rt'); rt.classList.add('gone', 'hide'); rt.classList.remove('live');
+  $('#rtLabel').textContent = 'Related table · OpportunityLineItems'; $('#rtCount').textContent = '';
+  $$('#rtBody tr:not(.tpl)').forEach((r) => r.remove()); $('#rtBody .tpl').style.display = '';
+  $$('#body .tok, #body .val').forEach((s) => { if (s.dataset.k) { s.textContent = s.dataset.k; s.className = 'tok'; } else s.dataset.k = s.textContent; });
+
+  await t.wait(700);
+
+  // 1. Merge Tag → field finder
+  await t.click('#chipMerge');
+  $('#chipMerge').classList.add('on');
+  $('#search').classList.add('foc'); $('#q').className = '';
+  await t.move('#search', 20, 0);
+  await t.type('#q', 'end date', 70);
+  $$('.it').forEach((n) => { if (n.id !== 'itEnd') n.classList.add('gone'); });
+  $$('.grp').forEach((g) => { if (g.dataset.g !== 'con') g.classList.add('gone'); });
+  $('#itEnd').classList.add('hl');
+  await t.wait(350);
+  await t.click('#itEnd');
+  $('#ins').innerHTML = '<span class="tok pop" data-v="March 31, 2027">{{Contract.EndDate}}</span>';
+  $('#ins .tok').dataset.k = '{{Contract.EndDate}}';
+  $('#chipMerge').classList.remove('on'); $('#search').classList.remove('foc');
+  await t.wait(800);
+
+  // 2. Related Table
+  await t.click('#chipTable');
+  $('#chipTable').classList.add('on');
+  rt.classList.remove('gone'); await t.wait(30); rt.classList.remove('hide');
+  await t.wait(900);
+  $('#chipTable').classList.remove('on');
+
+  // 3. Preview with real data
+  await t.click('#tabPrev');
+  t.hideCursor();
+  $('#tabPrev').classList.add('on'); $('#tabBody').classList.remove('on');
+  $('#bb').classList.add('preview');
+  $('#editbar').style.display = 'none'; $('#rtetb').style.display = 'none';
+  $('#paneFinder').classList.add('off'); $('#paneSrc').classList.remove('off');
+  await t.wait(350);
+  for (const s of $$('#body .tok[data-v]')) { s.textContent = s.dataset.v; s.className = 'val'; await t.wait(160); }
+  rt.classList.add('live'); $('#rtLabel').textContent = 'Line items'; $('#rtBody .tpl').style.display = 'none';
+  for (const r of ROWS) {
+    const tr = document.createElement('tr'); tr.className = 'r pop';
+    tr.innerHTML = r.map((c) => `<td>${c}</td>`).join(''); $('#rtBody').appendChild(tr);
+    $('#rtCount').textContent = $$('#rtBody tr:not(.tpl)').length + ' rows';
+    await t.wait(260);
+  }
+  await t.wait(2600);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weave Scheduled Sends</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="weave-visuals.css">
+<style>
+  .wv .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .wv .st { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 9px 12px; }
+  .wv .st small { display: block; color: var(--muted); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
+  .wv .st b { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .wv .st .pill { float: right; margin-top: -2px; }
+  .wv td .sub { display: block; color: var(--muted); font-size: 11px; }
+  .wv tr { transition: background .4s; }
+  .wv tr.run td { background: #f5f8fe; }
+  .wv .mini { height: 4px; width: 90px; border-radius: 999px; background: var(--paper2); overflow: hidden; margin-top: 4px; }
+  .wv .mini i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s linear; }
+  .wv .kind { font: 600 10px var(--sans); letter-spacing: .06em; color: var(--ink2); background: var(--paper2); border-radius: 999px; padding: 2px 8px; }
+  .wv .after { margin-top: 14px; padding: 12px 16px; }
+  .wv .feed { display: flex; flex-direction: column; gap: 6px; min-height: 68px; }
+  .wv .fi { display: flex; align-items: center; gap: 10px; font-size: 12px; animation: wv-in .45s ease-out; }
+  .wv .fi .dt { width: 22px; height: 22px; border-radius: 50%; background: var(--sea); color: var(--accent); display: grid; place-items: center; font-size: 11px; }
+  .wv .fi code { font: 500 11px var(--mono); color: var(--ink2); background: var(--paper2); border-radius: 5px; padding: 1px 6px; }
+  .wv .fi small { margin-left: auto; color: var(--muted); font-size: 11px; }
+  @keyframes wv-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body class="wv-page">
+<div class="wv-stage" id="stage">
+  <div class="wv-frame wv">
+    <div class="wv-chrome"><i></i><i></i><i></i><span class="crumb">Salesforce · <b>Weave</b> · Scheduler</span></div>
+    <div class="shell">
+      <aside class="sb">
+        <div class="br">
+          <svg viewBox="0 0 100 100" fill="none" aria-hidden="true"><defs><linearGradient id="g" x1="15" y1="15" x2="85" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#00CFD8"/><stop offset=".55" stop-color="#2261D5"/><stop offset="1" stop-color="#5948F1"/></linearGradient></defs><path d="M15 15 L85 85" stroke="url(#g)" stroke-width="13" stroke-linecap="round"/><path d="M85 15 L57.07 42.93" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M42.93 57.07 L15 85" stroke="#fff" stroke-width="13" stroke-linecap="round"/></svg>
+          <span>weave</span>
+        </div>
+        <div class="ni">Templates</div><div class="ni">Segments</div><div class="ni">Brands</div><div class="ni">Signatures</div><div class="ni">Bulk Send</div><div class="ni on">Scheduler</div><div class="ni">Resources</div>
+        <div class="sbf">Weave v1.0 · Atlaz Consulting</div>
+      </aside>
+      <main class="main">
+        <div class="hd"><div><span class="eyebrow">Weave</span><h1>Scheduler</h1></div><span class="btn btn-primary">New Scheduled Send</span></div>
+        <div class="stats">
+          <div class="st"><span class="pill p-a">Active</span><small>Automated send job</small><b>Every 15 minutes</b></div>
+          <div class="st"><small>Next run</small><b id="next">Mon 9:00 · in 0:05</b></div>
+          <div class="st"><small>From address</small><b>renewals@yourco.com</b></div>
+        </div>
+        <div class="card tcard">
+          <table>
+            <thead><tr><th>Template</th><th>Audience</th><th>Type</th><th>When</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr id="r1"><td><span class="n">Renewal reminder</span></td><td>Renewals Q1<span class="sub">Segment · 380 records</span></td><td><span class="kind">BULK</span></td><td>Mon 9:00</td><td><span class="pill p-d">Pending</span><div class="mini" style="display:none"><i></i></div></td></tr>
+              <tr id="r2"><td><span class="n">Quarterly invoice</span></td><td>Billing contacts<span class="sub">Segment · 54 records</span></td><td><span class="kind">RECURRING</span></td><td><span class="w">Every quarter · Jan 1</span></td><td><span class="pill p-b">Scheduled</span></td></tr>
+              <tr id="r3"><td><span class="n">Case resolved</span></td><td>Case contact<span class="sub">Flow · Case closed</span></td><td><span class="kind">FLOW</span></td><td>On event</td><td><span class="pill p-a">Active</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card after">
+          <div class="sech">After the send</div>
+          <div class="feed" id="feed"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<script src="weave-visuals.js"></script>
+<script>
+function feed(t, icon, html, when) {
+  const d = document.createElement('div'); d.className = 'fi';
+  d.innerHTML = `<span class="dt">${icon}</span><span>${html}</span><small>${when}</small>`;
+  t.$('#feed').prepend(d);
+  t.$$('#feed .fi').slice(3).forEach((n) => n.remove());
+}
+
+WeaveVisual.scene('#stage', async (t) => {
+  const { $ } = t;
+  const r1 = $('#r1'), p1 = r1.querySelector('.pill'), bar = r1.querySelector('.mini');
+  p1.className = 'pill p-d'; p1.textContent = 'Pending'; bar.style.display = 'none'; bar.firstChild.style.width = '0';
+  r1.classList.remove('run');
+  $('#r3 .pill').className = 'pill p-a'; $('#r3 .pill').textContent = 'Active';
+  $('#feed').innerHTML = '';
+
+  for (let s = 5; s >= 0; s--) { $('#next').textContent = `Mon 9:00 · in 0:0${s}`; await t.wait(s ? 550 : 200); }
+  $('#next').textContent = 'Running now';
+  // bulk send processes record by record
+  r1.classList.add('run'); p1.className = 'pill p-b'; bar.style.display = 'block';
+  for (let n = 0; n <= 380; n += 19) { p1.textContent = `Sending ${n}/380`; bar.firstChild.style.width = (n / 380) * 100 + '%'; await t.wait(70); }
+  r1.classList.remove('run'); p1.className = 'pill p-a pop'; p1.textContent = '✓ Sent 380'; bar.style.display = 'none';
+  $('#next').textContent = 'Mon 9:15 · in 14:59';
+  await t.wait(500);
+  feed(t, '✉', '380 personalized emails sent · each logged to its record', '9:00');
+  await t.wait(700);
+  feed(t, '✎', 'Field stamped <code>Last_Contacted__c = TODAY</code>', '9:00');
+  await t.wait(700);
+  feed(t, '☑', 'Task created <code>Follow up · due in 3 days</code>', '9:00');
+  await t.wait(1600);
+  // a Flow-triggered send fires on its own
+  $('#r3').classList.add('flash');
+  $('#r3 .pill').className = 'pill p-b'; $('#r3 .pill').textContent = 'Case 00042 closed';
+  await t.wait(900);
+  $('#r3 .pill').className = 'pill p-a pop'; $('#r3 .pill').textContent = '✓ Sent';
+  feed(t, '⚡', 'Flow sent <b>Case resolved</b> to Rachel Brooks', '9:02');
+  await t.wait(1200); $('#r3').classList.remove('flash');
+  await t.wait(1600);
+});
+</script>
+</body>
+</html>

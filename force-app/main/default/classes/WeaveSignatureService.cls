@@ -154,6 +154,8 @@ public with sharing class WeaveSignatureService {
             if (pl.Type__c == 'Full' || pl.Type__c == 'Initials') {
                 Decimal w = pl.W_In__c != null ? pl.W_In__c : 2.5;
                 Decimal h = pl.H_In__c != null ? pl.H_In__c : 0.75;
+                // The signing page exports ink cropped and padded to this placement's w:h ratio,
+                // so a fixed w×h box renders it undistorted in the PDF renderer.
                 String img = '<img src="' + pl.Collected_Value__c + '" style="width:' + w + 'in;height:' + h + 'in;display:block;" alt="Signature"/>';
                 renderedHtml = renderedHtml.replace(tag, img);
             } else if (pl.Type__c == 'Date' || pl.Type__c == 'DatePick') {
@@ -280,11 +282,7 @@ public with sharing class WeaveSignatureService {
     // ─── PIN Validation (called without sharing from VF controller) ───────────
 
     public static String validateAndOpenPin(Id signerId, String enteredPin) {
-        List<Weave_Signer__c> rows = [
-            SELECT Id, PIN_Hash__c, PIN_Expiry__c, PIN_Attempts__c, Status__c,
-                   Signature_Request__r.Status__c
-            FROM Weave_Signer__c WHERE Id = :signerId WITH USER_MODE LIMIT 1
-        ];
+        List<Weave_Signer__c> rows = new GuestWriter().loadSignerForPin(signerId);
         if (rows.isEmpty()) return 'Invalid signing link.';
         Weave_Signer__c s = rows[0];
 
@@ -301,36 +299,44 @@ public with sharing class WeaveSignatureService {
         if (hashPin(enteredPin, signerId) != s.PIN_Hash__c) {
             s.PIN_Attempts__c = (s.PIN_Attempts__c == null ? 0 : s.PIN_Attempts__c) + 1;
             // Signature_Request__c is master-detail (not updateable): update only changed fields.
-            update as user new Weave_Signer__c(Id = s.Id, PIN_Attempts__c = s.PIN_Attempts__c);
+            new GuestWriter().updateSigner(new Weave_Signer__c(Id = s.Id, PIN_Attempts__c = s.PIN_Attempts__c));
             return 'Incorrect PIN. ' + (3 - s.PIN_Attempts__c.intValue()) + ' attempt(s) remaining.';
         }
 
         s.Status__c    = 'Opened';
         s.Opened_At__c = DateTime.now();
         s.PIN_Attempts__c = 0;
-        update as user new Weave_Signer__c(Id = s.Id, Status__c = s.Status__c, Opened_At__c = s.Opened_At__c, PIN_Attempts__c = 0);
+        new GuestWriter().updateSigner(new Weave_Signer__c(Id = s.Id, Status__c = s.Status__c, Opened_At__c = s.Opened_At__c, PIN_Attempts__c = 0));
         return 'OK';
     }
 
     // ─── Sequential: advance to next signer after one completes ──────────────
 
+    // Runs as the Site guest user after a signer submits (WeaveSignatureController), so reads
+    // go through WeaveSignatureSystemAccess: the guest has no FLS/sharing on these objects.
     public static void advanceSequentialSigning(Id requestId) {
-        List<Weave_Signature_Request__c> reqs = [
-            SELECT Id, Status__c, Signing_Mode__c FROM Weave_Signature_Request__c
-            WHERE Id = :requestId WITH USER_MODE LIMIT 1
-        ];
-        if (reqs.isEmpty() || reqs[0].Signing_Mode__c != 'Sequential') return;
+        Weave_Signature_Request__c req = WeaveSignatureSystemAccess.getRequest(requestId);
+        if (req == null || req.Signing_Mode__c != 'Sequential') return;
 
-        List<Weave_Signer__c> pending = [
-            SELECT Id, Name, Email__c, Role__c, Sign_Order__c, Status__c
-            FROM Weave_Signer__c
-            WHERE Signature_Request__c = :requestId AND Status__c = 'Pending'
-            WITH USER_MODE ORDER BY Sign_Order__c ASC NULLS LAST LIMIT 1
-        ];
-        if (!pending.isEmpty()) generateAndSendPin(pending[0], reqs[0]);
+        Weave_Signer__c next = WeaveSignatureSystemAccess.nextPendingSigner(requestId);
+        if (next != null) generateAndSendPin(next, req);
     }
 
     // ─── Private helpers ──────────────────────────────────────────────────────
+
+    // Signing-page access runs as the site guest user, which has no FLS, no Edit
+    // (Guest license) and no sharing on Weave_Signer__c. These narrowly scoped reads/writes
+    // (PIN check, attempts / Opened / Sent stamps) must bypass all three.
+    private without sharing class GuestWriter {
+        List<Weave_Signer__c> loadSignerForPin(Id signerId) {
+            return [
+                SELECT Id, PIN_Hash__c, PIN_Expiry__c, PIN_Attempts__c, Status__c,
+                       Signature_Request__r.Status__c
+                FROM Weave_Signer__c WHERE Id = :signerId WITH SYSTEM_MODE LIMIT 1
+            ];
+        }
+        void updateSigner(Weave_Signer__c s) { update as system s; }
+    }
 
     private static void generateAndSendPin(Weave_Signer__c signer, Weave_Signature_Request__c req) {
         String pin = String.valueOf(Math.abs(Math.mod(Crypto.getRandomInteger(), 1000000))).leftPad(6, '0');
@@ -338,21 +344,20 @@ public with sharing class WeaveSignatureService {
         signer.PIN_Expiry__c = DateTime.now().addMinutes(10);
         signer.Status__c     = 'Sent';
         signer.Sent_At__c    = DateTime.now();
-        update as user new Weave_Signer__c(
+        new GuestWriter().updateSigner(new Weave_Signer__c(
             Id = signer.Id, PIN_Hash__c = signer.PIN_Hash__c, PIN_Expiry__c = signer.PIN_Expiry__c,
             Status__c = signer.Status__c, Sent_At__c = signer.Sent_At__c
-        );
+        ));
 
         // Resolve brand from template
         Id brandId = null;
         String documentTitle = '';
         try {
-            List<Weave_Template_Config__c> tpls = [
-                SELECT Brand__c, Name FROM Weave_Template_Config__c WHERE Id = :req.Template_Id__c WITH USER_MODE LIMIT 1
-            ];
-            if (!tpls.isEmpty()) {
-                brandId = tpls[0].Brand__c;
-                documentTitle = tpls[0].Name;
+            // System mode: also reached from the guest signing page (sequential advance).
+            Weave_Template_Config__c tplCfg = WeaveSignatureSystemAccess.getTemplateBrandAndName(req.Template_Id__c);
+            if (tplCfg != null) {
+                brandId = tplCfg.Brand__c;
+                documentTitle = tplCfg.Name;
             }
         } catch (Exception e) {
             System.debug(LoggingLevel.WARN, 'Template lookup failed during notification send (non-blocking): ' + e.getMessage());
@@ -416,11 +421,8 @@ public with sharing class WeaveSignatureService {
     private static String buildSigningUrl(String token) {
         String page = null;
         try {
-            List<Weave_Signature_Config__c> cfg = [
-                SELECT Signature_Site_URL__c FROM Weave_Signature_Config__c
-                WHERE Signature_Site_URL__c != null WITH USER_MODE LIMIT 1
-            ];
-            if (!cfg.isEmpty()) page = pageUrlFrom(cfg[0].Signature_Site_URL__c);
+            String siteUrl = WeaveSignatureSystemAccess.getSigningSiteUrl();
+            if (String.isNotBlank(siteUrl)) page = pageUrlFrom(siteUrl);
         } catch (Exception e) {
             page = null;
         }
@@ -534,20 +536,38 @@ public with sharing class WeaveSignatureService {
         while (m.find()) {
             out += html.substring(last, m.start());
             last = m.end();
-            String role = m.group(1);
-            String type = m.group(2);
-            String label = m.group(3);
-            Boolean mine = String.isNotBlank(currentRole) && role.equalsIgnoreCase(currentRole);
-            String text = type == 'Full' ? 'Signature' : type == 'Initials' ? 'Initials'
-                : type == 'Field' ? (String.isNotBlank(label) ? label.trim() : 'Field')
-                : (type == 'Date' ? 'Date (auto)' : 'Date');
-            text += ' — ' + role.replace('_', ' ');
-            out += '<span style="display:inline-block;padding:6px 14px;font:12px Arial,sans-serif;border-radius:4px;'
-                + (mine ? 'border:2px dashed #2261d5;background:#eef2fb;color:#2a48c4;'
-                        : 'border:1px dashed #9ca3af;background:#f3f4f6;color:#6b7280;')
-                + '">' + text.escapeHtml4() + '</span>';
+            out += buildSigningTag(m.group(1), m.group(2), m.group(3), currentRole);
         }
         return out + html.substring(last);
+    }
+
+    // Interactive tag markup for the signing page. The page's JS (WeaveSignaturePage) finds
+    // .wv-tag elements inside the preview iframe, makes them clickable, and swaps in the
+    // collected value. data-wv-key must match the keys submitSignatures expects:
+    // "role:type" for Full/Initials/DatePick, the lower-cased field label for Field.
+    @TestVisible
+    private static String buildSigningTag(String role, String type, String label, String currentRole) {
+        Boolean mine = String.isNotBlank(currentRole) && role.equalsIgnoreCase(currentRole);
+        String roleText = role.replace('_', ' ');
+        String fieldLabel = String.isNotBlank(label) ? label.trim() : '';
+        if (!mine) {
+            return '<span class="wv-other">Awaiting ' + roleText.escapeHtml4() + '</span>';
+        }
+        if (type == 'Date') {
+            return '<span class="wv-auto" data-wv-type="Date">Date (auto)</span>';
+        }
+        String key = type == 'Field'
+            ? fieldLabel.toLowerCase()
+            : role.toLowerCase() + ':' + type.toLowerCase();
+        String text = type == 'Full' ? 'Sign'
+            : type == 'Initials' ? 'Initial'
+            : type == 'DatePick' ? 'Date'
+            : (String.isNotBlank(fieldLabel) ? fieldLabel : 'Field');
+        return '<span class="wv-tag" tabindex="0" role="button"'
+            + ' data-wv-key="' + key.escapeHtml4() + '"'
+            + ' data-wv-type="' + type.escapeHtml4() + '"'
+            + ' data-wv-label="' + fieldLabel.escapeHtml4() + '">'
+            + '<span class="wv-tag-flag">' + text.escapeHtml4() + '</span></span>';
     }
 
     private static String buildCertificatePage(List<Weave_Signer__c> signers, Weave_Signature_Request__c req) {

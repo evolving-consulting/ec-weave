@@ -1,8 +1,10 @@
 // PMD.ApexXSSFromURLParam: 'token' from URL is base64-decoded, then cast to Salesforce Id type.
 // The cast fails fast if the value is not a valid Id. signerIdStr (the only string property set
 // from token data) is escaped with {!JSENCODE()} in WeaveSignaturePage before script injection.
-// PMD.ApexCRUDViolation: without sharing is required so unauthenticated site-guest users can
-// reach signing records regardless of sharing rules. SOQL uses WITH USER_MODE to enforce FLS.
+// PMD.ApexCRUDViolation: without sharing + WITH SYSTEM_MODE are required so unauthenticated
+// site-guest users can reach signing records. The guest has no FLS or sharing on these objects;
+// authorization is the signed token (signer Id + PIN), validated before any data is exposed.
+// Do NOT switch these queries to USER_MODE: that enforces guest FLS + sharing and breaks signing.
 @SuppressWarnings('PMD.IfStmtsMustUseBraces,PMD.IfElseStmtsMustUseBraces,PMD.CyclomaticComplexity,PMD.CognitiveComplexity,PMD.ApexDoc,PMD.ApexXSSFromURLParam,PMD.ApexCRUDViolation,PMD.NcssMethodCount,PMD.NcssTypeCount,PMD.NcssConstructorCount,PMD.AvoidDebugStatements')
 global without sharing class WeaveSignatureController {
 
@@ -70,7 +72,9 @@ global without sharing class WeaveSignatureController {
             if (parts.size() >= 3 && String.isNotBlank(parts[2])) {
                 try {
                     Id brandId = (Id) parts[2];
-                    WeaveBuilderDTOs.WeaveBrandDTO b = WeaveBrandService.loadBrand(brandId);
+                    // System-mode, render-only read: the guest user cannot read Weave_Brand__c.
+                    WeaveBuilderDTOs.WeaveBrandDTO b = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
+                    if (b == null) b = new WeaveBuilderDTOs.WeaveBrandDTO();
                     if (String.isNotBlank(b.primaryColor))   brandColor    = b.primaryColor;
                     if (String.isNotBlank(b.secondaryColor)) brandColorMid = b.secondaryColor;
                     if (String.isNotBlank(b.logoUrl))        brandLogoUrl  = b.logoUrl;
@@ -87,7 +91,7 @@ global without sharing class WeaveSignatureController {
                        Signature_Request__r.Status__c,
                        Signature_Request__r.Template_Id__c,
                        Signature_Request__r.Template_Id__r.Name
-                FROM Weave_Signer__c WHERE Id = :signerId WITH USER_MODE LIMIT 1
+                FROM Weave_Signer__c WHERE Id = :signerId WITH SYSTEM_MODE LIMIT 1
             ];
             if (rows.isEmpty()) {
                 errorMessage = 'Invalid signing link.';
@@ -174,7 +178,7 @@ global without sharing class WeaveSignatureController {
             WHERE Signature_Request__c = :requestId
             AND Signer__c = :signerId
             AND Type__c IN ('Full','Initials','Date','DatePick')
-            WITH USER_MODE
+            WITH SYSTEM_MODE
         ]) {
             String key = pl.Role__c.toLowerCase() + ':' + pl.Type__c.toLowerCase();
             if (seen.contains(key)) continue;
@@ -198,7 +202,7 @@ global without sharing class WeaveSignatureController {
                 FROM Weave_Signature_Form_Field__c
                 WHERE Weave_Template_Config__c = :templateId
                 AND Signer_Role__c = :signerRole
-                WITH USER_MODE
+                WITH SYSTEM_MODE
                 ORDER BY Display_Order__c ASC NULLS LAST
             ]) {
                 ffs.add(new Map<String,Object>{
@@ -227,7 +231,7 @@ global without sharing class WeaveSignatureController {
                 SELECT Id, Status__c, Signature_Request__c,
                        Signature_Request__r.Status__c,
                        Signature_Request__r.Signing_Mode__c
-                FROM Weave_Signer__c WHERE Id = :sigId WITH USER_MODE LIMIT 1
+                FROM Weave_Signer__c WHERE Id = :sigId WITH SYSTEM_MODE LIMIT 1
             ];
             if (signers.isEmpty()) return 'Error: Signer not found.';
             Weave_Signer__c signer = signers[0];
@@ -242,7 +246,7 @@ global without sharing class WeaveSignatureController {
                 FROM Weave_Signature_Placement__c
                 WHERE Signature_Request__c = :signer.Signature_Request__c
                 AND Signer__c = :sigId
-                WITH USER_MODE
+                WITH SYSTEM_MODE
             ];
             List<Weave_Signature_Placement__c> toUpdate = new List<Weave_Signature_Placement__c>();
             for (Weave_Signature_Placement__c pl : placements) {
@@ -285,7 +289,7 @@ global without sharing class WeaveSignatureController {
         try {
             Id sigId = (Id) signerIdStr;
             List<Weave_Signer__c> rows = [
-                SELECT Id, Status__c, Signature_Request__c FROM Weave_Signer__c WHERE Id = :sigId WITH USER_MODE LIMIT 1
+                SELECT Id, Status__c, Signature_Request__c FROM Weave_Signer__c WHERE Id = :sigId WITH SYSTEM_MODE LIMIT 1
             ];
             if (rows.isEmpty()) return 'Error: Not found.';
             Weave_Signer__c s = rows[0];
@@ -308,15 +312,12 @@ global without sharing class WeaveSignatureController {
             SELECT Id FROM Weave_Signer__c
             WHERE Signature_Request__c = :requestId
             AND Status__c NOT IN ('Signed', 'Declined', 'Canceled')
-            WITH USER_MODE
+            WITH SYSTEM_MODE
             LIMIT 1
         ];
         if (pending.isEmpty()) {
-            try {
-                WeaveSignatureService.finalizeDocument(requestId);
-            } catch (Exception e) {
-                update new Weave_Signature_Request__c(Id = requestId, WriteBack_Errors__c = e.getMessage());
-            }
+            // Finalize asynchronously: PDF render + emails can exceed the guest remoting timeout.
+            System.enqueueJob(new WeaveSignatureFinalizeJob(requestId));
         } else if (signingMode == 'Sequential') {
             WeaveSignatureService.advanceSequentialSigning(requestId);
         }

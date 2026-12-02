@@ -1,5 +1,6 @@
 import { LightningElement, track } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
+import isSandboxOrg from '@salesforce/apex/WeaveTemplateBuilderController.isSandboxOrg';
 import getTemplates from '@salesforce/apex/WeaveTemplateBuilderController.getTemplates';
 import getAvailableObjects from '@salesforce/apex/WeaveTemplateBuilderController.getAvailableObjects';
 import getOrgWideEmailAddresses from '@salesforce/apex/WeaveTemplateBuilderController.getOrgWideEmailAddresses';
@@ -310,7 +311,12 @@ export default class WeaveTemplateBuilder extends LightningElement {
   taskPriorityOptions = TASK_PRIORITY_OPTIONS;
   buttonColorOptions = BUTTON_COLOR_OPTIONS;
 
-  connectedCallback() { this.loadData(); }
+  isSandbox = false;
+
+  connectedCallback() {
+    this.loadData();
+    Promise.resolve(isSandboxOrg()).then(v => { this.isSandbox = v === true; }).catch(() => { this.isSandbox = false; });
+  }
 
   loadData() {
     this.isLoading = true;

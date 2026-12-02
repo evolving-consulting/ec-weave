@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weave Brand Kits</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="weave-visuals.css">
+<style>
+  .wv { --bk: #123c5a; --bk2: #5ec2c6; }
+  .wv .lay { display: grid; grid-template-columns: 196px 1fr; gap: 16px; }
+  .wv .kit { border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; margin-bottom: 8px; transition: border-color .25s, background .25s, transform .12s; }
+  .wv .kit.on { border-color: var(--accent-light); background: var(--accent-bg); }
+  .wv .kit.press { transform: scale(.97); }
+  .wv .kit .top { display: flex; align-items: center; gap: 8px; }
+  .wv .kit .lg { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 12px; }
+  .wv .kit b { font-size: 12.5px; }
+  .wv .kit .sw { display: flex; gap: 4px; margin-top: 8px; }
+  .wv .kit .sw i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.06); }
+  .wv .colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .wv .cs { border: 1px solid var(--line); border-radius: 12px; padding: 8px; background: #fff; display: flex; gap: 8px; align-items: center; }
+  .wv .cs i { width: 30px; height: 30px; border-radius: 8px; transition: background .5s; border: 1px solid rgba(0,0,0,.06); }
+  .wv .cs small { display: block; color: var(--muted); font-size: 10.5px; }
+  .wv .cs code { font: 600 11px var(--mono); }
+  .wv .outs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .wv .out { border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow: hidden; height: 236px; position: relative; }
+  .wv .out .cap { position: absolute; left: 8px; bottom: 8px; font: 700 9.5px var(--sans); letter-spacing: .12em; color: var(--muted); background: var(--paper); border-radius: 999px; padding: 3px 8px; }
+  .wv .eh { background: var(--bk); color: #fff; padding: 10px 12px; display: flex; gap: 8px; align-items: center; font-size: 11.5px; font-weight: 700; transition: background .5s; }
+  .wv .eh .lg { width: 20px; height: 20px; border-radius: 6px; background: var(--bk2); color: var(--bk); display: grid; place-items: center; font-weight: 800; font-size: 11px; transition: background .5s, color .5s; }
+  .wv .ln { height: 6px; background: var(--paper2); border-radius: 3px; margin: 0 12px 6px; }
+  .wv .cta { margin: 10px 12px; display: inline-block; background: var(--bk2); color: var(--bk); border-radius: 999px; padding: 5px 12px; font-size: 10.5px; font-weight: 700; transition: background .5s, color .5s; }
+  .wv .ef { position: absolute; left: 0; right: 0; bottom: 30px; border-top: 3px solid var(--bk2); padding: 6px 12px; font-size: 9.5px; color: var(--muted); transition: border-color .5s; }
+  .wv .pdfh { margin: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--bk); display: flex; justify-content: space-between; align-items: center; transition: border-color .5s; }
+  .wv .pdfh b { font: 500 13px var(--serif); color: var(--bk); transition: color .5s; }
+  .wv .pdft { margin: 8px 12px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+  .wv .pdft div { height: 14px; border-top: 1px solid var(--line); }
+  .wv .pdft div:first-child { background: var(--bk); border: 0; transition: background .5s; }
+  .wv .sigp { background: var(--paper); height: 100%; }
+  .wv .sigp .box { margin: 10px 12px; height: 52px; border: 1.5px dashed var(--bk2); border-radius: 8px; background: #fff; transition: border-color .5s; }
+  .wv .sigp .btnx { margin: 0 12px; display: inline-block; background: var(--bk); color: #fff; border-radius: 999px; padding: 5px 12px; font-size: 10.5px; font-weight: 700; transition: background .5s; }
+</style>
+</head>
+<body class="wv-page">
+<div class="wv-stage" id="stage">
+  <div class="wv-frame wv" id="root">
+    <div class="wv-chrome"><i></i><i></i><i></i><span class="crumb">Salesforce · <b>Weave</b> · Brands</span></div>
+    <div class="shell">
+      <aside class="sb">
+        <div class="br">
+          <svg viewBox="0 0 100 100" fill="none" aria-hidden="true"><defs><linearGradient id="g" x1="15" y1="15" x2="85" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#00CFD8"/><stop offset=".55" stop-color="#2261D5"/><stop offset="1" stop-color="#5948F1"/></linearGradient></defs><path d="M15 15 L85 85" stroke="url(#g)" stroke-width="13" stroke-linecap="round"/><path d="M85 15 L57.07 42.93" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M42.93 57.07 L15 85" stroke="#fff" stroke-width="13" stroke-linecap="round"/></svg>
+          <span>weave</span>
+        </div>
+        <div class="ni">Templates</div><div class="ni">Segments</div><div class="ni on">Brands</div><div class="ni">Signatures</div><div class="ni">Bulk Send</div><div class="ni">Scheduler</div><div class="ni">Resources</div>
+        <div class="sbf">Weave v1.0 · Atlaz Consulting</div>
+      </aside>
+      <main class="main">
+        <div class="hd">
+          <div><span class="eyebrow">Weave</span><h1>Brand Editor</h1></div>
+          <span class="btn btn-primary">Save Brand</span>
+        </div>
+        <div class="crumbrow"><a>← Brands</a><h2 id="bname">Brightwater Logistics</h2><span class="pill p-a">Active</span></div>
+        <div class="utabs"><span class="utab">Identity</span><span class="utab on">Colors</span><span class="utab">Contact &amp; Compliance</span><span class="utab">Assets</span><span class="utab">Header &amp; Footer</span></div>
+        <div class="lay">
+          <div id="kits"></div>
+          <div>
+            <div class="colors">
+              <div class="cs"><i id="c1"></i><div><small>Primary</small><code id="h1">#123C5A</code></div></div>
+              <div class="cs"><i id="c2"></i><div><small>Accent</small><code id="h2">#5EC2C6</code></div></div>
+              <div class="cs"><i style="background:#0f1d2e"></i><div><small>Text</small><code>#0F1D2E</code></div></div>
+              <div class="cs"><i style="background:#f2f4f4"></i><div><small>Background</small><code>#F2F4F4</code></div></div>
+            </div>
+            <div class="sech">Used everywhere</div>
+            <div class="outs">
+              <div class="out">
+                <div class="eh"><span class="lg" data-l>B</span><span data-n>Brightwater Logistics</span></div>
+                <div style="height:10px"></div><div class="ln"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:85%"></div>
+                <span class="cta">Review renewal</span>
+                <div class="ef">123 Harbor Way · Unsubscribe</div>
+                <span class="cap">EMAIL</span>
+              </div>
+              <div class="out">
+                <div class="pdfh"><b data-n>Brightwater Logistics</b><span class="muted" style="font-size:9.5px">Proposal</span></div>
+                <div class="ln"></div><div class="ln" style="width:80%"></div>
+                <div class="pdft"><div></div><div></div><div></div><div></div></div>
+                <div class="ln" style="width:60%"></div>
+                <span class="cap">PDF</span>
+              </div>
+              <div class="out"><div class="sigp">
+                <div class="eh"><span class="lg" data-l>B</span><span data-n>Brightwater Logistics</span></div>
+                <div style="height:10px"></div><div class="ln"></div><div class="ln" style="width:75%"></div>
+                <div class="box"></div><span class="btnx">Sign document</span>
+                <span class="cap">SIGNING PAGE</span>
+              </div></div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<script src="weave-visuals.js"></script>
+<script>
+const KITS = [
+  { n: 'Brightwater Logistics', l: 'B', a: '#123C5A', b: '#5EC2C6' },
+  { n: 'Northwind Health', l: 'N', a: '#2F5D3A', b: '#E2B44D' },
+  { n: 'Acme Corp', l: 'A', a: '#3A2A8C', b: '#F59E7A' },
+];
+const root = document.getElementById('root');
+document.getElementById('kits').innerHTML = KITS.map((k, i) =>
+  `<div class="kit" data-i="${i}"><div class="top"><span class="lg" style="background:${k.a}">${k.l}</span><b>${k.n}</b></div><div class="sw"><i style="background:${k.a}"></i><i style="background:${k.b}"></i><i style="background:#0f1d2e"></i><i style="background:#f2f4f4"></i></div></div>`).join('');
+
+function apply(t, i) {
+  const k = KITS[i];
+  t.$$('.kit').forEach((n) => n.classList.toggle('on', +n.dataset.i === i));
+  root.style.setProperty('--bk', k.a); root.style.setProperty('--bk2', k.b);
+  t.$('#c1').style.background = k.a; t.$('#c2').style.background = k.b;
+  t.$('#h1').textContent = k.a; t.$('#h2').textContent = k.b;
+  t.$('#bname').textContent = k.n;
+  t.$$('[data-n]').forEach((n) => (n.textContent = k.n));
+  t.$$('[data-l]').forEach((n) => (n.textContent = k.l));
+}
+
+WeaveVisual.scene('#stage', async (t) => {
+  apply(t, 0);
+  await t.wait(1600);
+  for (const i of [1, 2, 0]) {
+    await t.click(`.kit[data-i="${i}"]`);
+    apply(t, i);
+    await t.wait(2000);
+  }
+  t.hideCursor();
+});
+</script>
+</body>
+</html>
