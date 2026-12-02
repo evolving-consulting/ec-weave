@@ -263,7 +263,7 @@ public with sharing class WeaveSignatureService {
         }
 
         String token      = EncodingUtil.base64Encode(Blob.valueOf(signer.Id + ':' + pin + ':' + (brandId != null ? String.valueOf(brandId) : '')));
-        String signingUrl = getSiteBaseUrl() + '/weave-sign?token=' + EncodingUtil.urlEncode(token, 'UTF-8');
+        String signingUrl = buildSigningUrl(token);
 
         String actionButton = '<p><a href="' + signingUrl + '" style="display:inline-block;background:#1f5f5b;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">Review &amp; Sign Document</a></p>';
         String securityNote = '<p style="color:#6b7280;font-size:12px;">Your one-time PIN: <strong style="letter-spacing:4px;">' + pin + '</strong>. This link is unique to you and expires in 10 minutes.</p>';
@@ -307,8 +307,43 @@ public with sharing class WeaveSignatureService {
         return EncodingUtil.convertToHex(hash);
     }
 
-    private static String getSiteBaseUrl() {
-        try { return Site.getBaseUrl(); } catch (Exception e) { return Url.getOrgDomainUrl().toExternalForm(); }
+    private static final String SIGN_PAGE_PATH = '/apex/WeaveSignaturePage';
+
+    /**
+     * Builds the public signing link. Order of precedence:
+     * 1. Signature_Site_URL__c from Weave Signature Config (works from Flow, batch and Lightning,
+     *    where Site.getBaseUrl() is blank).
+     * 2. Site.getBaseUrl() when the request itself runs inside a Site.
+     */
+    @TestVisible
+    private static String buildSigningUrl(String token) {
+        String page = null;
+        try {
+            List<Weave_Signature_Config__c> cfg = [
+                SELECT Signature_Site_URL__c FROM Weave_Signature_Config__c
+                WHERE Signature_Site_URL__c != null WITH USER_MODE LIMIT 1
+            ];
+            if (!cfg.isEmpty()) page = pageUrlFrom(cfg[0].Signature_Site_URL__c);
+        } catch (Exception e) {
+            page = null;
+        }
+        if (String.isBlank(page)) {
+            String base;
+            try { base = Site.getBaseUrl(); } catch (Exception e) { base = null; }
+            if (String.isNotBlank(base)) page = pageUrlFrom(base);
+        }
+        if (String.isBlank(page)) {
+            // Not configured: last resort, only reachable by signers who can log in to the org.
+            page = pageUrlFrom(Url.getOrgDomainUrl().toExternalForm());
+        }
+        return page + '?token=' + EncodingUtil.urlEncode(token, 'UTF-8');
+    }
+
+    private static String pageUrlFrom(String configured) {
+        String url = configured.trim();
+        while (url.endsWith('/')) url = url.substring(0, url.length() - 1);
+        if (url.containsIgnoreCase('WeaveSignaturePage')) return url;
+        return url + SIGN_PAGE_PATH;
     }
 
     private static Boolean isDocumentTemplate(Id templateId) {
