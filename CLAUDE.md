@@ -159,41 +159,57 @@ When the design tokens in the table below drift from what's actually in `weaveTe
 
 All Weave LWC components must follow the visual language established in `weaveTemplateBuilder`. Do not introduce new color systems, button styles, or layout patterns — extend what already exists.
 
-### Design tokens (defined in `weaveTemplateBuilder.css` `:host`)
+### Design system (Atlaz-aligned)
 
-> ⚠️ **Migration note**: these values changed with the Atlaz-aligned rebrand. This table is the *target* state — `weaveTemplateBuilder.css` and any component that copied the old tokens into its own `:host` block (old names: `--ec-brand-teal`, `--ec-brand-teal-mid`, `--ec-brand-teal-light`, `--ec-brand-teal-bg`, `--ec-brand-teal-border`, `--ec-brand-ink`) still needs this applied. Don't assume the CSS already matches this table — check `weaveTemplateBuilder.css` before relying on it.
+Source of truth for visuals: approved mockups in `branding/ui-system/*.png` (rules 01–05, screens 10–27); generator in `branding/ui-system/src/`. Values come from `atlaz-website/src/styles/global.css`. Every new or changed LWC must match these mockups. Rules are CSS/markup-class only: never change JS handlers, `data-*`, or `if:true` structure for styling.
+
+### Design tokens (defined in each component's `:host`, source of truth `weaveTemplateBuilder.css`)
 
 | Token | Value | Usage |
 |---|---|---|
-| `--weave-gradient` | `linear-gradient(135deg, #00CFD8 0%, #2261D5 55%, #5948F1 100%)` | Logo mark only — never apply to buttons, banners, or large fills |
-| `--weave-accent` | `#2261D5` | Sidebar background, primary buttons, active states, eyebrows, links *(replaces `--ec-brand-teal`)* |
-| `--weave-accent-hover` | `#1b4fb0` | Button/link hover *(replaces `--ec-brand-teal-mid`)* |
-| `--weave-accent-light` | `#4f86e0` | Hover borders, lighter accents *(replaces `--ec-brand-teal-light`)* |
-| `--weave-accent-bg` | `#eaf0fc` | Info banner background, light accent fills *(replaces `--ec-brand-teal-bg`)* |
-| `--weave-accent-border` | `#c7d6f7` | Info banner border *(replaces `--ec-brand-teal-border`)* |
-| `--weave-ink` | `#121214` | Page titles, primary text, wordmark *(replaces `--ec-brand-ink` / `#2b2b29`)* |
-| `--weave-muted` | `#6b7280` | Table headers, secondary text, placeholder text *(unchanged)* |
-| Shell background | `#f9fafb` | Page/panel background *(unchanged)* |
-| Error background | `#fef2f2` / border `#fca5a5` / text `#991b1b` | Error banners only *(unchanged — semantic, not brand)* |
+| `--weave-gradient` | `linear-gradient(135deg, #00CFD8 0%, #2261D5 55%, #5948F1 100%)` | Logo mark only — never buttons, banners, fills |
+| `--weave-ink` | `#0f1d2e` | Primary text, dark button, active filter tab |
+| `--weave-ink-2` | `#33445a` | Secondary text, form labels |
+| `--weave-muted` | `#5b6270` | Table heads, hints, placeholders |
+| `--weave-line` | `#d9dedf` | Borders, dividers |
+| `--weave-paper` / `--weave-paper-2` | `#f2f4f4` / `#e6e9ea` | App background / table head, chips |
+| `--weave-card` | `#fbfcfc` | Cards, panels |
+| `--weave-navy` | `#1f3550` | Sidebar |
+| `--weave-accent` | `#2a48c4` | Links, eyebrows, CTA text, active underline (Atlaz `--accent-ink`) |
+| `--weave-accent-hover` | `#1f3aa8` | Hover |
+| `--weave-accent-light` | `#3b5ae6` | Hover borders (Atlaz `--accent`) |
+| `--weave-accent-bg` / `-border` | `#eef2fb` / `#cfd9f5` | Info banner, `.edit-panel` |
+| `--weave-sea` / `--weave-sea-hover` | `#dcecf1` / `#cbe2eb` | Primary button, chips |
+| `--weave-focus` | `#2f6fe0` | Focus ring (3px, offset 3px) |
+| Error | `#fef2f2` / `#fca5a5` / `#991b1b` | Error banners only |
 
-New components that live outside `weaveTemplateBuilder` should copy these token definitions into their own `:host` block.
+Shape: pill (999px) for buttons, tabs, pills, chips, nav items; cards/panels/tables 14px with `--weave-shadow-card`; inputs 10px; modals 18px.
+Type: display (page title, section/modal title, wordmark) = `--weave-font-display` (Newsreader → Georgia); everything else `--weave-font-body` (Plus Jakarta Sans → system-ui). Webfont files are not bundled yet; fallbacks apply until a Static Resource is added.
 
 ### Layout
 
 - **Shell**: `display: flex; height: 100vh; overflow: hidden` — sidebar + main panel side by side.
-- **Sidebar**: fixed width `220px`, `--weave-ink` (dark) background, holds the Weave logo mark + wordmark + nav items + footer credit. No chip, badge, or parent-brand mark next to the wordmark.
+- **Sidebar**: fixed width `220px`, `--weave-navy` background, pill nav items, holds the Weave logo mark + wordmark + nav items + footer credit. No chip, badge, or parent-brand mark next to the wordmark.
 - **Main panel**: `flex: 1`, white/light-gray background, scrollable vertically.
-- **Page header**: eyebrow (`WEAVE`, `--weave-accent`, 11px 800-weight all-caps) + h1 title (ink, 24px 700-weight) on the left; primary action button on the right. `padding: 28px 0 20px`.
+- **Page header**: eyebrow (`WEAVE`, `--weave-accent`, 11px 600-weight all-caps, .14em, Atlaz line-glyph) + h1 title (display serif, ink, 32px) on the left; primary action button on the right. `padding: 28px 0 20px`.
 - **Content padding**: `0 32px 32px` on the library/list view.
 
-### Buttons
+### Buttons — seven variants only
 
-| Variant | Style |
+| Variant | Style | Use |
+|---|---|---|
+| `.btn-primary` | Sea bg `--weave-sea`, `--weave-accent` text, 1.5px `rgba(42,72,196,.22)` border, pill, 13px 600 | Create / save / next. One per view |
+| `.btn-dark` | `--weave-ink` bg, white text, pill | Commit actions: Send, Activate, Schedule |
+| `.btn-ghost` | Transparent, 1.5px ink border, pill | Cancel, Back, Preview, secondary |
+| `.btn-danger` | Transparent, red text, `#f3b4b4` border (solid red only inside a confirm modal) | Delete |
+| `.btn-link` | Accent text, underline | Inline row/table actions |
+| `.btn-icon` | 32px circle, 1.5px line border | Reorder/edit/copy/remove icons |
+| `.btn-chip` | `--weave-paper-2`, 1px line, pill 12px | Merge-tag / field insert |
+
+Disabled = 45–55% opacity + not-allowed. Placement: header top-right = one primary; form footer Cancel left / Save right; wizard Back left / Next right; table row = Edit (link), Preview/Clone (muted), Delete (red). Legacy class names (`btn-new-template`, `btn-save-template`, `btn-activate-template`, `btn-cancel`, `btn-secondary`, `btn-add-item`, `col-btn`, `toolbar-btn` …) are aliased to these variants in each component's "Atlaz alignment" CSS block. New code uses the seven names above. Jest tests query some legacy classes — do not rename without updating tests.
+
+| Filter tab | Inactive: 1.5px line border, pill, muted. Active: `--weave-ink` fill, white text. |
 |---|---|
-| Primary (create/save) | `background: var(--weave-accent)`, white text, `border-radius: 8px`, `padding: 9px 18px`, `font-size: 13px 600-weight`. Hover → `var(--weave-accent-hover)`. |
-| Filter tab (inactive) | Transparent, `border: 1px solid #e5e7eb`, `border-radius: 20px`, muted text, `padding: 5px 14px`. |
-| Filter tab (active) | `background: var(--weave-accent)`, matching border, white text, 600-weight. |
-| Destructive / cancel | Use SLDS `lightning-button` variant `destructive` or `neutral` — do not custom-style. |
 
 ### Banners
 
@@ -246,9 +262,10 @@ Pattern:
 ```
 
 CSS rules:
-- `th`: `background: #f3f4f6`, `color: var(--weave-muted)`, `font-size: 11px`, `font-weight: 700`, `letter-spacing: 0.06em`, uppercase
+- Table sits in a 14px card (`--weave-card`, 1px line, `--weave-shadow-card`)
+- `th`: `background: var(--weave-paper-2)`, `color: var(--weave-muted)`, `font-size: 11px`, `font-weight: 700`, `letter-spacing: 0.1em`, uppercase
 - `td`: `color: var(--weave-ink)`, `font-size: 13px`
-- Row hover: `background: #f9fafb`
+- Row hover: `background: #f7f9f9`
 - `.row-name-link`: `color: var(--weave-accent)`, no border/bg, underline on hover
 - `.edit-link`: accent color, underline on hover
 - `.delete-link`: `#dc2626`, underline on hover
@@ -278,8 +295,8 @@ this.items = result.map(r => ({
 
 | Pill variant | Background | Text color |
 |---|---|---|
-| `status-pill_active` | `#d1fae5` | `#065f46` |
-| `status-pill_inactive` | `#f3f4f6` | `var(--ec-brand-muted)` |
+| `status-pill_active` | `#d9f0e8` | `#167a5a` |
+| `status-pill_inactive` | `#e6e9ea` | `var(--weave-muted)` |
 | `status-pill_draft` | `#fef3c7` | `#92400e` |
 
 **Empty state** — centered container with SVG icon (40–48px teal), title (15px 600-weight ink), body text (13px muted), and a CTA primary button. `padding: 3rem 1rem`.
@@ -314,7 +331,7 @@ Always use `<lightning-input>`, `<lightning-combobox>`, `<lightning-textarea>` �
 
 ### Typography
 
-- Font stack: `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`
+- Font stacks: see Design tokens (`--weave-font-body`, `--weave-font-display`)
 - Eyebrow labels: 11px, 800-weight, letter-spacing 0.1em, all-caps, `--weave-accent` color
 - Section headings: 13–14px, 600-weight, muted or ink color
 - Body / table cells: 13px, 400–500-weight

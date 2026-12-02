@@ -1,7 +1,28 @@
 :host {
-  --weave-accent: #2261D5;
-  --weave-accent-bg: #eaf0fc;
-  --weave-accent-border: #c7d6f7;
+  --weave-ink-2: #33445a;
+  --weave-line: #d9dedf;
+  --weave-paper: #f2f4f4;
+  --weave-paper-2: #e6e9ea;
+  --weave-card: #fbfcfc;
+  --weave-navy: #1f3550;
+  --weave-sea: #dcecf1;
+  --weave-sea-hover: #cbe2eb;
+  --weave-focus: #2f6fe0;
+  --weave-radius-card: 14px;
+  --weave-radius-input: 10px;
+  --weave-shadow-card: 0 34px 70px -46px rgba(15, 29, 46, 0.45);
+  --weave-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --weave-font-display: 'Newsreader', Georgia, serif;
+  --slds-c-input-radius-border: 10px;
+  --slds-c-input-color-border: #d9dedf;
+  --slds-c-input-color-border-focus: #2f6fe0;
+  --slds-c-textarea-radius-border: 10px;
+  --slds-c-textarea-color-border: #d9dedf;
+  --slds-c-select-radius-border: 10px;
+  --slds-c-select-color-border: #d9dedf;
+  --weave-accent: #2a48c4;
+  --weave-accent-bg: #eef2fb;
+  --weave-accent-border: #cfd9f5;
   display: block;
 }
 
@@ -34,3 +55,5 @@
   color: inherit;
   cursor: pointer;
 }
+
+/* ── Atlaz alignment (see branding/ui-system) ─────────────────────────── */
