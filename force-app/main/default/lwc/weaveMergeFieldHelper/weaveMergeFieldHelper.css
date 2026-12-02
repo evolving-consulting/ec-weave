@@ -1,13 +1,34 @@
 /* eslint-disable @salesforce-ux/slds/no-hardcoded-values-slds2, @salesforce-ux/slds/no-slds-class-overrides */
 :host {
+  --weave-ink-2: #33445a;
+  --weave-line: #d9dedf;
+  --weave-paper: #f2f4f4;
+  --weave-paper-2: #e6e9ea;
+  --weave-card: #fbfcfc;
+  --weave-navy: #1f3550;
+  --weave-sea: #dcecf1;
+  --weave-sea-hover: #cbe2eb;
+  --weave-focus: #2f6fe0;
+  --weave-radius-card: 14px;
+  --weave-radius-input: 10px;
+  --weave-shadow-card: 0 34px 70px -46px rgba(15, 29, 46, 0.45);
+  --weave-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --weave-font-display: 'Newsreader', Georgia, serif;
+  --slds-c-input-radius-border: 10px;
+  --slds-c-input-color-border: #d9dedf;
+  --slds-c-input-color-border-focus: #2f6fe0;
+  --slds-c-textarea-radius-border: 10px;
+  --slds-c-textarea-color-border: #d9dedf;
+  --slds-c-select-radius-border: 10px;
+  --slds-c-select-color-border: #d9dedf;
     --weave-gradient: linear-gradient(135deg, #00CFD8 0%, #2261D5 55%, #5948F1 100%);
-    --weave-accent: #2261D5;
-    --weave-accent-hover: #1b4fb0;
-    --weave-accent-light: #4f86e0;
-    --weave-accent-bg: #eaf0fc;
-    --weave-accent-border: #c7d6f7;
-    --weave-ink: #121214;
-    --weave-muted: #6b7280;
+    --weave-accent: #2a48c4;
+    --weave-accent-hover: #1f3aa8;
+    --weave-accent-light: #3b5ae6;
+    --weave-accent-bg: #eef2fb;
+    --weave-accent-border: #cfd9f5;
+    --weave-ink: #0f1d2e;
+    --weave-muted: #5b6270;
     display: block;
 }
 
@@ -98,7 +119,7 @@
     gap: 5px;
     margin-top: var(--slds-g-spacing-1, 4px);
     font-size: var(--slds-g-font-scale-neg-1, 12px);
-    padding: 4px var(--slds-g-spacing-2, 8px)lds-g-spacing-1, 4px) 8px;
+    padding: 4px var(--slds-g-spacing-2, 8px) 8px;
     border-radius: var(--slds-g-radius-border-1, 4px);
 }
 .validation-msg_ok    { background: #f0fdf4; color: #166534; }
@@ -118,9 +139,28 @@
 }
 .hint-label { font-weight: var(--slds-g-font-weight-6, 600); }
 code {
-    background: #f3f4f6;
+    background: #e6e9ea;
     padding: 1px 5px;
     border-radius: 3px;
     font-size: 11px;
     color: var(--weave-accent);
 }
+
+/* ── Atlaz alignment (see branding/ui-system) ─────────────────────────── */
+.btn-insert {
+  border-radius: 999px;
+  font-family: var(--weave-font-body);
+  font-weight: 600;
+  letter-spacing: 0;
+  transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.15s;
+  background: var(--weave-sea);
+  border: 1.5px solid rgba(42, 72, 196, 0.22);
+  color: var(--weave-accent);
+  padding: 9px 18px;
+}
+
+.btn-insert:hover:not(:disabled) {
+  background: var(--weave-sea-hover);
+  color: var(--weave-accent-hover);
+}
+

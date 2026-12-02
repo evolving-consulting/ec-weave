@@ -8,7 +8,7 @@
 .qed-label {
   font-size: 11px;
   font-weight: var(--slds-g-font-weight-7, 700);
-  color: #6b7280;
+  color: #5b6270;
   letter-spacing: 0.08em;
   margin: 0;
   text-transform: uppercase;
@@ -16,7 +16,7 @@
 
 .qed-hint {
   font-size: var(--slds-g-font-scale-neg-1, 12px);
-  color: #6b7280;
+  color: #5b6270;
   margin: 2px 0 0;
 }
 
@@ -63,7 +63,7 @@
 .qed-chip-remove {
   background: none;
   border: none;
-  color: #6b7280;
+  color: #5b6270;
   cursor: pointer;
   font-size: var(--slds-g-font-scale-1, 14px);
   line-height: var(--slds-g-font-line-height-1, 1);
@@ -89,7 +89,7 @@
   flex-direction: column;
   max-height: 200px;
   overflow-y: auto;
-  border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb;
+  border: var(--slds-g-sizing-border-1, 1px) solid #d9dedf;
   border-radius: 6px;
 }
 
@@ -97,7 +97,7 @@
   align-items: center;
   background: none;
   border: none;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid #e6e9ea;
   cursor: pointer;
   display: flex;
   gap: 8px;
@@ -112,7 +112,7 @@
 .qed-field-label { color: var(--weave-ink); flex: 1; font-size: var(--slds-g-font-scale-base, 13px); }
 
 .qed-field-api {
-  color: #6b7280;
+  color: #5b6270;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
   flex-shrink: 0;
@@ -142,7 +142,7 @@
 .qed-sort-remove {
   background: none;
   border: none;
-  color: #6b7280;
+  color: #5b6270;
   cursor: pointer;
   flex-shrink: 0;
   font-size: 18px;
@@ -173,14 +173,14 @@
 }
 
 .qed-rel-group {
-  border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb;
+  border: var(--slds-g-sizing-border-1, 1px) solid #d9dedf;
   border-radius: 6px;
   overflow: hidden;
 }
 
 .qed-rel-group-header {
   align-items: center;
-  background: #f9fafb;
+  background: #f2f4f4;
   border: none;
   cursor: pointer;
   display: flex;
@@ -198,14 +198,14 @@
 }
 
 .qed-rel-toggle {
-  color: #6b7280;
+  color: #5b6270;
   font-size: var(--slds-g-font-scale-neg-1, 12px);
 }
 
 .qed-rel-field-list {
   border: none;
   border-radius: 0;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid #d9dedf;
   max-height: var(--slds-g-sizing-13, 160px);
 }
 
@@ -247,8 +247,8 @@
 
 /* SOQL preview */
 .qed-soql-preview {
-  background: #f9fafb;
-  border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb;
+  background: #f2f4f4;
+  border: var(--slds-g-sizing-border-1, 1px) solid #d9dedf;
   border-radius: 6px;
   color: #374151;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -258,3 +258,5 @@
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+/* ── Atlaz alignment (see branding/ui-system) ─────────────────────────── */

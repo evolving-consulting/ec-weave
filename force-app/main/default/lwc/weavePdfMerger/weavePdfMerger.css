@@ -6,10 +6,10 @@
 
 .tab-btn {
     padding: 5px 14px;
-    border: var(--slds-g-sizing-border-1, 1px) solid #e5e7eb;
+    border: var(--slds-g-sizing-border-1, 1px) solid #d9dedf;
     border-radius: var(--slds-g-radius-border-4, 20px);
     background: transparent;
-    color: #6b7280;
+    color: #5b6270;
     font-size: var(--slds-g-font-scale-base, 13px);
     cursor: pointer;
 }
@@ -40,7 +40,7 @@
     background: var(--weave-accent-bg);
     border: var(--slds-g-sizing-border-1, 1px) solid var(--weave-accent-border);
     border-radius: var(--slds-g-radius-border-2, 8px);
-    padding: 12px var(--slds-g-spacing-4, 16px)s-g-spacing-3, 12px) 16px;
+    padding: 12px var(--slds-g-spacing-4, 16px) 16px;
 }
 
 .share-eyebrow {
@@ -81,10 +81,23 @@
 
 .share-hint {
     font-size: 11px;
-    color: #6b7280;
+    color: #5b6270;
     margin: 6px 0 0 0;
 }
 
 .revoke-btn {
     color: #dc2626;
 }
+
+/* ── Atlaz alignment (see branding/ui-system) ─────────────────────────── */
+.revoke-btn {
+  border-radius: 999px;
+  font-family: var(--weave-font-body);
+  font-weight: 600;
+  letter-spacing: 0;
+  transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.15s;
+  background: transparent;
+  border: 1.5px solid #f3b4b4;
+  color: #dc2626;
+}
+
