@@ -70,6 +70,8 @@
         .error-banner { background: #fef2f2; border: 1px solid #fca5a5; border-radius: 10px; padding: 12px 14px; color: #991b1b; font-size: 13px; display: flex; gap: 12px; align-items: flex-start; }
         .error-banner span { flex: 1; }
         .error-banner button { background: none; border: none; color: #991b1b; cursor: pointer; font-size: 14px; }
+        .redirect-note { margin-top: 10px; font-size: 13px; color: var(--muted, #5b6270); }
+        .redirect-note a { color: var(--accent, #2a48c4); font-weight: 600; text-decoration: underline; cursor: pointer; }
         .success-banner { background: #d9f0e8; border: 1px solid #a7dcc6; border-radius: 10px; padding: 14px 16px; color: #167a5a; font-size: 14px; font-weight: 600; }
         .doc-card { padding: 0; overflow: hidden; }
         .doc-frame { width: 100%; height: 600px; border: 0; display: block; background: #fff; }
@@ -174,6 +176,8 @@
     <apex:outputPanel rendered="{!AND(isAlreadySigned, NOT(isTerminal))}" layout="block">
         <div class="card">
             <div class="success-banner">You have already signed this document. Thank you!</div>
+            <div class="redirect-note hidden" id="redirect-note-signed"></div>
+            <script>window.addEventListener('load', function(){ if (window.wvStartRedirect) window.wvStartRedirect('redirect-note-signed'); });</script>
         </div>
     </apex:outputPanel>
 
@@ -193,6 +197,7 @@
             <p class="doc-sub">Signing as <strong><apex:outputText value="{!signerName}"/></strong> (<apex:outputText value="{!signerRole}"/>)</p>
             <div class="info-banner" id="intro-tip">Press <strong>Start</strong> to be taken to each place that needs your signature or information. Click a highlighted box to fill it in.</div>
             <div class="success-banner hidden" id="done-banner" style="margin-top:16px;">✓ Document signed. Thank you! You'll receive a copy by email once all parties have signed.</div>
+            <div class="redirect-note hidden" id="redirect-note"></div>
             <div class="error-banner hidden" id="decline-banner" style="margin-top:16px;"><span>You declined to sign this document. The sender has been notified.</span></div>
         </div>
 
@@ -268,6 +273,31 @@
     </div>
 </div>
 
+<script>
+(function() {
+    // Brand Return URL: after signing, show a countdown and send the signer to the brand's page.
+    var RETURN_URL = '{!JSENCODE(returnUrl)}';
+    var started = false;
+    window.wvStartRedirect = function(noteId) {
+        if (started || !RETURN_URL || !/^https:\/\//i.test(RETURN_URL)) return;
+        var note = document.getElementById(noteId);
+        if (!note) return;
+        started = true;
+        var left = 5;
+        function go() { window.location.assign(RETURN_URL); }
+        function render() {
+            note.innerHTML = 'Redirecting in ' + left + 's… <a id="wv-go-now">Continue now</a>';
+            document.getElementById('wv-go-now').onclick = go;
+        }
+        note.classList.remove('hidden');
+        render();
+        var t = setInterval(function() {
+            left -= 1;
+            if (left <= 0) { clearInterval(t); go(); } else { render(); }
+        }, 1000);
+    };
+})();
+</script>
 <script>
 (function() {
     'use strict';
@@ -941,6 +971,7 @@
             }
             lockDocument();
             $('done-banner').classList.remove('hidden');
+            if (window.wvStartRedirect) window.wvStartRedirect('redirect-note');
             setStatus(result === 'Already signed.' ? 'You had already signed this document.' : '✓ Signed successfully.', false);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         });

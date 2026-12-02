@@ -67,6 +67,16 @@
     <description>Grants full access to Weave template builder objects, fields, and the Weave_Manage_Templates custom permission.</description>
     <fieldPermissions>
         <editable>true</editable>
+        <field>Weave_Signature_Request__c.Brand__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Weave_Brand__c.Return_URL__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Weave_Signature_Request__c.Preview_Html__c</field>
         <readable>true</readable>
     </fieldPermissions>

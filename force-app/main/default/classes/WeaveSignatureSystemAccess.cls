@@ -16,7 +16,7 @@ public without sharing class WeaveSignatureSystemAccess {
 
     public static Weave_Signature_Request__c getRequest(Id requestId) {
         List<Weave_Signature_Request__c> rows = [
-            SELECT Id, Status__c, Signing_Mode__c, Template_Id__c
+            SELECT Id, Status__c, Signing_Mode__c, Template_Id__c, Brand__c
             FROM Weave_Signature_Request__c WHERE Id = :requestId WITH SYSTEM_MODE LIMIT 1
         ];
         return rows.isEmpty() ? null : rows[0];
@@ -50,6 +50,33 @@ public without sharing class WeaveSignatureSystemAccess {
         return rows.isEmpty() ? null : rows[0].Default_Brand__c;
     }
 
+    /**
+     * Decision tree: document brand, then Signature Settings default brand, else null
+     * (callers fall back to the built-in Weave defaults). Inactive/missing brands are skipped.
+     */
+    public static Id resolveBrandId(Id templateBrandId) {
+        if (isActiveBrand(templateBrandId)) return templateBrandId;
+        Id defaultId = getDefaultBrandId();
+        return isActiveBrand(defaultId) ? defaultId : null;
+    }
+
+    private static Boolean isActiveBrand(Id brandId) {
+        if (brandId == null) return false;
+        List<Weave_Brand__c> rows = [
+            SELECT Id FROM Weave_Brand__c
+            WHERE Id = :brandId AND Status__c != 'Inactive' WITH SYSTEM_MODE LIMIT 1
+        ];
+        return !rows.isEmpty();
+    }
+
+    /** Brand for an existing request: the one stored at creation, else re-resolved from the template. */
+    public static Id brandIdForRequest(Weave_Signature_Request__c req) {
+        if (req == null) return null;
+        if (req.Brand__c != null) return req.Brand__c;
+        Weave_Template_Config__c tpl = getTemplateBrandAndName(req.Template_Id__c);
+        return resolveBrandId(tpl != null ? tpl.Brand__c : null);
+    }
+
     public static String getSigningSiteUrl() {
         List<Weave_Signature_Config__c> rows = [
             SELECT Signature_Site_URL__c FROM Weave_Signature_Config__c
@@ -64,7 +91,8 @@ public without sharing class WeaveSignatureSystemAccess {
         if (brandId == null) return null;
         List<Weave_Brand__c> rows = [
             SELECT Id, Name, Display_Name__c, Primary_Color__c, Secondary_Color__c,
-                   Logo_URL__c, Header_HTML__c, Footer_HTML__c
+                   Logo_URL__c, Header_HTML__c, Footer_HTML__c, Return_URL__c,
+                   Physical_Address__c, Contact_Email__c, Contact_Phone__c
             FROM Weave_Brand__c WHERE Id = :brandId WITH SYSTEM_MODE LIMIT 1
         ];
         if (rows.isEmpty()) return null;
@@ -78,6 +106,10 @@ public without sharing class WeaveSignatureSystemAccess {
         dto.logoUrl        = b.Logo_URL__c;
         dto.headerHtml     = b.Header_HTML__c;
         dto.footerHtml     = b.Footer_HTML__c;
+        dto.returnUrl      = b.Return_URL__c;
+        dto.physicalAddress = b.Physical_Address__c;
+        dto.contactEmail   = b.Contact_Email__c;
+        dto.contactPhone   = b.Contact_Phone__c;
         return dto;
     }
 

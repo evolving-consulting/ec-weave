@@ -101,11 +101,12 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String description { get; set; }
         @AuraEnabled public String contactEmail { get; set; }
         @AuraEnabled public String contactPhone { get; set; }
+        @AuraEnabled public String returnUrl { get; set; }
 
         public WeaveBrandDTO() {
             this.status = 'Active';
-            this.primaryColor = '#1f5f5b';
-            this.secondaryColor = '#4fb893';
+            this.primaryColor = WeaveBrandDefaults.PRIMARY;
+            this.secondaryColor = WeaveBrandDefaults.SECONDARY;
             this.headerEditorMode = 'Visual';
             this.footerEditorMode = 'Visual';
             this.unsubscribeLabel = 'Unsubscribe';

@@ -53,6 +53,26 @@ private class WeaveBrandServiceTest {
     }
 
     @IsTest
+    static void saveBrand_returnUrl_requiresHttps() {
+        User u = WeaveTestHelper.getTestUser();
+        WeaveTemplateSecurityService.enableManagementForTest();
+        WeaveBuilderDTOs.WeaveBrandDTO bad = new WeaveBuilderDTOs.WeaveBrandDTO();
+        bad.name = 'Bad Return';
+        bad.returnUrl = 'javascript:alert(1)';
+        WeaveBuilderDTOs.WeaveBrandDTO good = new WeaveBuilderDTOs.WeaveBrandDTO();
+        good.name = 'Good Return';
+        good.returnUrl = ' https://example.com/thanks ';
+        Boolean threw = false;
+        WeaveBuilderDTOs.WeaveBrandDTO saved;
+        System.runAs(u) {
+            try { WeaveBrandService.saveBrand(bad); } catch (AuraHandledException e) { threw = true; }
+            saved = WeaveBrandService.saveBrand(good);
+        }
+        System.assert(threw, 'Non-https Return URL must be rejected');
+        System.assertEquals('https://example.com/thanks', saved.returnUrl, 'Return URL trimmed and round-tripped');
+    }
+
+    @IsTest
     static void saveBrand_insert_autoGeneratesApiName() {
         User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();

@@ -42,7 +42,7 @@ public with sharing class WeaveSignatureReminderBatch implements Database.Batcha
         Map<Id, String> reqToTitle = new Map<Id, String>();
         Set<Id> templateIds = new Set<Id>();
         List<Weave_Signature_Request__c> allReqs = [
-            SELECT Id, Template_Id__c FROM Weave_Signature_Request__c WHERE Id IN :activeIds WITH USER_MODE
+            SELECT Id, Template_Id__c, Brand__c FROM Weave_Signature_Request__c WHERE Id IN :activeIds WITH USER_MODE
         ];
         for (Weave_Signature_Request__c r : allReqs) if (r.Template_Id__c != null) templateIds.add(r.Template_Id__c);
         Map<Id, Weave_Template_Config__c> tplMap = new Map<Id, Weave_Template_Config__c>(
@@ -50,21 +50,19 @@ public with sharing class WeaveSignatureReminderBatch implements Database.Batcha
         );
         for (Weave_Signature_Request__c r : allReqs) {
             Weave_Template_Config__c tpl = tplMap.get(r.Template_Id__c);
-            reqToBrand.put(r.Id, tpl != null ? tpl.Brand__c : null);
+            reqToBrand.put(r.Id, WeaveSignatureSystemAccess.brandIdForRequest(r));
             reqToTitle.put(r.Id, tpl != null ? tpl.Name : '');
         }
 
-        Id defaultBrandId = WeaveSignatureConfigService.getDefaultBrandId();
         List<Messaging.SingleEmailMessage> emails = new List<Messaging.SingleEmailMessage>();
         for (Weave_Signer__c s : signers) {
             Id brandId = reqToBrand.get(s.Signature_Request__c);
-            if (brandId == null) brandId = defaultBrandId;
             String docTitle = reqToTitle.get(s.Signature_Request__c);
             Map<String, Object> tokenCtx = new Map<String, Object>{
                 'SignerName'    => s.Name,
                 'DocumentTitle' => docTitle != null ? docTitle : '',
                 'RoleName'      => s.Role__c != null ? s.Role__c : 'Signer',
-                'ActionButton'  => '<p style="color:#6b7280;">Please use the original signing link from your invitation email to continue.</p>'
+                'ActionButton'  => '<p style="color:#5b6270;">Please use the original signing link from your invitation email to continue.</p>'
             };
             WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO tpl =
                 WeaveSignatureEmailTemplateService.getEmailTemplate(brandId, WeaveSignatureEmailTemplateService.TYPE_REMINDER);

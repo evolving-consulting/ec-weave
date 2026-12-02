@@ -1110,7 +1110,7 @@
                         data-field="primaryColor"
                         onchange={handleBrandColorPickerChange}/>
                       <lightning-input label="" value={draftBrand.primaryColor}
-                        placeholder="#1f5f5b"
+                        placeholder="#2261D5"
                         data-field="primaryColor" onchange={handleBrandFieldChange}></lightning-input>
                     </div>
                     <div class="color-preview-bar" style={draftBrand.primaryColorStyle}></div>
@@ -1123,7 +1123,7 @@
                         data-field="secondaryColor"
                         onchange={handleBrandColorPickerChange}/>
                       <lightning-input label="" value={draftBrand.secondaryColor}
-                        placeholder="#4fb893"
+                        placeholder="#5948F1"
                         data-field="secondaryColor" onchange={handleBrandFieldChange}></lightning-input>
                     </div>
                     <div class="color-preview-bar" style={draftBrand.secondaryColorStyle}></div>
@@ -1187,6 +1187,16 @@
                   data-field="contactPhone"
                   onchange={handleBrandFieldChange}
                   placeholder="+1 (555) 000-0000"></lightning-input>
+              </div>
+              <div class="form-row">
+                <lightning-input
+                  type="url"
+                  label="Return URL (e-signature)"
+                  value={draftBrand.returnUrl}
+                  data-field="returnUrl"
+                  onchange={handleBrandFieldChange}
+                  field-level-help="Signers are redirected here after completing an e-signature that uses this brand. Must start with https://. Leave blank to stay on the thank-you page."
+                  placeholder="https://yourcompany.com/thank-you"></lightning-input>
               </div>
             </div>
           </template>

@@ -165,13 +165,13 @@ function emptyTemplate() {
 function emptyBrand() {
   return {
     id: null, name: '', apiName: '', displayName: '', status: 'Active',
-    primaryColor: '#1f5f5b', secondaryColor: '#4fb893',
+    primaryColor: '#2261D5', secondaryColor: '#5948F1',
     logoUrl: '', logoContentDocumentId: null,
     orgWideEmailAddress: '', physicalAddress: '',
     unsubscribeUrl: '', unsubscribeLabel: 'Unsubscribe',
     headerHtml: '', headerEditorMode: 'Visual',
     footerHtml: '', footerEditorMode: 'Visual',
-    description: ''
+    description: '', returnUrl: ''
   };
 }
 

@@ -25,7 +25,10 @@ public with sharing class WeaveSignatureService {
         Savepoint sp = Database.setSavepoint();
         try {
             String baseHtml = renderBaseHtml(templateId, sourceRecordId);
+            Weave_Template_Config__c brandTpl = WeaveSignatureSystemAccess.getTemplateBrandAndName(templateId);
+            Id resolvedBrandId = WeaveSignatureSystemAccess.resolveBrandId(brandTpl != null ? brandTpl.Brand__c : null);
             Weave_Signature_Request__c req = new Weave_Signature_Request__c(
+                Brand__c             = resolvedBrandId,
                 Preview_Html__c      = baseHtml.length() <= MAX_PREVIEW_CHARS ? baseHtml : null,
                 Status__c            = 'Draft',
                 Source_Record_Id__c  = String.valueOf(sourceRecordId),
@@ -114,7 +117,7 @@ public with sharing class WeaveSignatureService {
     private without sharing class SystemFinalizer {
     public void run(Id requestId) {
         List<Weave_Signature_Request__c> reqs = [
-            SELECT Id, Status__c, Source_Record_Id__c, Template_Id__c, Completed_Date__c, Preview_Html__c, CreatedBy.Name, CreatedBy.Email
+            SELECT Id, Status__c, Source_Record_Id__c, Template_Id__c, Brand__c, Completed_Date__c, Preview_Html__c, CreatedBy.Name, CreatedBy.Email
             FROM Weave_Signature_Request__c WHERE Id = :requestId LIMIT 1
         ];
         if (reqs.isEmpty()) throw new AuraHandledException('Signature request not found.');
@@ -214,13 +217,12 @@ public with sharing class WeaveSignatureService {
 
     private String sendCompletionEmails(Weave_Signature_Request__c req, List<Weave_Signer__c> signers, Blob pdf) {
         try {
-            Id brandId = null;
             String documentTitle = 'Document';
             if (req.Template_Id__c != null) {
                 List<Weave_Template_Config__c> tpls = [SELECT Brand__c, Name FROM Weave_Template_Config__c WHERE Id = :req.Template_Id__c LIMIT 1];
-                if (!tpls.isEmpty()) { brandId = tpls[0].Brand__c; documentTitle = tpls[0].Name; }
+                if (!tpls.isEmpty()) documentTitle = tpls[0].Name;
             }
-            if (brandId == null) brandId = WeaveSignatureConfigService.getDefaultBrandId();
+            Id brandId = WeaveSignatureSystemAccess.brandIdForRequest(req);
 
             Id orgWideId = null;
             List<Weave_Signature_Config__c> cfg = [SELECT Default_From_Email__c FROM Weave_Signature_Config__c WHERE Default_From_Email__c != null LIMIT 1];
@@ -254,7 +256,7 @@ public with sharing class WeaveSignatureService {
                     'SenderName'    => senderName,
                     'CompanyName'   => UserInfo.getOrganizationName(),
                     'DocumentTitle' => documentTitle,
-                    'DocumentInfo'  => '<div style="border-left:4px solid #1f5f5b;padding:12px 16px;margin:16px 0;background:#f9fafb;"><p style="margin:0;color:#6b7280;font-size:12px;">Document</p><p style="margin:4px 0 0;font-weight:700;">' + documentTitle.escapeHtml4() + '</p></div>'
+                    'DocumentInfo'  => '<div style="border-left:4px solid #2261D5;padding:12px 16px;margin:16px 0;background:#fbfcfc;"><p style="margin:0;color:#5b6270;font-size:12px;">Document</p><p style="margin:4px 0 0;font-weight:700;">' + documentTitle.escapeHtml4() + '</p></div>'
                 };
                 Messaging.SingleEmailMessage m = new Messaging.SingleEmailMessage();
                 m.setToAddresses(new List<String>{ addr });
@@ -355,24 +357,21 @@ public with sharing class WeaveSignatureService {
         try {
             // System mode: also reached from the guest signing page (sequential advance).
             Weave_Template_Config__c tplCfg = WeaveSignatureSystemAccess.getTemplateBrandAndName(req.Template_Id__c);
-            if (tplCfg != null) {
-                brandId = tplCfg.Brand__c;
-                documentTitle = tplCfg.Name;
-            }
+            if (tplCfg != null) documentTitle = tplCfg.Name;
+            brandId = WeaveSignatureSystemAccess.brandIdForRequest(req);
         } catch (Exception e) {
-            System.debug(LoggingLevel.WARN, 'Template lookup failed during notification send (non-blocking): ' + e.getMessage());
+            System.debug(LoggingLevel.WARN, 'Brand/template lookup failed during notification send (non-blocking): ' + e.getMessage());
         }
-        if (brandId == null) brandId = WeaveSignatureConfigService.getDefaultBrandId();
 
         String token      = EncodingUtil.base64Encode(Blob.valueOf(signer.Id + ':' + pin + ':' + (brandId != null ? String.valueOf(brandId) : '')));
         String signingUrl = buildSigningUrl(token);
 
-        String actionButton = '<p><a href="' + signingUrl + '" style="display:inline-block;background:#1f5f5b;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">Review &amp; Sign Document</a></p>';
-        String securityNote = '<p style="color:#6b7280;font-size:12px;">Your one-time PIN: <strong style="letter-spacing:4px;">' + pin + '</strong>. This link is unique to you and expires in 10 minutes.</p>';
-        String documentInfo = '<div style="border-left:4px solid #1f5f5b;padding:12px 16px;margin:16px 0;background:#f9fafb;">'
-            + '<p style="margin:0;color:#6b7280;font-size:12px;">Document</p>'
+        String actionButton = '<p><a href="' + signingUrl + '" style="display:inline-block;background:#2261D5;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">Review &amp; Sign Document</a></p>';
+        String securityNote = '<p style="color:#5b6270;font-size:12px;">Your one-time PIN: <strong style="letter-spacing:4px;">' + pin + '</strong>. This link is unique to you and expires in 10 minutes.</p>';
+        String documentInfo = '<div style="border-left:4px solid #2261D5;padding:12px 16px;margin:16px 0;background:#fbfcfc;">'
+            + '<p style="margin:0;color:#5b6270;font-size:12px;">Document</p>'
             + '<p style="margin:4px 0 0;font-weight:700;">' + documentTitle + '</p>'
-            + '<p style="margin:4px 0 0;color:#6b7280;font-size:13px;">Your role: <strong>' + (signer.Role__c != null ? signer.Role__c : 'Signer') + '</strong></p>'
+            + '<p style="margin:4px 0 0;color:#5b6270;font-size:13px;">Your role: <strong>' + (signer.Role__c != null ? signer.Role__c : 'Signer') + '</strong></p>'
             + '</div>';
 
         Map<String, Object> ctx = new Map<String, Object>{
@@ -583,11 +582,11 @@ public with sharing class WeaveSignatureService {
                 + '</tr>';
         }
         return '<div style="page-break-before:always;padding:48pt;">'
-            + '<h2 style="font-family:Arial,sans-serif;font-size:16pt;color:#1f5f5b;margin:0 0 12pt;">Certificate of Completion</h2>'
+            + '<h2 style="font-family:Arial,sans-serif;font-size:16pt;color:#2261D5;margin:0 0 12pt;">Certificate of Completion</h2>'
             + '<p style="font-family:Arial,sans-serif;font-size:10pt;color:#444;">This document was signed electronically in accordance with applicable electronic signature laws (US ESIGN Act and UETA).</p>'
             + '<p style="font-family:Arial,sans-serif;font-size:10pt;color:#444;">Completed: ' + (req.Completed_Date__c != null ? String.valueOf(req.Completed_Date__c) : String.valueOf(DateTime.now())) + '</p>'
             + '<table style="width:100%;border-collapse:collapse;font-family:Arial,sans-serif;font-size:9pt;margin-top:12pt;">'
-            + '<thead><tr style="background:#1f5f5b;color:#fff;"><th style="padding:6px;text-align:left;">Name</th><th>Email</th><th>Role</th><th>Status</th><th>Signed At</th><th>IP Address</th></tr></thead>'
+            + '<thead><tr style="background:#2261D5;color:#fff;"><th style="padding:6px;text-align:left;">Name</th><th>Email</th><th>Role</th><th>Status</th><th>Signed At</th><th>IP Address</th></tr></thead>'
             + '<tbody>' + rows + '</tbody></table></div>';
     }
 

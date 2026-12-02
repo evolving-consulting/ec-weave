@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Return_URL__c</fullName>
+    <description>Page signers are redirected to after completing an e-signature that uses this brand.</description>
+    <inlineHelpText>Signers are sent here after signing. Must start with https://. Leave blank to stay on the thank-you page.</inlineHelpText>
+    <label>Return URL</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>Url</type>
+</CustomField>

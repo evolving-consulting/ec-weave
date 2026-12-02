@@ -647,7 +647,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         List<Weave_Brand__c> brands = [
             SELECT Id, Display_Name__c, Primary_Color__c, Secondary_Color__c, Logo_URL__c,
                 Physical_Address__c, Unsubscribe_URL__c, Unsubscribe_Label__c,
-                Header_HTML__c, Footer_HTML__c, Status__c
+                Header_HTML__c, Footer_HTML__c, Status__c, Contact_Email__c, Contact_Phone__c
             FROM Weave_Brand__c
             WHERE Id = :brandId
             WITH USER_MODE
@@ -666,6 +666,8 @@ public with sharing class WeaveEmailTemplateRenderer {
         result = result.replace('{{Brand.LogoUrl}}',        brand.Logo_URL__c        ?? '');
         result = result.replace('{{Brand.DisplayName}}',    brand.Display_Name__c    ?? '');
         result = result.replace('{{Brand.PhysicalAddress}}',brand.Physical_Address__c ?? '');
+        result = result.replace('{{Brand.ContactEmail}}',   brand.Contact_Email__c   ?? '');
+        result = result.replace('{{Brand.ContactPhone}}',   brand.Contact_Phone__c   ?? '');
         String unsubLink = '';
         if (String.isNotBlank(brand.Unsubscribe_URL__c)) {
             String label = String.isBlank(brand.Unsubscribe_Label__c) ? 'Unsubscribe' : brand.Unsubscribe_Label__c;

@@ -34,7 +34,7 @@ public with sharing class WeaveBrandService {
                 Unsubscribe_URL__c, Unsubscribe_Label__c,
                 Header_HTML__c, Header_Editor_Mode__c,
                 Footer_HTML__c, Footer_Editor_Mode__c,
-                Description__c, Contact_Email__c, Contact_Phone__c
+                Description__c, Contact_Email__c, Contact_Phone__c, Return_URL__c
             FROM Weave_Brand__c
             WHERE Id = :brandId
             WITH USER_MODE
@@ -50,10 +50,10 @@ public with sharing class WeaveBrandService {
         if (String.isBlank(dto.name)) throw new AuraHandledException('Brand name is required.');
 
         if (String.isNotBlank(dto.primaryColor) && !Pattern.matches(COLOR_REGEX, dto.primaryColor)) {
-            throw new AuraHandledException('Primary color must be a valid hex color (e.g. #1f5f5b).');
+            throw new AuraHandledException('Primary color must be a valid hex color (e.g. #2261D5).');
         }
         if (String.isNotBlank(dto.secondaryColor) && !Pattern.matches(COLOR_REGEX, dto.secondaryColor)) {
-            throw new AuraHandledException('Secondary color must be a valid hex color (e.g. #4fb893).');
+            throw new AuraHandledException('Secondary color must be a valid hex color (e.g. #5948F1).');
         }
         if (String.isNotBlank(dto.orgWideEmailAddress) &&
             !Pattern.matches(EMAIL_REGEX, dto.orgWideEmailAddress.toUpperCase())) {
@@ -64,6 +64,10 @@ public with sharing class WeaveBrandService {
         }
         if (String.isNotBlank(dto.footerHtml)) {
             DceHtmlPolicy.assertSafeTemplateHtml(dto.footerHtml, 'Brand Footer');
+        }
+
+        if (String.isNotBlank(dto.returnUrl) && !dto.returnUrl.trim().toLowerCase().startsWith('https://')) {
+            throw new AuraHandledException('Return URL must start with https://');
         }
 
         String apiName = dto.id == null ? generateBrandApiName(dto.name) : dto.apiName;
@@ -88,7 +92,8 @@ public with sharing class WeaveBrandService {
             Footer_Editor_Mode__c = String.isBlank(dto.footerEditorMode) ? 'Visual' : dto.footerEditorMode,
             Description__c = dto.description,
             Contact_Email__c = dto.contactEmail,
-            Contact_Phone__c = dto.contactPhone
+            Contact_Phone__c = dto.contactPhone,
+            Return_URL__c = String.isBlank(dto.returnUrl) ? null : dto.returnUrl.trim()
         );
         upsert as user brand;
         return loadBrand(brand.Id);
@@ -248,6 +253,7 @@ public with sharing class WeaveBrandService {
         dto.description = brand.Description__c;
         dto.contactEmail = brand.Contact_Email__c;
         dto.contactPhone = brand.Contact_Phone__c;
+        dto.returnUrl = brand.Return_URL__c;
         return dto;
     }
 

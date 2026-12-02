@@ -24,6 +24,7 @@ global without sharing class WeaveSignatureController {
     public String brandColorMid { get; private set; }
     public String brandLogoUrl  { get; private set; }
     public String brandName     { get; private set; }
+    public String returnUrl     { get; private set; }
     public Boolean hasBrandLogo { get; private set; }
 
     // Placements serialized to JSON for JS consumption
@@ -43,10 +44,11 @@ global without sharing class WeaveSignatureController {
         formFieldsJson  = '[]';
         previewHtml     = '';
         hasPreview      = false;
-        brandColor      = '#1f5f5b';
-        brandColorMid   = '#2d7a73';
+        brandColor      = WeaveBrandDefaults.PRIMARY;
+        brandColorMid   = WeaveBrandDefaults.SECONDARY;
+        returnUrl       = '';
         brandLogoUrl    = '';
-        brandName       = 'Weave';
+        brandName       = WeaveBrandDefaults.NAME;
         hasBrandLogo    = false;
 
         String token = ApexPages.currentPage().getParameters().get('token');
@@ -68,28 +70,12 @@ global without sharing class WeaveSignatureController {
             signerIdStr = parts[0];
             String pin  = parts[1];
 
-            // Resolve brand from token's optional 3rd segment (backward-compatible)
-            if (parts.size() >= 3 && String.isNotBlank(parts[2])) {
-                try {
-                    Id brandId = (Id) parts[2];
-                    // System-mode, render-only read: the guest user cannot read Weave_Brand__c.
-                    WeaveBuilderDTOs.WeaveBrandDTO b = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
-                    if (b == null) b = new WeaveBuilderDTOs.WeaveBrandDTO();
-                    if (String.isNotBlank(b.primaryColor))   brandColor    = b.primaryColor;
-                    if (String.isNotBlank(b.secondaryColor)) brandColorMid = b.secondaryColor;
-                    if (String.isNotBlank(b.logoUrl))        brandLogoUrl  = b.logoUrl;
-                    if (String.isNotBlank(b.name))           brandName     = b.name;
-                    hasBrandLogo = String.isNotBlank(b.logoUrl);
-                } catch (Exception ex) {
-                    System.debug(LoggingLevel.WARN, 'Brand logo URL load failed (non-blocking): ' + ex.getMessage());
-                }
-            }
-
             List<Weave_Signer__c> rows = [
                 SELECT Id, Name, Role__c, Status__c,
                        Signature_Request__c,
                        Signature_Request__r.Status__c,
                        Signature_Request__r.Template_Id__c,
+                       Signature_Request__r.Brand__c,
                        Signature_Request__r.Template_Id__r.Name
                 FROM Weave_Signer__c WHERE Id = :signerId WITH SYSTEM_MODE LIMIT 1
             ];
@@ -99,6 +85,16 @@ global without sharing class WeaveSignatureController {
                 return;
             }
             Weave_Signer__c s = rows[0];
+
+            // Brand: request's resolved brand → token's 3rd segment (legacy) → settings default.
+            Id tokenBrandId = null;
+            if (parts.size() >= 3 && String.isNotBlank(parts[2])) {
+                try { tokenBrandId = (Id) parts[2]; } catch (Exception ex) { tokenBrandId = null; }
+            }
+            Id brandId = s.Signature_Request__r.Brand__c != null
+                ? s.Signature_Request__r.Brand__c
+                : WeaveSignatureSystemAccess.resolveBrandId(tokenBrandId);
+            applyBrand(brandId);
             signerName  = s.Name;
             signerRole  = s.Role__c;
             documentTitle = s.Signature_Request__r.Template_Id__r != null
@@ -129,6 +125,25 @@ global without sharing class WeaveSignatureController {
         } catch (Exception e) {
             errorMessage = 'An error occurred loading this signing link.';
             isTerminal   = true;
+        }
+    }
+
+    private void applyBrand(Id brandId) {
+        try {
+            // System-mode, render-only read: the guest user cannot read Weave_Brand__c.
+            WeaveBuilderDTOs.WeaveBrandDTO b = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
+            if (b == null) return;
+            if (String.isNotBlank(b.primaryColor))   brandColor    = b.primaryColor;
+            if (String.isNotBlank(b.secondaryColor)) brandColorMid = b.secondaryColor;
+            if (String.isNotBlank(b.logoUrl))        brandLogoUrl  = b.logoUrl;
+            if (String.isNotBlank(b.displayName))    brandName     = b.displayName;
+            else if (String.isNotBlank(b.name))      brandName     = b.name;
+            hasBrandLogo = String.isNotBlank(b.logoUrl);
+            if (String.isNotBlank(b.returnUrl) && b.returnUrl.trim().toLowerCase().startsWith('https://')) {
+                returnUrl = b.returnUrl.trim();
+            }
+        } catch (Exception ex) {
+            System.debug(LoggingLevel.WARN, 'Brand load failed (non-blocking): ' + ex.getMessage());
         }
     }
 
