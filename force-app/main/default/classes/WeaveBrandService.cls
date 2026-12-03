@@ -37,7 +37,8 @@ public with sharing class WeaveBrandService {
                 Footer_HTML__c, Footer_Editor_Mode__c,
                 Description__c, Contact_Email__c, Contact_Phone__c, Return_URL__c,
                 In_Person_Consent_Text__c,
-                Page_Number_Enabled__c, Page_Number_Format__c, Page_Number_Position__c
+                Page_Number_Enabled__c, Page_Number_Format__c, Page_Number_Position__c,
+                Header_Height_In__c, Footer_Height_In__c
             FROM Weave_Brand__c
             WHERE Id = :brandId
             WITH USER_MODE
@@ -102,7 +103,11 @@ public with sharing class WeaveBrandService {
             Page_Number_Format__c = String.isBlank(dto.pageNumberFormat)
                 ? 'Page {{Page.Number}} of {{Page.Count}}'
                 : dto.pageNumberFormat,
-            Page_Number_Position__c = String.isBlank(dto.pageNumberPosition) ? 'Center' : dto.pageNumberPosition
+            Page_Number_Position__c = String.isBlank(dto.pageNumberPosition) ? 'Center' : dto.pageNumberPosition,
+            // Blank means "use the built-in reservation" — a stored zero or negative would
+            // reserve no page margin at all and let body text run under the header.
+            Header_Height_In__c = (dto.headerHeightIn != null && dto.headerHeightIn > 0) ? dto.headerHeightIn : null,
+            Footer_Height_In__c = (dto.footerHeightIn != null && dto.footerHeightIn > 0) ? dto.footerHeightIn : null
         );
         upsert as user brand;
         return loadBrand(brand.Id);
@@ -269,6 +274,8 @@ public with sharing class WeaveBrandService {
             ? 'Page {{Page.Number}} of {{Page.Count}}'
             : brand.Page_Number_Format__c;
         dto.pageNumberPosition = String.isBlank(brand.Page_Number_Position__c) ? 'Center' : brand.Page_Number_Position__c;
+        dto.headerHeightIn = brand.Header_Height_In__c;
+        dto.footerHeightIn = brand.Footer_Height_In__c;
         return dto;
     }
 

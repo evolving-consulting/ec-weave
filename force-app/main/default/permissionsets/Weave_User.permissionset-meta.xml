@@ -445,6 +445,16 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>false</editable>
+        <field>Weave_Brand__c.Header_Height_In__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Brand__c.Footer_Height_In__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
         <field>Weave_Brand__c.Page_Number_Enabled__c</field>
         <readable>true</readable>
     </fieldPermissions>

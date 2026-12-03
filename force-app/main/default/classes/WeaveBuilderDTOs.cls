@@ -111,6 +111,8 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public Boolean pageNumberEnabled { get; set; }
         @AuraEnabled public String pageNumberFormat { get; set; }
         @AuraEnabled public String pageNumberPosition { get; set; }
+        @AuraEnabled public Decimal headerHeightIn { get; set; }
+        @AuraEnabled public Decimal footerHeightIn { get; set; }
 
         public WeaveBrandDTO() {
             this.status = 'Active';

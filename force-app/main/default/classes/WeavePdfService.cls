@@ -16,9 +16,10 @@ public with sharing class WeavePdfService {
 
         String pageSizeProp = resolvePageSizeProperty(templateId);
         String pageNumberBox = resolvePageNumberBox(templateId);
+        Decimal[] furniture = resolveFurnitureHeights(templateId);
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(rendered.htmlBody, rendered.subject, isCanvas, pageSizeProp, pageNumberBox));
+            : Blob.toPdf(wrapForPdf(rendered.htmlBody, rendered.subject, isCanvas, pageSizeProp, pageNumberBox, furniture[0], furniture[1]));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = sanitizeTitle(rendered.subject);
@@ -49,9 +50,10 @@ public with sharing class WeavePdfService {
 
         String pageSizeProp = templateIds.isEmpty() ? '' : resolvePageSizeProperty(templateIds[0]);
         String pageNumberBox = templateIds.isEmpty() ? '' : resolvePageNumberBox(templateIds[0]);
+        Decimal[] furniture = resolveFurnitureHeights(templateIds.isEmpty() ? null : templateIds[0]);
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp, pageNumberBox));
+            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp, pageNumberBox, furniture[0], furniture[1]));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = sanitizeTitle(title);
@@ -112,9 +114,10 @@ public with sharing class WeavePdfService {
         Id firstTemplateId = packet.Packet_Items__r.isEmpty() ? null : packet.Packet_Items__r[0].Template__c;
         String pageSizeProp = firstTemplateId != null ? resolvePageSizeProperty(firstTemplateId) : '';
         String pageNumberBox = firstTemplateId != null ? resolvePageNumberBox(firstTemplateId) : '';
+        Decimal[] furniture = resolveFurnitureHeights(firstTemplateId);
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp, pageNumberBox));
+            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp, pageNumberBox, furniture[0], furniture[1]));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = sanitizeTitle(title);
@@ -298,10 +301,87 @@ public with sharing class WeavePdfService {
         return wrapForPdf(htmlBody, title, isCanvas, pageSizeProp, '');
     }
 
+    /**
+     * The page-furniture heights a brand asks for, in inches: {header, footer}.
+     * Blank or non-positive values fall back to WeavePageFurniture's defaults, which is also
+     * what a template with no brand gets.
+     */
+    @TestVisible
+    private static Decimal[] resolveFurnitureHeights(Id templateId) {
+        Decimal headerIn = WeavePageFurniture.DEFAULT_HEADER_HEIGHT_IN;
+        Decimal footerIn = WeavePageFurniture.DEFAULT_FOOTER_HEIGHT_IN;
+        if (templateId == null) return new Decimal[]{ headerIn, footerIn };
+        try {
+            List<Weave_Template_Config__c> rows = [
+                SELECT Brand__c, Brand__r.Header_Height_In__c, Brand__r.Footer_Height_In__c
+                FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
+            ];
+            if (rows.isEmpty() || rows[0].Brand__c == null) return new Decimal[]{ headerIn, footerIn };
+            Weave_Brand__c brand = rows[0].Brand__r;
+            Decimal h = (Decimal) brand.get('Header_Height_In__c');
+            Decimal f = (Decimal) brand.get('Footer_Height_In__c');
+            if (h != null && h > 0) headerIn = h;
+            if (f != null && f > 0) footerIn = f;
+        } catch (Exception e) {
+            // Height fields not yet deployed — defaults are the documented fallback.
+            System.debug(LoggingLevel.WARN, 'Furniture height fields unavailable (using defaults): ' + e.getMessage());
+        }
+        return new Decimal[]{ headerIn, footerIn };
+    }
+
+    /**
+     * The stylesheet that turns the page-furniture divs into real page furniture.
+     *
+     * Each div is taken out of the flow and parked in the page margin — the header above the
+     * content box, the footer below it — using a negative offset, which is how a paged CSS
+     * renderer is told "sit in the margin, not in the content". A fixed box repeats on every
+     * page, which is the whole point: letterhead on page 1 and page 7 alike.
+     *
+     * The matching @page margin reservation is built separately by furniturePageMargins(), so
+     * body text starts below the header instead of running underneath it.
+     */
+    @TestVisible
+    private static String furnitureCss(Boolean hasHeader, Boolean hasFooter, Decimal headerIn, Decimal footerIn) {
+        String css = '';
+        if (hasHeader) {
+            css += '.' + WeavePageFurniture.HEADER_CLASS + '{position:fixed;top:-' + headerIn + 'in;'
+                + 'left:0;right:0;height:' + headerIn + 'in;overflow:hidden;z-index:9999;}';
+        }
+        if (hasFooter) {
+            css += '.' + WeavePageFurniture.FOOTER_CLASS + '{position:fixed;bottom:-' + footerIn + 'in;'
+                + 'left:0;right:0;height:' + footerIn + 'in;overflow:hidden;z-index:9999;}';
+        }
+        return css;
+    }
+
+    /**
+     * The @page top/bottom margins that keep body content clear of the pinned header and footer.
+     * Left and right are deliberately left alone so existing documents keep their horizontal
+     * inset. When page numbers are on, the footer margin also has to clear the number box.
+     */
+    @TestVisible
+    private static String furniturePageMargins(Boolean hasHeader, Boolean hasFooter, Decimal headerIn, Decimal footerIn, Boolean hasPageNumber) {
+        String margins = '';
+        if (hasHeader) margins += 'margin-top:' + headerIn + 'in;';
+        if (hasFooter) {
+            Decimal bottom = hasPageNumber ? footerIn + 0.4 : footerIn;
+            margins += 'margin-bottom:' + bottom + 'in;';
+        }
+        return margins;
+    }
+
     // pageSizeProp: CSS property string like "size:8.5in 14.0in;" or "" for default (Letter)
     // pageNumberBox: CSS paged-media margin box from resolvePageNumberBox(), or "" for none
     @TestVisible
     private static String wrapForPdf(String htmlBody, String title, Boolean isCanvas, String pageSizeProp, String pageNumberBox) {
+        return wrapForPdf(htmlBody, title, isCanvas, pageSizeProp, pageNumberBox,
+            WeavePageFurniture.DEFAULT_HEADER_HEIGHT_IN, WeavePageFurniture.DEFAULT_FOOTER_HEIGHT_IN);
+    }
+
+    // headerIn / footerIn: how much page margin to reserve for the pinned header and footer,
+    // in inches. Only consulted when the body actually carries the matching furniture div.
+    @TestVisible
+    private static String wrapForPdf(String htmlBody, String title, Boolean isCanvas, String pageSizeProp, String pageNumberBox, Decimal headerIn, Decimal footerIn) {
         String safeTitle = title != null ? title.escapeHtml4() : 'Document';
         String safeBody = htmlBody != null ? htmlBody : '';
         String sizeProp = String.isBlank(pageSizeProp) ? '' : pageSizeProp;
@@ -309,28 +389,40 @@ public with sharing class WeavePdfService {
 
         String baseFonts = 'font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#222;';
 
+        Boolean hasHeader = WeavePageFurniture.hasPinnedHeader(safeBody);
+        Boolean hasFooter = WeavePageFurniture.hasPinnedFooter(safeBody);
+        Boolean hasNumbers = String.isNotBlank(numberBox);
+        String furnitureCss = furnitureCss(hasHeader, hasFooter, headerIn, footerIn);
+        String furnitureMargins = furniturePageMargins(hasHeader, hasFooter, headerIn, footerIn, hasNumbers);
+
         String css;
         if (isCanvas == true) {
             // Canvas pages are edge-to-edge, so the number box needs its own bottom margin to sit in.
-            String canvasMargin = String.isBlank(numberBox) ? 'margin:0;' : 'margin:0 0 0.4in 0;';
+            // Page furniture, when present, widens that reservation to its own height.
+            String canvasMargin = String.isBlank(furnitureMargins)
+                ? (hasNumbers ? 'margin:0 0 0.4in 0;' : 'margin:0;')
+                : 'margin:0;' + furnitureMargins;
             css = '@page{' + canvasMargin + sizeProp + numberBox + '}'
                 + 'html,body{margin:0;padding:0;' + baseFonts + '}'
-                // Brand header/footer are fixed so they overlay every PDF page
-                + '.weave-pdf-header{position:fixed;top:0;left:0;right:0;z-index:9999;}'
-                + '.weave-pdf-footer{position:fixed;bottom:0;left:0;right:0;z-index:9999;}'
+                + furnitureCss
                 // Page-break div between canvas pages
                 + '.weave-page-break{page-break-before:always;break-before:page;}'
                 + 'table{border-collapse:collapse;}'
                 + 'img{max-width:100%;height:auto;}'
                 + 'a{color:#0070d2;text-decoration:none;}';
         } else {
-            // Emit @page whenever either the size or the page-number box needs it. The size is
-            // blank for Letter portrait (the renderer default), which must not suppress the box.
-            String pageRule = (String.isBlank(sizeProp) && String.isBlank(numberBox))
+            // Emit @page whenever the size, the page-number box or the page furniture needs it.
+            // The size is blank for Letter portrait (the renderer default), which must not
+            // suppress the box or the furniture margins.
+            String pageRule = (String.isBlank(sizeProp) && String.isBlank(numberBox) && String.isBlank(furnitureMargins))
                 ? ''
-                : '@page{' + sizeProp + numberBox + '}';
+                : '@page{' + sizeProp + furnitureMargins + numberBox + '}';
+            // Vertical body padding is dropped on whichever edge the @page margin now covers,
+            // so a pinned header does not sit 16pt above where the text actually starts.
+            String bodyPadding = 'padding:' + (hasHeader ? '0' : '16pt') + ' 16pt ' + (hasFooter ? '0' : '16pt') + ' 16pt;';
             css = pageRule
-                + 'body{' + baseFonts + 'margin:0;padding:16pt;}'
+                + 'body{' + baseFonts + 'margin:0;' + bodyPadding + '}'
+                + furnitureCss
                 // width:100% prevents fixed-pixel tables (e.g. width="756") from overflowing the page
                 // and causing Salesforce's PDF renderer to duplicate content across pages.
                 // td/th borders are intentionally NOT set here — templates control their own cell borders
