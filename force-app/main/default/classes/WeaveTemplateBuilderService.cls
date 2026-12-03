@@ -240,12 +240,14 @@ public with sharing class WeaveTemplateBuilderService {
             deleteChildRecords(dto.deletedRecipientIds, 'Weave_Template_Recipient__c', 'Weave_Template_Config__c', template.Id);
             deleteChildRecords(dto.deletedActionIds, 'Weave_Template_Action__c', 'Weave_Template_Config__c', template.Id);
             deleteChildRecords(dto.deletedAttachmentIds, 'Weave_Template_Attachment__c', 'Weave_Template_Config__c', template.Id);
+            deleteChildRecords(dto.deletedImageSourceIds, 'Weave_Template_Image_Source__c', 'Weave_Template_Config__c', template.Id);
 
             saveQueries(dto, template.Id);
             saveComponents(dto, template.Id);
             saveRecipients(dto, template.Id);
             saveActions(dto, template.Id);
             saveAttachments(dto, template.Id);
+            saveImageSources(dto, template.Id);
 
             return loadTemplate(template.Id);
         } catch (AuraHandledException e) {
@@ -303,7 +305,7 @@ public with sharing class WeaveTemplateBuilderService {
                 Brand__c = src.Brand__c,
                 Template_Output_Type__c = String.isBlank(newOutputType) ? src.Template_Output_Type__c : newOutputType,
                 Document_Format__c = src.Document_Format__c,
-                Canvas_Page_Size__c = src.Pdf_Page_Size__c,
+                Canvas_Page_Size__c = src.Canvas_Page_Size__c,
                 Canvas_Orientation__c = src.Canvas_Orientation__c,
                 Pdf_Page_Size__c = src.Pdf_Page_Size__c,
                 Pdf_Page_Width_In__c = src.Pdf_Page_Width_In__c,
@@ -475,6 +477,36 @@ public with sharing class WeaveTemplateBuilderService {
                     ));
                 }
                 insert as user newAttachments;
+            }
+
+            // Clone image sources (query links remapped to the new template's queries)
+            List<Weave_Template_Image_Source__c> srcImageSources = [
+                SELECT Id, Image_API_Name__c, Display_Order__c, Image_Source__c, Linked_Query__c,
+                    File_Title_Filter__c, Max_Images__c, Image_Layout__c, Image_Max_Width__c,
+                    Show_Captions__c, Image_Sort__c
+                FROM Weave_Template_Image_Source__c WHERE Weave_Template_Config__c = :templateId WITH USER_MODE
+                ORDER BY Display_Order__c ASC NULLS LAST
+            ];
+            if (!srcImageSources.isEmpty()) {
+                List<Weave_Template_Image_Source__c> newImageSources = new List<Weave_Template_Image_Source__c>();
+                Integer imgOrder = 0;
+                for (Weave_Template_Image_Source__c s : srcImageSources) {
+                    newImageSources.add(new Weave_Template_Image_Source__c(
+                        Name = 'Image Source ' + (++imgOrder),
+                        Weave_Template_Config__c = newId,
+                        Image_API_Name__c = s.Image_API_Name__c,
+                        Display_Order__c = s.Display_Order__c,
+                        Image_Source__c = s.Image_Source__c,
+                        Linked_Query__c = s.Linked_Query__c != null ? queryIdMap.get(s.Linked_Query__c) : null,
+                        File_Title_Filter__c = s.File_Title_Filter__c,
+                        Max_Images__c = s.Max_Images__c,
+                        Image_Layout__c = s.Image_Layout__c,
+                        Image_Max_Width__c = s.Image_Max_Width__c,
+                        Show_Captions__c = s.Show_Captions__c,
+                        Image_Sort__c = s.Image_Sort__c
+                    ));
+                }
+                insert as user newImageSources;
             }
 
             return newId;
@@ -661,6 +693,7 @@ public with sharing class WeaveTemplateBuilderService {
         dto.recipients = loadRecipients(template.Id, template.Parent_Object_API_Name__c);
         dto.actions = loadActions(template.Id, template.Parent_Object_API_Name__c);
         dto.attachments = loadAttachments(template.Id);
+        dto.imageSources = loadImageSources(template.Id);
         return dto;
     }
 
@@ -840,6 +873,72 @@ public with sharing class WeaveTemplateBuilderService {
             dto.linkedQueryName = a.Linked_Query__c != null ? a.Linked_Query__r.Name : null;
             dto.fileTitleFilter = a.File_Title_Filter__c;
             dto.maxAttachments = a.Max_Attachments__c != null ? a.Max_Attachments__c.intValue() : 5;
+            dtos.add(dto);
+        }
+        return dtos;
+    }
+
+    private static void saveImageSources(WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto, Id templateId) {
+        if (dto.imageSources == null || dto.imageSources.isEmpty()) return;
+        List<Weave_Template_Image_Source__c> records = new List<Weave_Template_Image_Source__c>();
+        Integer order = 0;
+        for (WeaveBuilderDTOs.WeaveBuilderImageSourceDTO s : dto.imageSources) {
+            String apiName = String.isBlank(s.imageApiName) ? ('Images' + (order + 1)) : slugifyImageKey(s.imageApiName);
+            records.add(new Weave_Template_Image_Source__c(
+                Id = s.id,
+                Name = 'Image Source ' + (++order),
+                Weave_Template_Config__c = templateId,
+                Image_API_Name__c = apiName,
+                Display_Order__c = s.displayOrder,
+                Image_Source__c = String.isBlank(s.imageSource) ? 'Source Record Files' : s.imageSource,
+                Linked_Query__c = s.linkedQueryId,
+                File_Title_Filter__c = s.fileTitleFilter,
+                Max_Images__c = s.maxImages != null ? s.maxImages : 10,
+                Image_Layout__c = String.isBlank(s.imageLayout) ? 'Full Width' : s.imageLayout,
+                Image_Max_Width__c = s.imageMaxWidth,
+                Show_Captions__c = s.showCaptions != false,
+                Image_Sort__c = String.isBlank(s.imageSort) ? 'Title A-Z' : s.imageSort
+            ));
+        }
+        upsert as user records;
+        for (Integer i = 0; i < dto.imageSources.size(); i++) {
+            if (dto.imageSources[i].id == null) {
+                dto.imageSources[i].id = records[i].Id;
+            }
+        }
+    }
+
+    /** Normalizes a user-typed gallery key to a safe tag reference (letters, digits, underscore). */
+    private static String slugifyImageKey(String raw) {
+        if (String.isBlank(raw)) return 'Images';
+        String cleaned = raw.trim().replaceAll('[^A-Za-z0-9_]', '');
+        return String.isBlank(cleaned) ? 'Images' : cleaned;
+    }
+
+    private static List<WeaveBuilderDTOs.WeaveBuilderImageSourceDTO> loadImageSources(Id templateId) {
+        List<WeaveBuilderDTOs.WeaveBuilderImageSourceDTO> dtos = new List<WeaveBuilderDTOs.WeaveBuilderImageSourceDTO>();
+        for (Weave_Template_Image_Source__c s : [
+            SELECT Id, Image_API_Name__c, Display_Order__c, Image_Source__c,
+                   Linked_Query__c, Linked_Query__r.Name, File_Title_Filter__c,
+                   Max_Images__c, Image_Layout__c, Image_Max_Width__c, Show_Captions__c, Image_Sort__c
+            FROM Weave_Template_Image_Source__c
+            WHERE Weave_Template_Config__c = :templateId
+            WITH USER_MODE
+            ORDER BY Display_Order__c ASC NULLS LAST, Name ASC
+        ]) {
+            WeaveBuilderDTOs.WeaveBuilderImageSourceDTO dto = new WeaveBuilderDTOs.WeaveBuilderImageSourceDTO();
+            dto.id = s.Id;
+            dto.imageApiName = s.Image_API_Name__c;
+            dto.displayOrder = s.Display_Order__c != null ? s.Display_Order__c.intValue() : null;
+            dto.imageSource = s.Image_Source__c;
+            dto.linkedQueryId = s.Linked_Query__c;
+            dto.linkedQueryName = s.Linked_Query__c != null ? s.Linked_Query__r.Name : null;
+            dto.fileTitleFilter = s.File_Title_Filter__c;
+            dto.maxImages = s.Max_Images__c != null ? s.Max_Images__c.intValue() : 10;
+            dto.imageLayout = s.Image_Layout__c;
+            dto.imageMaxWidth = s.Image_Max_Width__c != null ? s.Image_Max_Width__c.intValue() : null;
+            dto.showCaptions = s.Show_Captions__c;
+            dto.imageSort = s.Image_Sort__c;
             dtos.add(dto);
         }
         return dtos;

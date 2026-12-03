@@ -137,6 +137,24 @@ const ATTACHMENT_SOURCE_OPTIONS = [
   { label: 'Related Record Files', value: 'Related Record Files' }
 ];
 
+const IMAGE_SOURCE_OPTIONS = [
+  { label: 'Source Record Files', value: 'Source Record Files' },
+  { label: 'Related Record Files', value: 'Related Record Files' }
+];
+
+const IMAGE_LAYOUT_OPTIONS = [
+  { label: 'Full Width', value: 'Full Width' },
+  { label: '2 Columns', value: '2 Columns' },
+  { label: '3 Columns', value: '3 Columns' },
+  { label: 'Fixed Width', value: 'Fixed Width' }
+];
+
+const IMAGE_SORT_OPTIONS = [
+  { label: 'Title A-Z', value: 'Title A-Z' },
+  { label: 'Newest', value: 'Newest' },
+  { label: 'Oldest', value: 'Oldest' }
+];
+
 let _localKeyCounter = 0;
 function nextKey() { return 'local-' + (++_localKeyCounter); }
 
@@ -156,6 +174,7 @@ function emptyTemplate() {
     queries: [], components: [], recipients: [], actions: [],
     deletedQueryIds: [], deletedComponentIds: [], deletedRecipientIds: [], deletedActionIds: [],
     attachments: [], deletedAttachmentIds: [],
+    imageSources: [], deletedImageSourceIds: [],
     canvasPageSize: 'Letter', canvasOrientation: 'Portrait', templateOutputType: 'Email',
     documentFormat: 'PDF', pdfPageSize: 'Letter', pdfPageWidthIn: null, pdfPageHeightIn: null,
     signerRoles: null
@@ -165,13 +184,13 @@ function emptyTemplate() {
 function emptyBrand() {
   return {
     id: null, name: '', apiName: '', displayName: '', status: 'Active',
-    primaryColor: '#1f5f5b', secondaryColor: '#4fb893',
+    primaryColor: '#2261D5', secondaryColor: '#5948F1',
     logoUrl: '', logoContentDocumentId: null,
     orgWideEmailAddress: '', physicalAddress: '',
     unsubscribeUrl: '', unsubscribeLabel: 'Unsubscribe',
     headerHtml: '', headerEditorMode: 'Visual',
     footerHtml: '', footerEditorMode: 'Visual',
-    description: ''
+    description: '', returnUrl: ''
   };
 }
 
@@ -254,6 +273,7 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track draftSignerField = {};
   @track isSignerFieldLoading = false;
   @track selectedAttachmentRuleKey = null;
+  @track selectedImageSourceKey = null;
   @track sidebarView = 'templates';
   @track brands = [];
   @track draftBrand = emptyBrand();
@@ -275,6 +295,7 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track cloneSourceId = null;
   @track cloneName = '';
   @track cloneApiName = '';
+  @track cloneError = null;
   @track cloneOutputType = 'Email';
   @track isCloning = false;
   @track schedulerStatus = null;
@@ -315,7 +336,42 @@ export default class WeaveTemplateBuilder extends LightningElement {
 
   connectedCallback() {
     this.loadData();
+    // Keep the library current when templates are created elsewhere (another tab, Flow, import).
+    this._onVisible = () => { if (document.visibilityState === 'visible') this._refreshTemplates(); };
+    document.addEventListener('visibilitychange', this._onVisible);
+    window.addEventListener('focus', this._onVisible);
+    // eslint-disable-next-line @lwc/lwc/no-async-operation
+    this._poll = setInterval(() => { if (document.visibilityState === 'visible') this._refreshTemplates(); }, 30000);
     Promise.resolve(isSandboxOrg()).then(v => { this.isSandbox = v === true; }).catch(() => { this.isSandbox = false; });
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('visibilitychange', this._onVisible);
+    window.removeEventListener('focus', this._onVisible);
+    clearInterval(this._poll);
+  }
+
+  // Silent template-list refresh (no spinner, never touches an open editor/modal).
+  _refreshTemplates() {
+    if (!this.isLibraryView || this.showCloneModal) return Promise.resolve();
+    return getTemplates()
+      .then(templates => { this.templates = this._mapTemplates(templates); })
+      .catch(() => { /* silent: next refresh will retry */ });
+  }
+
+  _mapTemplates(templates) {
+    const objMap = {};
+    (this.objectOptions || []).forEach(o => {
+      const m = /^(.*) \(([^)]+)\)$/.exec(o.label);
+      objMap[o.value] = m ? m[1] : o.label;
+    });
+    return (templates || []).map(t => ({
+      ...t,
+      statusClass: statusPillClass(t.status),
+      statusLabel: t.status || 'Draft',
+      parentObjectLabel: objMap[t.parentObjectApiName] || t.parentObjectApiName || '',
+      lastModifiedDisplay: t.lastModifiedDate ? new Date(t.lastModifiedDate).toLocaleString() : ''
+    }));
   }
 
   loadData() {
@@ -426,6 +482,13 @@ export default class WeaveTemplateBuilder extends LightningElement {
   get brandFilterTabClassInactive() { return 'filter-tab' + (this.brandFilter === 'inactive' ? ' filter-tab_active' : ''); }
 
   get brandTabClass_identity() { return 'editor-tab' + (this.brandActiveTab === 'identity' ? ' editor-tab_active' : ''); }
+  get brandPreviewStyle() {
+    const hex = v => (/^#[0-9a-fA-F]{3,8}$/.test(v || '') ? v : null);
+    const b = this.draftBrand || {};
+    return `--bp-primary:${hex(b.primaryColor) || '#1f3550'};--bp-accent:${hex(b.secondaryColor) || '#8bbfc4'};`;
+  }
+  get brandPreviewName() { return (this.draftBrand && (this.draftBrand.displayName || this.draftBrand.name)) || 'Your Brand'; }
+  get brandPreviewInitial() { return this.brandPreviewName.charAt(0).toUpperCase(); }
   get brandTabClass_colors()   { return 'editor-tab' + (this.brandActiveTab === 'colors'   ? ' editor-tab_active' : ''); }
   get brandTabClass_contact()  { return 'editor-tab' + (this.brandActiveTab === 'contact'  ? ' editor-tab_active' : ''); }
   get brandTabClass_assets()   { return 'editor-tab' + (this.brandActiveTab === 'assets'   ? ' editor-tab_active' : ''); }
@@ -821,6 +884,18 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get isAttachmentRuleRelated() { return (this.selectedAttachmentRule?.attachmentSource || '') === 'Related Record Files'; }
   get isAttachmentRuleDynamic() { return !this.isAttachmentRuleStatic; }
   get attachmentSourceOptions() { return ATTACHMENT_SOURCE_OPTIONS; }
+
+  // ── Record Image Galleries ───────────────────────────────────────────────────
+  get hasImageSources() { return (this.draftTemplate.imageSources || []).length > 0; }
+  get selectedImageSource() {
+    if (!this.selectedImageSourceKey) return null;
+    return (this.draftTemplate.imageSources || []).find(s => s.localKey === this.selectedImageSourceKey) || null;
+  }
+  get isImageSourceRelated() { return (this.selectedImageSource?.imageSource || '') === 'Related Record Files'; }
+  get isImageSourceFixedWidth() { return (this.selectedImageSource?.imageLayout || '') === 'Fixed Width'; }
+  get imageSourceOptions() { return IMAGE_SOURCE_OPTIONS; }
+  get imageLayoutOptions() { return IMAGE_LAYOUT_OPTIONS; }
+  get imageSortOptions() { return IMAGE_SORT_OPTIONS; }
   get queryOptions() { return (this.draftTemplate.queries || []).map(q => ({ label: q.name || q.soqlQuery, value: q.localKey })); }
   get updateableFieldOptions() {
     return (this.updateableFields || []).map(f => ({ label: f.label + ' (' + f.apiName + ')', value: f.apiName }));
@@ -921,14 +996,15 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     this.isLoading = true;
     loadTemplate({ templateId })
       .then(dto => {
+        const mappedQueries = (dto.queries || []).map(q => ({
+          ...q,
+          localKey: q.localKey || nextKey(),
+          soqlObject: q.soqlObject || parseSoqlObject(q.soqlQuery)
+        }));
         this.draftTemplate = {
           ...emptyTemplate(),
           ...dto,
-          queries: (dto.queries || []).map(q => ({
-            ...q,
-            localKey: q.localKey || nextKey(),
-            soqlObject: q.soqlObject || parseSoqlObject(q.soqlQuery)
-          })),
+          queries: mappedQueries,
           components: (dto.components || []).map(c => ({ ...c, localKey: c.localKey || nextKey() })),
           recipients: (dto.recipients || []).map(r => ({ ...r, localKey: r.localKey || nextKey() })),
           actions: (dto.actions || []).map(a => ({
@@ -940,14 +1016,22 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
           attachments: (dto.attachments || []).map(ac => {
             const lk = ac.localKey || nextKey();
             const linkedQ = ac.linkedQueryId
-              ? (dto.queries || []).find(q => q.id === ac.linkedQueryId)
+              ? mappedQueries.find(q => q.id === ac.linkedQueryId)
               : null;
             return { ...ac, localKey: lk, _linkedQueryLocalKey: linkedQ ? linkedQ.localKey : null };
           }),
+          imageSources: (dto.imageSources || []).map(s => {
+            const lk = s.localKey || nextKey();
+            const linkedQ = s.linkedQueryId
+              ? mappedQueries.find(q => q.id === s.linkedQueryId)
+              : null;
+            return { ...s, localKey: lk, _linkedQueryLocalKey: linkedQ ? linkedQ.localKey : null };
+          }),
           deletedQueryIds: [], deletedComponentIds: [], deletedRecipientIds: [], deletedActionIds: [],
-          deletedAttachmentIds: []
+          deletedAttachmentIds: [], deletedImageSourceIds: []
         };
         this.selectedAttachmentRuleKey = null;
+        this.selectedImageSourceKey = null;
         this.activeTab = 'settings';
         this.isDirty = false;
         this._fromEmailType = null;
@@ -1243,14 +1327,15 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const payload = JSON.stringify(draft);
     saveTemplate({ templateJson: payload })
       .then(dto => {
+        const mappedQueries = (dto.queries || []).map(q => ({
+          ...q,
+          localKey: q.localKey || nextKey(),
+          soqlObject: q.soqlObject || parseSoqlObject(q.soqlQuery)
+        }));
         this.draftTemplate = {
           ...emptyTemplate(),
           ...dto,
-          queries: (dto.queries || []).map(q => ({
-            ...q,
-            localKey: q.localKey || nextKey(),
-            soqlObject: q.soqlObject || parseSoqlObject(q.soqlQuery)
-          })),
+          queries: mappedQueries,
           components: (dto.components || []).map(c => ({ ...c, localKey: c.localKey || nextKey() })),
           recipients: (dto.recipients || []).map(r => ({ ...r, localKey: r.localKey || nextKey() })),
           actions: (dto.actions || []).map(a => ({
@@ -1262,14 +1347,22 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
           attachments: (dto.attachments || []).map(ac => {
             const lk = ac.localKey || nextKey();
             const linkedQ = ac.linkedQueryId
-              ? (dto.queries || []).find(q => q.id === ac.linkedQueryId)
+              ? mappedQueries.find(q => q.id === ac.linkedQueryId)
               : null;
             return { ...ac, localKey: lk, _linkedQueryLocalKey: linkedQ ? linkedQ.localKey : null };
           }),
+          imageSources: (dto.imageSources || []).map(s => {
+            const lk = s.localKey || nextKey();
+            const linkedQ = s.linkedQueryId
+              ? mappedQueries.find(q => q.id === s.linkedQueryId)
+              : null;
+            return { ...s, localKey: lk, _linkedQueryLocalKey: linkedQ ? linkedQ.localKey : null };
+          }),
           deletedQueryIds: [], deletedComponentIds: [], deletedRecipientIds: [], deletedActionIds: [],
-          deletedAttachmentIds: []
+          deletedAttachmentIds: [], deletedImageSourceIds: []
         };
         this.selectedAttachmentRuleKey = null;
+        this.selectedImageSourceKey = null;
         this.isDirty = false;
         this.dispatchEvent(new ShowToastEvent({ title: 'Saved', message: 'Template saved successfully.', variant: 'success' }));
       })
@@ -1299,25 +1392,39 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const tmpl = this.templates.find(t => t.id === templateId);
     this.cloneSourceId = templateId;
     this.cloneName = (tmpl ? tmpl.name : '') + ' (Copy)';
-    this.cloneApiName = '';
-    this.cloneOutputType = tmpl?.outputType || 'Email';
+    this.cloneApiName = this._slugApi(this.cloneName);
+    this.cloneError = null;
+    this.cloneOutputType = tmpl?.templateOutputType || 'Email';
+    this._cloneApiTouched = false;
     this.showCloneModal = true;
+  }
+
+  _slugApi(name) {
+    let api = (name || '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!api) return '';
+    if (/^[0-9]/.test(api)) api = 'T_' + api;
+    return api.substring(0, 60);
   }
 
   handleCloneFieldChange(event) {
     const field = event.target.dataset.field;
-    this[field] = event.detail.value;
+    const value = event.detail.value;
+    this[field] = value;
+    this.cloneError = null;
+    // Keep API name in step with the name until the user edits it by hand.
+    if (field === 'cloneName' && !this._cloneApiTouched) this.cloneApiName = this._slugApi(value);
+    if (field === 'cloneApiName') this._cloneApiTouched = true;
   }
 
   handleCloneModalClose() { this.showCloneModal = false; }
 
   handleCloneConfirm() {
     if (!this.cloneName || !this.cloneApiName) {
-      this.errorMessage = 'Name and API Name are required to clone.';
+      this.cloneError = 'Name and API Name are required to clone.';
       return;
     }
     this.isCloning = true;
-    this.errorMessage = null;
+    this.cloneError = null;
     cloneTemplate({
       templateId: this.cloneSourceId,
       newName: this.cloneName,
@@ -1330,7 +1437,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
         this.loadData();
         this.loadTemplateById(newTemplateId);
       })
-      .catch(err => { this.errorMessage = this.extractError(err); })
+      .catch(err => { this.cloneError = this.extractError(err); })
       .finally(() => { this.isCloning = false; });
   }
 
@@ -2218,6 +2325,115 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     this.isDirty = true;
   }
 
+  // ── Record Image Gallery handlers ────────────────────────────────────────────
+
+  handleAddImageSource() {
+    const n = (this.draftTemplate.imageSources || []).length + 1;
+    const newSource = {
+      id: null,
+      localKey: nextKey(),
+      imageApiName: 'Images' + n,
+      displayOrder: n,
+      imageSource: 'Source Record Files',
+      linkedQueryId: null,
+      linkedQueryName: '',
+      _linkedQueryLocalKey: null,
+      fileTitleFilter: '',
+      maxImages: 10,
+      imageLayout: 'Full Width',
+      imageMaxWidth: 300,
+      showCaptions: true,
+      imageSort: 'Title A-Z'
+    };
+    this.draftTemplate = { ...this.draftTemplate, imageSources: [...(this.draftTemplate.imageSources || []), newSource] };
+    this.selectedImageSourceKey = newSource.localKey;
+    this.isDirty = true;
+  }
+
+  handleSelectImageSource(event) {
+    const key = event.currentTarget.dataset.key;
+    this.selectedImageSourceKey = this.selectedImageSourceKey === key ? null : key;
+  }
+
+  handleDeleteImageSource(event) {
+    event.stopPropagation();
+    const key = event.currentTarget.dataset.key;
+    const src = (this.draftTemplate.imageSources || []).find(s => s.localKey === key);
+    const updated = (this.draftTemplate.imageSources || []).filter(s => s.localKey !== key);
+    const deletedIds = src?.id
+      ? [...(this.draftTemplate.deletedImageSourceIds || []), src.id]
+      : [...(this.draftTemplate.deletedImageSourceIds || [])];
+    if (this.selectedImageSourceKey === key) this.selectedImageSourceKey = null;
+    this.draftTemplate = { ...this.draftTemplate, imageSources: updated, deletedImageSourceIds: deletedIds };
+    this.isDirty = true;
+  }
+
+  handleImageSourceChange(event) {
+    const key = event.currentTarget.dataset.key;
+    const field = event.currentTarget.dataset.field;
+    const value = event.detail.value;
+    this.draftTemplate = {
+      ...this.draftTemplate,
+      imageSources: (this.draftTemplate.imageSources || []).map(s =>
+        s.localKey === key ? { ...s, [field]: value } : s
+      )
+    };
+    this.isDirty = true;
+  }
+
+  handleImageSourceNumberChange(event) {
+    const key = event.currentTarget.dataset.key;
+    const field = event.currentTarget.dataset.field;
+    const value = Number(event.detail.value);
+    this.draftTemplate = {
+      ...this.draftTemplate,
+      imageSources: (this.draftTemplate.imageSources || []).map(s =>
+        s.localKey === key ? { ...s, [field]: value } : s
+      )
+    };
+    this.isDirty = true;
+  }
+
+  handleImageSourceChecked(event) {
+    const key = event.currentTarget.dataset.key;
+    const field = event.currentTarget.dataset.field;
+    this.draftTemplate = {
+      ...this.draftTemplate,
+      imageSources: (this.draftTemplate.imageSources || []).map(s =>
+        s.localKey === key ? { ...s, [field]: event.target.checked } : s
+      )
+    };
+    this.isDirty = true;
+  }
+
+  handleImageSourceLinkedQueryChange(event) {
+    const key = event.currentTarget.dataset.key;
+    const selectedKey = event.detail.value;
+    const q = (this.draftTemplate.queries || []).find(x => x.localKey === selectedKey);
+    this.draftTemplate = {
+      ...this.draftTemplate,
+      imageSources: (this.draftTemplate.imageSources || []).map(s =>
+        s.localKey === key ? { ...s, linkedQueryId: q?.id || null, linkedQueryName: q?.name || '', _linkedQueryLocalKey: selectedKey } : s
+      )
+    };
+    this.isDirty = true;
+  }
+
+  handleCopyImageTag(event) {
+    const key = event.currentTarget.dataset.key;
+    const src = (this.draftTemplate.imageSources || []).find(s => s.localKey === key);
+    const apiName = (src?.imageApiName || '').trim().replace(/[^A-Za-z0-9_]/g, '');
+    const tag = '{{Images.' + (apiName || 'Images') + '}}';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(tag);
+    }
+    this.dispatchEvent(new ShowToastEvent({
+      title: 'Copied',
+      message: tag + ' copied — paste it into any Body/Header/Footer component.',
+      variant: 'success'
+    }));
+  }
+
   clearError() { this.errorMessage = null; }
 
   handleLicenseStatus(event) {
@@ -2237,6 +2453,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     this.isBrandEditing = false;
     this.errorMessage = null;
     if (view === 'brands') this._refreshBrands();
+    if (view === 'templates') this._refreshTemplates();
     if (view === 'scheduler') this.loadSchedulerStatus();
   }
 

@@ -70,6 +70,8 @@
         .error-banner { background: #fef2f2; border: 1px solid #fca5a5; border-radius: 10px; padding: 12px 14px; color: #991b1b; font-size: 13px; display: flex; gap: 12px; align-items: flex-start; }
         .error-banner span { flex: 1; }
         .error-banner button { background: none; border: none; color: #991b1b; cursor: pointer; font-size: 14px; }
+        .redirect-note { margin-top: 10px; font-size: 13px; color: var(--muted, #5b6270); }
+        .redirect-note a { color: var(--accent, #2a48c4); font-weight: 600; text-decoration: underline; cursor: pointer; }
         .success-banner { background: #d9f0e8; border: 1px solid #a7dcc6; border-radius: 10px; padding: 14px 16px; color: #167a5a; font-size: 14px; font-weight: 600; }
         .doc-card { padding: 0; overflow: hidden; }
         .doc-frame { width: 100%; height: 600px; border: 0; display: block; background: #fff; }
@@ -124,7 +126,38 @@
         .font-opt.on .dot { border: 4px solid var(--accent); }
         .font-opt .sample { font-size: 34px; color: var(--ink); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+        .closed-card { text-align: center; padding: 40px 24px; margin-top: 24px; }
+        .closed-icon { width: 72px; height: 72px; border-radius: 50%; margin: 0 auto 18px; display: flex; align-items: center; justify-content: center; }
+        .closed-ok { background: #d9f0e8; color: #167a5a; }
+        .closed-bad { background: #fef2f2; color: #b91c1c; }
+        .closed-title { font-family: 'Newsreader', Georgia, serif; font-size: 26px; font-weight: 500; margin-bottom: 8px; }
+        .closed-msg { font-size: 14px; color: var(--ink-2); max-width: 460px; margin: 0 auto 14px; line-height: 1.5; }
+
         @media (max-width: 560px) {
+            html { -webkit-text-size-adjust: 100%; }
+            .shell { padding: 12px 12px 96px; }
+            .topbar-inner { padding: 10px 12px; }
+            .btn { min-height: 44px; padding: 11px 20px; }
+            .btn-link { min-height: 44px; padding: 10px 8px; }
+            .field-input { font-size: 16px; min-height: 44px; }
+            .doc-frame { height: 62vh; }
+            .doc-hint { padding: 10px 16px 14px; }
+            .footer-actions { flex-direction: column-reverse; align-items: stretch; }
+            .footer-actions .btn { width: 100%; }
+            .extra-chip { min-height: 44px; }
+            .modal-foot { flex-wrap: wrap; padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); }
+            .modal-foot .right { width: 100%; }
+            .modal-foot .right .btn { flex: 1; }
+            .modal-head { padding: 16px 16px 6px; }
+            .modal-body { padding: 8px 16px; }
+            .seg button { min-height: 40px; }
+            .closed-card { padding: 32px 16px; }
+            .closed-title { font-size: 22px; }
+            /* Start/Next guide becomes a thumb-reachable bar */
+            .guide { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); z-index: 30; justify-content: center; }
+            .guide .btn-start { width: 100%; }
+        }
+
             .brand-name { display: none; }
             .guide-count { display: none; }
             .card { padding: 18px; }
@@ -162,11 +195,27 @@
 
 <div class="shell">
 
-    <!-- Error / terminal state -->
+    <!-- Closed transaction (completed / declined / canceled / expired / invalid) -->
     <apex:outputPanel rendered="{!isTerminal}" layout="block">
-        <div class="card">
-            <div class="error-banner"><span><apex:outputText value="{!errorMessage}"/></span></div>
-            <p class="doc-sub" style="margin-top:12px;">If you believe this is an error, please contact the sender.</p>
+        <div class="card closed-card">
+            <apex:outputPanel rendered="{!isCompletedTerminal}" layout="none">
+                <div class="closed-icon closed-ok" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                </div>
+            </apex:outputPanel>
+            <apex:outputPanel rendered="{!NOT(isCompletedTerminal)}" layout="none">
+                <div class="closed-icon closed-bad" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </div>
+            </apex:outputPanel>
+            <h1 class="closed-title"><apex:outputText value="{!terminalTitle}"/></h1>
+            <p class="closed-msg"><apex:outputText value="{!errorMessage}"/></p>
+            <apex:outputPanel rendered="{!NOT(isCompletedTerminal)}" layout="none">
+                <p class="doc-sub">If you believe this is an error, please contact the sender.</p>
+            </apex:outputPanel>
+            <apex:outputPanel rendered="{!isCompletedTerminal}" layout="none">
+                <p class="doc-sub">A signed copy was emailed to all signers. You can close this window.</p>
+            </apex:outputPanel>
         </div>
     </apex:outputPanel>
 
@@ -174,6 +223,8 @@
     <apex:outputPanel rendered="{!AND(isAlreadySigned, NOT(isTerminal))}" layout="block">
         <div class="card">
             <div class="success-banner">You have already signed this document. Thank you!</div>
+            <div class="redirect-note hidden" id="redirect-note-signed"></div>
+            <script>window.addEventListener('load', function(){ if (window.wvStartRedirect) window.wvStartRedirect('redirect-note-signed'); });</script>
         </div>
     </apex:outputPanel>
 
@@ -193,6 +244,7 @@
             <p class="doc-sub">Signing as <strong><apex:outputText value="{!signerName}"/></strong> (<apex:outputText value="{!signerRole}"/>)</p>
             <div class="info-banner" id="intro-tip">Press <strong>Start</strong> to be taken to each place that needs your signature or information. Click a highlighted box to fill it in.</div>
             <div class="success-banner hidden" id="done-banner" style="margin-top:16px;">✓ Document signed. Thank you! You'll receive a copy by email once all parties have signed.</div>
+            <div class="redirect-note hidden" id="redirect-note"></div>
             <div class="error-banner hidden" id="decline-banner" style="margin-top:16px;"><span>You declined to sign this document. The sender has been notified.</span></div>
         </div>
 
@@ -270,6 +322,31 @@
 
 <script>
 (function() {
+    // Brand Return URL: after signing, show a countdown and send the signer to the brand's page.
+    var RETURN_URL = '{!JSENCODE(returnUrl)}';
+    var started = false;
+    window.wvStartRedirect = function(noteId) {
+        if (started || !RETURN_URL || !/^https:\/\//i.test(RETURN_URL)) return;
+        var note = document.getElementById(noteId);
+        if (!note) return;
+        started = true;
+        var left = 5;
+        function go() { window.location.assign(RETURN_URL); }
+        function render() {
+            note.innerHTML = 'Redirecting in ' + left + 's… <a id="wv-go-now">Continue now</a>';
+            document.getElementById('wv-go-now').onclick = go;
+        }
+        note.classList.remove('hidden');
+        render();
+        var t = setInterval(function() {
+            left -= 1;
+            if (left <= 0) { clearInterval(t); go(); } else { render(); }
+        }, 1000);
+    };
+})();
+</script>
+<script>
+(function() {
     'use strict';
 
     // ── Server data ──────────────────────────────────────────────────────────
@@ -292,6 +369,7 @@
     ];
 
     // ── State ────────────────────────────────────────────────────────────────
+    var vecData = {};      // "role:type" → run-length ink map for the signed PDF
     var sigData = {};      // "role:type" → PNG data URL (Full/Initials) or yyyy-mm-dd (DatePick)
     var fieldValues = {};  // lower-cased field label → value
     var tasks = [];        // ordered list of things the signer must / may complete
@@ -340,7 +418,8 @@
 
     // ── Document iframe ──────────────────────────────────────────────────────
     function frameCss() {
-        return 'body{margin:24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#222;line-height:1.45;}'
+        return 'body{margin:24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#222;line-height:1.45;overflow-wrap:anywhere;}'
+            + '@media(max-width:560px){body{margin:14px 12px;}table{display:block;overflow-x:auto;}.wv-tag{min-height:44px;}}'
             + 'img{max-width:100%;height:auto;}table{border-collapse:collapse;max-width:100%;}'
             + '.wv-tag{display:inline-flex;align-items:center;justify-content:center;min-width:120px;min-height:38px;padding:4px 12px;'
             +   'border:1.5px dashed ' + BRAND + ';background:#fff8d6;border-radius:6px;cursor:pointer;vertical-align:middle;'
@@ -649,6 +728,7 @@
             var png = sigMode === 'draw' ? pad.export(t.aspect) : typedExport(t.aspect);
             if (!png) { err.textContent = sigMode === 'draw' ? 'Please draw your ' + (t.kind === 'full' ? 'signature' : 'initials') + '.' : 'Please type your ' + (t.kind === 'full' ? 'name' : 'initials') + '.'; return; }
             sigData[t.key] = png;
+            vecData[t.key] = lastVec;
             adopted.mode = sigMode;
         } else {
             var inp = $('m-input');
@@ -670,9 +750,19 @@
         else $('finish-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
+    // PNG (shown in the UI) + '\n#VEC:' ink map (drawn in the signed PDF) for each signature.
+    function outSigs() {
+        var o = {};
+        Object.keys(sigData).forEach(function(k) {
+            o[k] = vecData[k] ? sigData[k] + '\n#VEC:' + vecData[k] : sigData[k];
+        });
+        return o;
+    }
+
     function removeValue() {
         if (!current || current.kind === 'decline') return;
         delete sigData[current.key];
+        delete vecData[current.key];
         delete fieldValues[current.key];
         closeModal();
         refresh();
@@ -797,7 +887,30 @@
         var c = out.getContext('2d');
         c.imageSmoothingQuality = 'high';
         c.drawImage(src, sx, sy, sw, sh, (outW - dw) / 2, (outH - dh) / 2, dw, dh);
+        lastVec = toRuns(out);
         return out.toDataURL('image/png');
+    }
+
+    // Compact run-length ink map ("W,H|y:x1-x2,x3-x4;...") used to draw the signature in the signed PDF,
+    // whose renderer cannot display embedded raster images.
+    var lastVec = '';
+    function toRuns(src) {
+        var GW = 200, GH = Math.max(1, Math.round(GW * src.height / src.width));
+        var g = document.createElement('canvas');
+        g.width = GW; g.height = GH;
+        var gc = g.getContext('2d');
+        gc.drawImage(src, 0, 0, GW, GH);
+        var d = gc.getImageData(0, 0, GW, GH).data, rows = [];
+        for (var y = 0; y < GH; y++) {
+            var runs = [], start = -1;
+            for (var x = 0; x <= GW; x++) {
+                var on = x < GW && d[(y * GW + x) * 4 + 3] > 110;
+                if (on && start < 0) start = x;
+                else if (!on && start >= 0) { runs.push(start + '-' + (x - 1)); start = -1; }
+            }
+            if (runs.length) rows.push(y + ':' + runs.join(','));
+        }
+        return GW + ',' + GH + '|' + rows.join(';');
     }
 
     // ── Typed signatures ─────────────────────────────────────────────────────
@@ -929,7 +1042,7 @@
         $('btn-decline').disabled = true;
         $('btn-submit').textContent = 'Submitting…';
         setStatus('Submitting your signature…', false);
-        invoke(RA_SUBMIT, [SIGNER_ID, JSON.stringify(sigData), JSON.stringify(fieldValues)], function(ok, msg, result) {
+        invoke(RA_SUBMIT, [SIGNER_ID, JSON.stringify(outSigs()), JSON.stringify(fieldValues)], function(ok, msg, result) {
             submitting = false;
             $('btn-submit').textContent = 'Finish';
             if (!ok) {
@@ -941,6 +1054,7 @@
             }
             lockDocument();
             $('done-banner').classList.remove('hidden');
+            if (window.wvStartRedirect) window.wvStartRedirect('redirect-note');
             setStatus(result === 'Already signed.' ? 'You had already signed this document.' : '✓ Signed successfully.', false);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         });

@@ -16,6 +16,10 @@ global without sharing class WeaveSignatureController {
     public Boolean isPinVerified { get; private set; }
     public Boolean isAlreadySigned { get; private set; }
     public Boolean isTerminal   { get; private set; }
+    // completed | declined | canceled | expired | invalid — drives the closed-transaction screen
+    public String terminalKind  { get; private set; }
+    public String terminalTitle { get; private set; }
+    public Boolean isCompletedTerminal { get { return terminalKind == 'completed'; } }
     public Id signerId          { get; private set; }
     public String signerIdStr   { get; private set; }
 
@@ -24,6 +28,7 @@ global without sharing class WeaveSignatureController {
     public String brandColorMid { get; private set; }
     public String brandLogoUrl  { get; private set; }
     public String brandName     { get; private set; }
+    public String returnUrl     { get; private set; }
     public Boolean hasBrandLogo { get; private set; }
 
     // Placements serialized to JSON for JS consumption
@@ -38,15 +43,18 @@ global without sharing class WeaveSignatureController {
         isPinVerified   = false;
         isAlreadySigned = false;
         isTerminal      = false;
+        terminalKind    = 'invalid';
+        terminalTitle   = 'Link unavailable';
         errorMessage    = '';
         placementsJson  = '[]';
         formFieldsJson  = '[]';
         previewHtml     = '';
         hasPreview      = false;
-        brandColor      = '#1f5f5b';
-        brandColorMid   = '#2d7a73';
+        brandColor      = WeaveBrandDefaults.PRIMARY;
+        brandColorMid   = WeaveBrandDefaults.SECONDARY;
+        returnUrl       = '';
         brandLogoUrl    = '';
-        brandName       = 'Weave';
+        brandName       = WeaveBrandDefaults.NAME;
         hasBrandLogo    = false;
 
         String token = ApexPages.currentPage().getParameters().get('token');
@@ -68,28 +76,12 @@ global without sharing class WeaveSignatureController {
             signerIdStr = parts[0];
             String pin  = parts[1];
 
-            // Resolve brand from token's optional 3rd segment (backward-compatible)
-            if (parts.size() >= 3 && String.isNotBlank(parts[2])) {
-                try {
-                    Id brandId = (Id) parts[2];
-                    // System-mode, render-only read: the guest user cannot read Weave_Brand__c.
-                    WeaveBuilderDTOs.WeaveBrandDTO b = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
-                    if (b == null) b = new WeaveBuilderDTOs.WeaveBrandDTO();
-                    if (String.isNotBlank(b.primaryColor))   brandColor    = b.primaryColor;
-                    if (String.isNotBlank(b.secondaryColor)) brandColorMid = b.secondaryColor;
-                    if (String.isNotBlank(b.logoUrl))        brandLogoUrl  = b.logoUrl;
-                    if (String.isNotBlank(b.name))           brandName     = b.name;
-                    hasBrandLogo = String.isNotBlank(b.logoUrl);
-                } catch (Exception ex) {
-                    System.debug(LoggingLevel.WARN, 'Brand logo URL load failed (non-blocking): ' + ex.getMessage());
-                }
-            }
-
             List<Weave_Signer__c> rows = [
                 SELECT Id, Name, Role__c, Status__c,
                        Signature_Request__c,
                        Signature_Request__r.Status__c,
                        Signature_Request__r.Template_Id__c,
+                       Signature_Request__r.Brand__c,
                        Signature_Request__r.Template_Id__r.Name
                 FROM Weave_Signer__c WHERE Id = :signerId WITH SYSTEM_MODE LIMIT 1
             ];
@@ -99,6 +91,16 @@ global without sharing class WeaveSignatureController {
                 return;
             }
             Weave_Signer__c s = rows[0];
+
+            // Brand: request's resolved brand → token's 3rd segment (legacy) → settings default.
+            Id tokenBrandId = null;
+            if (parts.size() >= 3 && String.isNotBlank(parts[2])) {
+                try { tokenBrandId = (Id) parts[2]; } catch (Exception ex) { tokenBrandId = null; }
+            }
+            Id brandId = s.Signature_Request__r.Brand__c != null
+                ? s.Signature_Request__r.Brand__c
+                : WeaveSignatureSystemAccess.resolveBrandId(tokenBrandId);
+            applyBrand(brandId);
             signerName  = s.Name;
             signerRole  = s.Role__c;
             documentTitle = s.Signature_Request__r.Template_Id__r != null
@@ -106,9 +108,24 @@ global without sharing class WeaveSignatureController {
                 : 'Document';
 
             String reqStatus = s.Signature_Request__r.Status__c;
-            if (reqStatus == 'Canceled' || reqStatus == 'Expired' || reqStatus == 'Completed') {
-                errorMessage  = 'This signature request is ' + reqStatus.toLowerCase() + '.';
-                isTerminal    = true;
+            if (reqStatus == 'Completed') {
+                setTerminal('completed', 'Transaction completed',
+                    'This transaction has been completed. The document is no longer available to view or sign.');
+                return;
+            }
+            if (reqStatus == 'Declined' || s.Status__c == 'Declined') {
+                setTerminal('declined', 'Transaction declined',
+                    'This transaction was declined and can no longer be completed. Please contact the sender.');
+                return;
+            }
+            if (reqStatus == 'Canceled') {
+                setTerminal('canceled', 'Transaction canceled',
+                    'This transaction was canceled by the sender and can no longer be completed. Please contact the sender.');
+                return;
+            }
+            if (reqStatus == 'Expired') {
+                setTerminal('expired', 'Transaction expired',
+                    'This transaction has expired and can no longer be completed. Please contact the sender.');
                 return;
             }
             if (s.Status__c == 'Signed') {
@@ -117,8 +134,8 @@ global without sharing class WeaveSignatureController {
                 return;
             }
             if (s.Status__c == 'Canceled') {
-                errorMessage = 'Your signing invitation has been canceled.';
-                isTerminal   = true;
+                setTerminal('canceled', 'Invitation canceled',
+                    'Your signing invitation was canceled and can no longer be completed. Please contact the sender.');
                 return;
             }
 
@@ -129,6 +146,32 @@ global without sharing class WeaveSignatureController {
         } catch (Exception e) {
             errorMessage = 'An error occurred loading this signing link.';
             isTerminal   = true;
+        }
+    }
+
+    private void setTerminal(String kind, String title, String message) {
+        terminalKind  = kind;
+        terminalTitle = title;
+        errorMessage  = message;
+        isTerminal    = true;
+    }
+
+    private void applyBrand(Id brandId) {
+        try {
+            // System-mode, render-only read: the guest user cannot read Weave_Brand__c.
+            WeaveBuilderDTOs.WeaveBrandDTO b = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
+            if (b == null) return;
+            if (String.isNotBlank(b.primaryColor))   brandColor    = b.primaryColor;
+            if (String.isNotBlank(b.secondaryColor)) brandColorMid = b.secondaryColor;
+            if (String.isNotBlank(b.logoUrl))        brandLogoUrl  = b.logoUrl;
+            if (String.isNotBlank(b.displayName))    brandName     = b.displayName;
+            else if (String.isNotBlank(b.name))      brandName     = b.name;
+            hasBrandLogo = String.isNotBlank(b.logoUrl);
+            if (String.isNotBlank(b.returnUrl) && b.returnUrl.trim().toLowerCase().startsWith('https://')) {
+                returnUrl = b.returnUrl.trim();
+            }
+        } catch (Exception ex) {
+            System.debug(LoggingLevel.WARN, 'Brand load failed (non-blocking): ' + ex.getMessage());
         }
     }
 
@@ -236,7 +279,11 @@ global without sharing class WeaveSignatureController {
             if (signers.isEmpty()) return 'Error: Signer not found.';
             Weave_Signer__c signer = signers[0];
             if (signer.Status__c == 'Signed') return 'Already signed.';
-            if (signer.Signature_Request__r.Status__c == 'Canceled') return 'Error: Request has been canceled.';
+            String rs = signer.Signature_Request__r.Status__c;
+            if (rs == 'Canceled') return 'Error: Request has been canceled.';
+            if (rs == 'Declined' || rs == 'Expired' || rs == 'Completed') {
+                return 'Error: This request is ' + rs.toLowerCase() + ' and can no longer be signed.';
+            }
 
             Map<String,Object> sigs       = (Map<String,Object>) JSON.deserializeUntyped(signaturesJson);
             Map<String,Object> formValues = (Map<String,Object>) JSON.deserializeUntyped(formValuesJson);
@@ -272,6 +319,8 @@ global without sharing class WeaveSignatureController {
             // Stamp IP from page parameter (passed from JS)
             signer.Status__c   = 'Signed';
             signer.Signed_At__c = DateTime.now();
+            String ip = clientIp();
+            if (String.isNotBlank(ip)) signer.IP_Address__c = ip;
             update signer;
 
             checkAndFinalize(signer.Signature_Request__c, signer.Signature_Request__r.Signing_Mode__c);
@@ -279,6 +328,20 @@ global without sharing class WeaveSignatureController {
         } catch (Exception e) {
             return 'Error: ' + e.getMessage();
         }
+    }
+
+    // Best-effort client IP from the proxy headers Salesforce sets on the page request.
+    private static String clientIp() {
+        try {
+            Map<String, String> h = ApexPages.currentPage().getHeaders();
+            for (String k : new List<String>{ 'True-Client-IP', 'X-Salesforce-SIP', 'X-Forwarded-For' }) {
+                String v = h.get(k);
+                if (String.isNotBlank(v)) return v.split(',')[0].trim().left(45);
+            }
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'IP capture failed (non-blocking): ' + e.getMessage());
+        }
+        return null;
     }
 
     @RemoteAction

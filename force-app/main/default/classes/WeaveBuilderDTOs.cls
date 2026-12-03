@@ -21,11 +21,13 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public List<WeaveBuilderRecipientDTO> recipients { get; set; }
         @AuraEnabled public List<WeaveBuilderActionDTO> actions { get; set; }
         @AuraEnabled public List<WeaveBuilderAttachmentDTO> attachments { get; set; }
+        @AuraEnabled public List<WeaveBuilderImageSourceDTO> imageSources { get; set; }
         @AuraEnabled public List<Id> deletedQueryIds { get; set; }
         @AuraEnabled public List<Id> deletedComponentIds { get; set; }
         @AuraEnabled public List<Id> deletedRecipientIds { get; set; }
         @AuraEnabled public List<Id> deletedActionIds { get; set; }
         @AuraEnabled public List<Id> deletedAttachmentIds { get; set; }
+        @AuraEnabled public List<Id> deletedImageSourceIds { get; set; }
         @AuraEnabled public String templateOutputType { get; set; }
         @AuraEnabled public String documentFormat { get; set; }
         @AuraEnabled public String canvasPageSize { get; set; }
@@ -44,11 +46,13 @@ public with sharing class WeaveBuilderDTOs {
             this.recipients = new List<WeaveBuilderRecipientDTO>();
             this.actions = new List<WeaveBuilderActionDTO>();
             this.attachments = new List<WeaveBuilderAttachmentDTO>();
+            this.imageSources = new List<WeaveBuilderImageSourceDTO>();
             this.deletedQueryIds = new List<Id>();
             this.deletedComponentIds = new List<Id>();
             this.deletedRecipientIds = new List<Id>();
             this.deletedActionIds = new List<Id>();
             this.deletedAttachmentIds = new List<Id>();
+            this.deletedImageSourceIds = new List<Id>();
         }
     }
 
@@ -101,11 +105,12 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String description { get; set; }
         @AuraEnabled public String contactEmail { get; set; }
         @AuraEnabled public String contactPhone { get; set; }
+        @AuraEnabled public String returnUrl { get; set; }
 
         public WeaveBrandDTO() {
             this.status = 'Active';
-            this.primaryColor = '#1f5f5b';
-            this.secondaryColor = '#4fb893';
+            this.primaryColor = WeaveBrandDefaults.PRIMARY;
+            this.secondaryColor = WeaveBrandDefaults.SECONDARY;
             this.headerEditorMode = 'Visual';
             this.footerEditorMode = 'Visual';
             this.unsubscribeLabel = 'Unsubscribe';
@@ -219,6 +224,31 @@ public with sharing class WeaveBuilderDTOs {
             this.active = true;
             this.attachmentSource = 'Static File';
             this.maxAttachments = 5;
+        }
+    }
+
+    public class WeaveBuilderImageSourceDTO {
+        @AuraEnabled public Id id { get; set; }
+        @AuraEnabled public String localKey { get; set; }
+        @AuraEnabled public String imageApiName { get; set; }
+        @AuraEnabled public Integer displayOrder { get; set; }
+        @AuraEnabled public String imageSource { get; set; }
+        @AuraEnabled public Id linkedQueryId { get; set; }
+        @AuraEnabled public String linkedQueryName { get; set; }
+        @AuraEnabled public String fileTitleFilter { get; set; }
+        @AuraEnabled public Integer maxImages { get; set; }
+        @AuraEnabled public String imageLayout { get; set; }
+        @AuraEnabled public Integer imageMaxWidth { get; set; }
+        @AuraEnabled public Boolean showCaptions { get; set; }
+        @AuraEnabled public String imageSort { get; set; }
+
+        public WeaveBuilderImageSourceDTO() {
+            this.imageSource = 'Source Record Files';
+            this.maxImages = 10;
+            this.imageLayout = 'Full Width';
+            this.imageMaxWidth = 300;
+            this.showCaptions = true;
+            this.imageSort = 'Title A-Z';
         }
     }
 

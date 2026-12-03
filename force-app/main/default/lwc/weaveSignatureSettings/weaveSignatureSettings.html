@@ -198,10 +198,22 @@
         </div>
         <p class="email-panel-desc">Brand and edit every signature email — request, reminder, verification, and completion.</p>
 
-        <!-- Brand selector -->
+        <!-- Default brand -->
         <div class="form-row">
           <lightning-combobox
-            label="Brand"
+            label="Default brand"
+            value={defaultBrandId}
+            options={defaultBrandOptions}
+            onchange={handleDefaultBrandSelect}
+            field-level-help="Brand resolution for every e-signature page and email: 1) the document's own brand, 2) this default brand, 3) the built-in Weave brand."
+          ></lightning-combobox>
+          <p class="token-hint">Used when the document being signed has no brand of its own. Otherwise the document's brand wins.</p>
+        </div>
+
+        <!-- Template editor brand selector -->
+        <div class="form-row">
+          <lightning-combobox
+            label="Edit email templates for brand"
             value={selectedBrandId}
             options={brandOptions}
             onchange={handleBrandSelect}

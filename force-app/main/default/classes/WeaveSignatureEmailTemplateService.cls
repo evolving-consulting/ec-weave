@@ -107,9 +107,9 @@ public with sharing class WeaveSignatureEmailTemplateService {
                 'DocumentTitle'    => 'Master Services Agreement',
                 'RoleName'         => 'Authorized Signer',
                 'Message'          => 'Please review and sign the attached agreement at your earliest convenience.',
-                'ActionButton'     => '<p><a href="#" style="display:inline-block;background:#1f5f5b;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">Review &amp; Sign Document</a></p>',
-                'DocumentInfo'     => '<div style="border-left:4px solid #1f5f5b;padding:12px 16px;margin:16px 0;background:#f9fafb;"><strong>Master Services Agreement</strong><br/>Your role: <strong>Authorized Signer</strong></div>',
-                'SecurityNote'     => '<p style="color:#6b7280;font-size:12px;">This link is unique to you and will expire in 48 hours.</p>',
+                'ActionButton'     => '<p><a href="#" style="display:inline-block;background:#2261D5;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">Review &amp; Sign Document</a></p>',
+                'DocumentInfo'     => '<div style="border-left:4px solid #2261D5;padding:12px 16px;margin:16px 0;background:#fbfcfc;"><strong>Master Services Agreement</strong><br/>Your role: <strong>Authorized Signer</strong></div>',
+                'SecurityNote'     => '<p style="color:#5b6270;font-size:12px;">This link is unique to you and will expire in 48 hours.</p>',
                 'SignatureUrl'     => 'https://example.com/sign?token=SAMPLE',
                 'ExpirationHours'  => '48',
                 'LogoUrl'          => '',
@@ -131,7 +131,7 @@ public with sharing class WeaveSignatureEmailTemplateService {
     public static String renderBody(WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO tpl, Map<String, Object> ctx, Id brandId) {
         String body = resolveTokens(tpl.body != null ? tpl.body : '', ctx);
 
-        String brandColor = String.isNotBlank(tpl.brandColorOverride) ? tpl.brandColorOverride : '#1f5f5b';
+        String brandColor = String.isNotBlank(tpl.brandColorOverride) ? tpl.brandColorOverride : WeaveBrandDefaults.PRIMARY;
         String logoUrl    = String.isNotBlank(tpl.logoUrlOverride) ? tpl.logoUrlOverride : '';
         Integer logoH     = tpl.logoHeightPx != null ? tpl.logoHeightPx : 48;
         String footerText = String.isNotBlank(tpl.footerTextOverride) ? tpl.footerTextOverride : '';
@@ -144,14 +144,14 @@ public with sharing class WeaveSignatureEmailTemplateService {
                 // Render-only system read: guest senders (sequential signing) lack brand access.
                 WeaveBuilderDTOs.WeaveBrandDTO brand = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
                 if (brand == null) brand = new WeaveBuilderDTOs.WeaveBrandDTO();
-                if (String.isNotBlank(brand.headerHtml)) {
-                    headerHtml = brand.headerHtml;
-                    if (String.isNotBlank(brand.primaryColor)) brandColor = brand.primaryColor;
-                    if (String.isNotBlank(brand.logoUrl) && String.isBlank(tpl.logoUrlOverride)) logoUrl = brand.logoUrl;
-                } else {
-                    headerHtml = buildDefaultHeader(brandColor, logoUrl, logoH);
-                }
-                footerHtml = String.isNotBlank(brand.footerHtml) ? brand.footerHtml : buildDefaultFooter(footerText);
+                if (String.isNotBlank(brand.primaryColor) && String.isBlank(tpl.brandColorOverride)) brandColor = brand.primaryColor;
+                if (String.isNotBlank(brand.logoUrl) && String.isBlank(tpl.logoUrlOverride)) logoUrl = brand.logoUrl;
+                headerHtml = String.isNotBlank(brand.headerHtml)
+                    ? resolveBrandTags(brand.headerHtml, brand)
+                    : buildDefaultHeader(brandColor, logoUrl, logoH);
+                footerHtml = String.isNotBlank(brand.footerHtml)
+                    ? resolveBrandTags(brand.footerHtml, brand)
+                    : buildDefaultFooter(footerText);
             } catch (Exception e) {
                 headerHtml = buildDefaultHeader(brandColor, logoUrl, logoH);
                 footerHtml = buildDefaultFooter(footerText);
@@ -165,6 +165,19 @@ public with sharing class WeaveSignatureEmailTemplateService {
     }
 
     // ─── Private helpers ──────────────────────────────────────────────────────
+
+    private static String resolveBrandTags(String html, WeaveBuilderDTOs.WeaveBrandDTO b) {
+        String r = html;
+        r = r.replace('{{Brand.PrimaryColor}}',    b.primaryColor    != null ? b.primaryColor    : WeaveBrandDefaults.PRIMARY);
+        r = r.replace('{{Brand.SecondaryColor}}',  b.secondaryColor  != null ? b.secondaryColor  : WeaveBrandDefaults.SECONDARY);
+        r = r.replace('{{Brand.LogoUrl}}',         b.logoUrl         != null ? b.logoUrl         : '');
+        r = r.replace('{{Brand.DisplayName}}',     b.displayName     != null ? b.displayName     : (b.name != null ? b.name : ''));
+        r = r.replace('{{Brand.PhysicalAddress}}', b.physicalAddress != null ? b.physicalAddress : '');
+        r = r.replace('{{Brand.ContactEmail}}',    b.contactEmail    != null ? b.contactEmail    : '');
+        r = r.replace('{{Brand.ContactPhone}}',    b.contactPhone    != null ? b.contactPhone    : '');
+        r = r.replace('{{Brand.UnsubscribeLink}}', '');
+        return r;
+    }
 
     // Send-time lookup (also reached from the guest signing page): system-mode read.
     private static Map<String, Weave_Signature_Email_Template__c> querySendTemplates(Id brandId) {
@@ -231,8 +244,8 @@ public with sharing class WeaveSignatureEmailTemplateService {
             dto.subject = 'Your Signing Verification Code';
             dto.body    = '<p>Hi {SignerName},</p>'
                 + '<p>Your one-time verification code for signing <strong>{DocumentTitle}</strong> is:</p>'
-                + '<p style="font-size:28px;font-weight:700;letter-spacing:6px;color:#1f5f5b;">{VerificationCode}</p>'
-                + '<p style="color:#6b7280;font-size:12px;">This code expires in 10 minutes. Do not share it with anyone.</p>';
+                + '<p style="font-size:28px;font-weight:700;letter-spacing:6px;color:#2261D5;">{VerificationCode}</p>'
+                + '<p style="color:#5b6270;font-size:12px;">This code expires in 10 minutes. Do not share it with anyone.</p>';
         } else {
             dto.subject = '{DocumentTitle} Has Been Signed';
             dto.body    = '<p>Hi {SignerName},</p>'
@@ -264,7 +277,7 @@ public with sharing class WeaveSignatureEmailTemplateService {
     private static String buildDefaultFooter(String footerText) {
         String footer = '</div>';
         if (String.isNotBlank(footerText)) {
-            footer += '<div style="padding:16px 32px;border-top:1px solid #e5e7eb;color:#6b7280;font-size:12px;">'
+            footer += '<div style="padding:16px 32px;border-top:1px solid #e5e7eb;color:#5b6270;font-size:12px;">'
                 + footerText + '</div>';
         }
         return footer;

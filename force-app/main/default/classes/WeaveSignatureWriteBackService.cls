@@ -1,5 +1,8 @@
 @SuppressWarnings('PMD.IfStmtsMustUseBraces,PMD.IfElseStmtsMustUseBraces,PMD.CyclomaticComplexity,PMD.CognitiveComplexity,PMD.ApexDoc,PMD.NcssMethodCount,PMD.NcssTypeCount,PMD.NcssConstructorCount')
-public with sharing class WeaveSignatureWriteBackService {
+// Runs from the finalize job, usually as the Site guest user, who has no FLS or sharing on the
+// signature config objects or the source record. Authorization is the PIN-validated signing flow;
+// only fields an admin explicitly configured on the template (Write_Back__c) are written.
+public without sharing class WeaveSignatureWriteBackService {
 
     // Returns error string; empty string means all succeeded.
     public static String writeBack(
@@ -14,7 +17,7 @@ public with sharing class WeaveSignatureWriteBackService {
             FROM Weave_Signature_Form_Field__c
             WHERE Weave_Template_Config__c = :templateId
             AND Write_Back__c = true
-            WITH USER_MODE
+            WITH SYSTEM_MODE
         ];
         if (configs.isEmpty()) return '';
 
@@ -27,7 +30,9 @@ public with sharing class WeaveSignatureWriteBackService {
             }
         }
 
-        SObject record = sourceRecordId.getSObjectType().newSObject(sourceRecordId);
+        Schema.SObjectType srcType = sourceRecordId.getSObjectType();
+        Map<String, Schema.SObjectField> srcFields = srcType.getDescribe().fields.getMap();
+        SObject record = srcType.newSObject(sourceRecordId);
         Boolean hasValues = false;
         List<String> errors = new List<String>();
 
@@ -37,6 +42,11 @@ public with sharing class WeaveSignatureWriteBackService {
             String lbl      = String.isNotBlank(pl.Field_Label__c) ? pl.Field_Label__c.toLowerCase() : '';
             String fieldApi = labelToApi.get(lbl);
             if (String.isBlank(fieldApi)) continue;
+            Schema.SObjectField sf = srcFields.get(fieldApi.toLowerCase());
+            if (sf == null || !sf.getDescribe().isUpdateable()) {
+                errors.add(fieldApi + ': field not found or not updatable on ' + srcType);
+                continue;
+            }
 
             String fType = labelToType.get(lbl);
             try {
@@ -58,7 +68,7 @@ public with sharing class WeaveSignatureWriteBackService {
         if (!hasValues) return '';
 
         try {
-            update as user record;
+            update as system record;
         } catch (Exception e) {
             errors.add('DML: ' + e.getMessage());
         }

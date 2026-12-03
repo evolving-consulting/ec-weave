@@ -717,6 +717,130 @@
                   </div>
                 </template>
 
+                <!-- Record Image Galleries -->
+                <div class="tab-panel-header" style="margin-top:28px">
+                  <h3 class="tab-section-title">Record Image Galleries</h3>
+                  <button class="btn-secondary btn-sm" onclick={handleAddImageSource}>+ Add Gallery</button>
+                </div>
+                <p class="comp-edit-hint">Embed images attached to the record (e.g. job-site photos on a quote) directly in the email body and PDF. Configure a gallery here, then drop its <code>&#123;&#123;Images.ApiName&#125;&#125;</code> tag into any Body, Header, or Footer component.</p>
+                <template if:false={hasImageSources}>
+                  <p class="comp-edit-hint">No image galleries configured.</p>
+                </template>
+                <template if:true={hasImageSources}>
+                  <div class="item-list">
+                    <template for:each={draftTemplate.imageSources} for:item="gal">
+                      <div key={gal.localKey} class="item-card" data-key={gal.localKey} onclick={handleSelectImageSource} style="cursor:pointer">
+                        <span class="item-card__badge">{gal.imageApiName}</span>
+                        <div class="item-card__info">
+                          <span class="item-card__meta">{gal.imageSource} · {gal.imageLayout}</span>
+                        </div>
+                        <div class="item-card__actions">
+                          <button class="action-link" data-key={gal.localKey} onclick={handleCopyImageTag}>Copy tag</button>
+                          <button class="action-link delete-link" data-key={gal.localKey} onclick={handleDeleteImageSource}>Remove</button>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+                <template if:true={selectedImageSource}>
+                  <div class="comp-edit-panel" style="margin-top:16px; border:1px solid #e0e0e0; border-radius:6px; padding:16px; background:#fafafa;">
+                    <div class="form-row-2">
+                      <lightning-input
+                        label="Gallery Tag Name"
+                        value={selectedImageSource.imageApiName}
+                        placeholder="e.g. QuotePhotos"
+                        field-level-help="Referenced in component HTML as the Images tag with this name. Letters, numbers and underscores only."
+                        data-key={selectedImageSource.localKey}
+                        data-field="imageApiName"
+                        onchange={handleImageSourceChange}
+                      ></lightning-input>
+                      <lightning-input
+                        type="number"
+                        label="Display Order"
+                        value={selectedImageSource.displayOrder}
+                        data-key={selectedImageSource.localKey}
+                        data-field="displayOrder"
+                        onchange={handleImageSourceNumberChange}
+                      ></lightning-input>
+                    </div>
+                    <lightning-combobox
+                      label="Image Source"
+                      value={selectedImageSource.imageSource}
+                      options={imageSourceOptions}
+                      data-key={selectedImageSource.localKey}
+                      data-field="imageSource"
+                      onchange={handleImageSourceChange}
+                    ></lightning-combobox>
+                    <template if:true={isImageSourceRelated}>
+                      <lightning-combobox
+                        label="Linked Query"
+                        value={selectedImageSource._linkedQueryLocalKey}
+                        options={queryOptions}
+                        placeholder="Select a query..."
+                        data-key={selectedImageSource.localKey}
+                        onchange={handleImageSourceLinkedQueryChange}
+                      ></lightning-combobox>
+                    </template>
+                    <lightning-input
+                      label="File Title Filter (optional, supports *)"
+                      value={selectedImageSource.fileTitleFilter}
+                      placeholder="e.g. Wall*"
+                      data-key={selectedImageSource.localKey}
+                      data-field="fileTitleFilter"
+                      onchange={handleImageSourceChange}
+                    ></lightning-input>
+                    <div class="form-row-2">
+                      <lightning-combobox
+                        label="Layout"
+                        value={selectedImageSource.imageLayout}
+                        options={imageLayoutOptions}
+                        data-key={selectedImageSource.localKey}
+                        data-field="imageLayout"
+                        onchange={handleImageSourceChange}
+                      ></lightning-combobox>
+                      <lightning-input
+                        type="number"
+                        label="Image Width (px)"
+                        value={selectedImageSource.imageMaxWidth}
+                        field-level-help="Width for Fixed Width layout; a max-width cap for Full Width."
+                        data-key={selectedImageSource.localKey}
+                        data-field="imageMaxWidth"
+                        onchange={handleImageSourceNumberChange}
+                      ></lightning-input>
+                    </div>
+                    <div class="form-row-2">
+                      <lightning-combobox
+                        label="Sort"
+                        value={selectedImageSource.imageSort}
+                        options={imageSortOptions}
+                        field-level-help="For manual order, prefix file names (01-, 02-) and use Title A-Z."
+                        data-key={selectedImageSource.localKey}
+                        data-field="imageSort"
+                        onchange={handleImageSourceChange}
+                      ></lightning-combobox>
+                      <lightning-input
+                        type="number"
+                        label="Max Images"
+                        value={selectedImageSource.maxImages}
+                        data-key={selectedImageSource.localKey}
+                        data-field="maxImages"
+                        onchange={handleImageSourceNumberChange}
+                      ></lightning-input>
+                    </div>
+                    <lightning-input
+                      type="toggle"
+                      label="Show Captions (from file title)"
+                      checked={selectedImageSource.showCaptions}
+                      data-key={selectedImageSource.localKey}
+                      data-field="showCaptions"
+                      onchange={handleImageSourceChecked}
+                    ></lightning-input>
+                    <div style="margin-top:12px">
+                      <button class="btn-secondary btn-sm" data-key={selectedImageSource.localKey} onclick={handleCopyImageTag}>Copy &#123;&#123;Images&#125;&#125; tag</button>
+                    </div>
+                  </div>
+                </template>
+
               </template>
             </div>
           </template>
@@ -1099,7 +1223,7 @@
               <div class="tab-panel-header">
                 <h3 class="tab-section-title">Brand Colors</h3>
               </div>
-              <p class="tab-panel-desc">Set primary and secondary brand colors used in email templates via &#123;&#123;Brand.PrimaryColor&#125;&#125; and &#123;&#123;Brand.SecondaryColor&#125;&#125;.</p>
+              <p class="tab-panel-desc">Two colors drive the whole brand: the <strong>primary</strong> color (headers, titles, table heads, main buttons) and the <strong>accent</strong> color (highlights, secondary buttons, dividers). Everything else stays neutral. Available in templates as &#123;&#123;Brand.PrimaryColor&#125;&#125; and &#123;&#123;Brand.SecondaryColor&#125;&#125;.</p>
               <div class="form-section">
                 <div class="brand-color-grid">
                   <div class="brand-color-field">
@@ -1110,23 +1234,53 @@
                         data-field="primaryColor"
                         onchange={handleBrandColorPickerChange}/>
                       <lightning-input label="" value={draftBrand.primaryColor}
-                        placeholder="#1f5f5b"
+                        placeholder="#2261D5"
                         data-field="primaryColor" onchange={handleBrandFieldChange}></lightning-input>
                     </div>
                     <div class="color-preview-bar" style={draftBrand.primaryColorStyle}></div>
                   </div>
                   <div class="brand-color-field">
-                    <label class="brand-color-label">Secondary Color</label>
+                    <label class="brand-color-label">Accent Color</label>
                     <div class="brand-color-row">
                       <input type="color" class="color-picker-input"
                         value={draftBrand.secondaryColor}
                         data-field="secondaryColor"
                         onchange={handleBrandColorPickerChange}/>
                       <lightning-input label="" value={draftBrand.secondaryColor}
-                        placeholder="#4fb893"
+                        placeholder="#5948F1"
                         data-field="secondaryColor" onchange={handleBrandFieldChange}></lightning-input>
                     </div>
                     <div class="color-preview-bar" style={draftBrand.secondaryColorStyle}></div>
+                  </div>
+                </div>
+                <p class="brand-preview-eyebrow">Used everywhere</p>
+                <div class="brand-preview-grid" style={brandPreviewStyle}>
+                  <div class="bp-card">
+                    <div class="bp-head bp-primary"><span class="bp-logo">{brandPreviewInitial}</span><span class="bp-name">{brandPreviewName}</span></div>
+                    <div class="bp-body">
+                      <span class="bp-line"></span><span class="bp-line bp-short"></span>
+                      <span class="bp-btn bp-accent">Review renewal</span>
+                    </div>
+                    <div class="bp-foot"><span class="bp-rule bp-accent"></span><span class="bp-small">123 Harbor Way · Unsubscribe</span></div>
+                    <span class="bp-tag">EMAIL</span>
+                  </div>
+                  <div class="bp-card">
+                    <div class="bp-pdf-head"><span class="bp-pdf-name">{brandPreviewName}</span><span class="bp-small">Proposal</span></div>
+                    <div class="bp-rule bp-primary-rule"></div>
+                    <div class="bp-body">
+                      <span class="bp-line"></span><span class="bp-line bp-short"></span>
+                      <div class="bp-table"><div class="bp-th bp-primary"></div><div class="bp-tr"></div><div class="bp-tr"></div></div>
+                    </div>
+                    <span class="bp-tag">PDF</span>
+                  </div>
+                  <div class="bp-card">
+                    <div class="bp-head bp-primary"><span class="bp-logo">{brandPreviewInitial}</span><span class="bp-name">{brandPreviewName}</span></div>
+                    <div class="bp-body">
+                      <span class="bp-line"></span><span class="bp-line bp-short"></span>
+                      <div class="bp-sign bp-accent-border"></div>
+                      <span class="bp-btn bp-primary">Sign document</span>
+                    </div>
+                    <span class="bp-tag">SIGNING PAGE</span>
                   </div>
                 </div>
               </div>
@@ -1187,6 +1341,16 @@
                   data-field="contactPhone"
                   onchange={handleBrandFieldChange}
                   placeholder="+1 (555) 000-0000"></lightning-input>
+              </div>
+              <div class="form-row">
+                <lightning-input
+                  type="url"
+                  label="Return URL (e-signature)"
+                  value={draftBrand.returnUrl}
+                  data-field="returnUrl"
+                  onchange={handleBrandFieldChange}
+                  field-level-help="Signers are redirected here after completing an e-signature that uses this brand. Must start with https://. Leave blank to stay on the thank-you page."
+                  placeholder="https://yourcompany.com/thank-you"></lightning-input>
               </div>
             </div>
           </template>
@@ -2300,6 +2464,9 @@
                 placeholder="e.g. My_Template_Copy"
               ></lightning-input>
             </div>
+            <template if:true={cloneError}>
+              <div class="error-banner" role="alert"><span>{cloneError}</span></div>
+            </template>
             <div class="form-row">
               <lightning-combobox
                 label="Template Output Type"

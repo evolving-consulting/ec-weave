@@ -72,8 +72,17 @@ export default class WeaveSignatureSettings extends LightningElement {
   get saveSettingsLabel()  { return this.isSavingSettings  ? 'Saving…' : 'Save Settings'; }
   get saveTemplateLabel()  { return this.isSavingTemplate  ? 'Saving…' : 'Save'; }
 
+  get defaultBrandId() {
+    return this.config ? this.config.defaultBrandId || null : null;
+  }
+
+  get defaultBrandOptions() {
+    const opts = [{ label: '— None (built-in Weave brand) —', value: null }];
+    return opts.concat((this.brands || []).map(b => ({ label: b.displayName || b.name, value: b.id })));
+  }
+
   get brandOptions() {
-    const opts = [{ label: '— Default (all brands) —', value: null }];
+    const opts = [{ label: '— Org default templates (all brands) —', value: null }];
     return opts.concat((this.brands || []).map(b => ({ label: b.displayName || b.name, value: b.id })));
   }
 
@@ -185,11 +194,15 @@ export default class WeaveSignatureSettings extends LightningElement {
 
   handleBrandSelect(evt) {
     this.selectedBrandId = evt.detail.value || null;
-    this.config = { ...this.config, defaultBrandId: this.selectedBrandId };
+    this.loadEmailTemplates();
+  }
+
+  handleDefaultBrandSelect(evt) {
+    const defaultBrandId = evt.detail.value || null;
+    this.config = { ...this.config, defaultBrandId };
     saveConfig({ dtoJson: JSON.stringify(this.config) })
       .then(saved => { this.config = saved; })
-      .catch(e => { this.errorMessage = e.body?.message || 'Failed to save brand selection.'; });
-    this.loadEmailTemplates();
+      .catch(e => { this.errorMessage = e.body?.message || 'Failed to save default brand.'; });
   }
 
   handleEmailTypeChange(evt) {

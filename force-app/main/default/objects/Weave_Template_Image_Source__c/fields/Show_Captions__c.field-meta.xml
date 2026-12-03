@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Show_Captions__c</fullName>
+    <description>When enabled, each image renders a caption from the file Title.</description>
+    <label>Show Captions</label>
+    <defaultValue>true</defaultValue>
+    <type>Checkbox</type>
+</CustomField>
