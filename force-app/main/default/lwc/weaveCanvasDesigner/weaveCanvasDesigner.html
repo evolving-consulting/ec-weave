@@ -523,6 +523,28 @@
                   </template>
                 </div>
 
+                <!-- 2d: Record Image Galleries -->
+                <div class="ai-subsection">
+                  <p class="ai-subsection-title">Record Image Galleries</p>
+                  <template if:true={hasAiGalleries}>
+                    <p class="field-hint">Select a gallery and the AI will place its tag so the record's attached images appear where they belong.</p>
+                    <div class="ai-image-list">
+                      <template for:each={aiGalleries} for:item="gal">
+                        <label key={gal.apiName} class="ai-image-item">
+                          <input type="checkbox" checked={gal.selected} data-gallery={gal.apiName}
+                            onchange={handleAiGalleryToggle} />
+                          <span class="ai-image-icon">⛶</span>
+                          <span class="ai-image-name">{gal.apiName}</span>
+                          <span class="ai-image-url-pill">{gal.source}</span>
+                        </label>
+                      </template>
+                    </div>
+                  </template>
+                  <template if:false={hasAiGalleries}>
+                    <p class="field-hint">No image galleries configured. Add one in the Files tab → Record Image Galleries.</p>
+                  </template>
+                </div>
+
               </div>
             </template>
 

@@ -98,6 +98,7 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @track aiParentFieldOptions = [];
     @track aiQueryConfigs = [];
     @track aiCtas = [];
+    @track aiGalleries = [];
     @track aiConditionals = [];
     @track aiCondTagSearch = '';
     @track promptCopied = false;
@@ -145,6 +146,7 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get hasTemplateImages() { return this.templateImages.length > 0; }
     get hasMergeColumns() { return this.mergeColumns.length > 0; }
     get hasAiCtas() { return this.aiCtas.length > 0; }
+    get hasAiGalleries() { return this.aiGalleries.length > 0; }
     get hasBrandConfig() {
         const b = this.aiBrandConfig;
         return !!(b.primaryColor || b.secondaryColor || b.headerDescription || b.footerDescription || b.logoUrl);
@@ -371,6 +373,17 @@ export default class WeaveCanvasDesigner extends LightningElement {
             }
         }
 
+        // Record image galleries (expand at send time via {{Images.apiName}})
+        let gallerySection = '';
+        const selectedGalleries = (this.aiGalleries || []).filter(g => g.selected);
+        if (selectedGalleries.length > 0) {
+            gallerySection = '\n\nRECORD IMAGE GALLERIES TO INCLUDE:';
+            for (const g of selectedGalleries) {
+                gallerySection += `\n  - Place the tag {{Images.${g.apiName}}} on its own line where these images should appear.`;
+            }
+            gallerySection += '\n  Each tag expands at send time into a grid of the record\'s attached images (sizing, captions and order are configured on the template). Insert the tag verbatim on its own line — do not wrap it in a table cell, and do not add your own <img> tags for these.';
+        }
+
         // Brand details
         let brandSection = '';
         const bc = this.aiBrandConfig;
@@ -488,7 +501,7 @@ CONDITIONAL SYNTAX (use to show or hide content based on field values):
 • Rules: Use field paths exactly as listed in AVAILABLE PARENT FIELDS. Conditionals can wrap any HTML. Do NOT nest conditionals inside each other.
 
 AVAILABLE PARENT FIELDS (${objectName}):
-${parentFieldLines}${querySection}${ctaSection}${imageSection}${brandSection}${condSection}${pdfRules}
+${parentFieldLines}${querySection}${ctaSection}${imageSection}${gallerySection}${brandSection}${condSection}${pdfRules}
 
 Generate the complete HTML template now.`;
     }
@@ -899,6 +912,15 @@ Generate the complete HTML template now.`;
             });
 
         this.aiCtas = [];
+        // Record image galleries configured on this template (tag = {{Images.apiName}})
+        this.aiGalleries = (this._draftTemplate.imageSources || [])
+            .filter(s => s.imageApiName)
+            .map(s => ({
+                apiName: s.imageApiName,
+                source: s.imageSource,
+                layout: s.imageLayout,
+                selected: false
+            }));
         this.aiConditionals = [];
         this.aiCondTagSearch = '';
         this.aiDescription = '';
@@ -1026,6 +1048,13 @@ Generate the complete HTML template now.`;
                     this.showAiBrandLogoPicker = false;
                 });
         }
+    }
+
+    handleAiGalleryToggle(event) {
+        const apiName = event.currentTarget.dataset.gallery;
+        this.aiGalleries = this.aiGalleries.map(g =>
+            g.apiName === apiName ? { ...g, selected: event.target.checked } : g
+        );
     }
 
     handleAiImageToggle(event) {
