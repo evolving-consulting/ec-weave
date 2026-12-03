@@ -1,6 +1,6 @@
 # MCN Integration — UAT Test Plan
 
-**Project:** EC Weave + Marketing Cloud Next  
+**Project:** Weave + Marketing Cloud Next  
 **Version:** Phase 6  
 **Last Updated:** 2026-11-25  
 **UAT Environment:** Full Sandbox  

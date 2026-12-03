@@ -1,21 +1,21 @@
 ---
-title: EC Weave — Training Document Format Guide
+title: Weave — Training Document Format Guide
 audience: internal
 description: Specification for how training documents are structured, formatted, and styled for the Weave documentation website.
 version: 1.0
 last_updated: 2026-11-28
 ---
 
-# EC Weave — Training Document Format Guide
+# Weave — Training Document Format Guide
 
-> **For:** Authors writing or updating EC Weave training documentation  
+> **For:** Authors writing or updating Weave training documentation  
 > **Purpose:** Define the format and conventions for all Weave training files so the documentation website can parse and render them consistently
 
 ---
 
 ## Overview
 
-All EC Weave training documents are **Markdown files** stored in the `docs/` folder of the repository. The documentation website reads these files directly from the repository and renders them using the design system defined in this guide.
+All Weave training documents are **Markdown files** stored in the `docs/` folder of the repository. The documentation website reads these files directly from the repository and renders them using the design system defined in this guide.
 
 The site is structured as:
 - A **sidebar with persona tabs** (End User / Admin) for navigation
@@ -42,7 +42,7 @@ Every training document must begin with YAML frontmatter:
 
 ```yaml
 ---
-title: EC Weave — [Document Title]
+title: Weave — [Document Title]
 audience: end-user | admin | all | internal
 description: One-sentence description shown in the site's document picker.
 version: 2.0
@@ -57,7 +57,7 @@ sections:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `title` | string | ✓ | Full document title including "EC Weave —" prefix |
+| `title` | string | ✓ | Full document title including "Weave —" prefix |
 | `audience` | enum | ✓ | `end-user`, `admin`, `all`, or `internal` |
 | `description` | string | ✓ | One sentence shown in the navigation card |
 | `version` | number | ✓ | Document version number |
@@ -357,7 +357,7 @@ sections:
 ```markdown
 ## Getting Started        ← matches id: getting-started
 
-### What is EC Weave?    ← nav item
+### What is Weave?    ← nav item
 ### Before you begin     ← nav item
 
 ## Building Templates    ← matches id: building-templates
@@ -401,7 +401,7 @@ Every training document ends with a one-line footer linking to related documents
 ```markdown
 ---
 
-*EC Weave by Evolving Consulting · [End User Guide](Weave_End_User_Guide.md) · [Admin Guide](Weave_Admin_Guide.md) · [Deployment Guide](Weave_Deployment_Guide.md)*
+*Weave by Atlaz Consulting · [End User Guide](Weave_End_User_Guide.md) · [Admin Guide](Weave_Admin_Guide.md) · [Deployment Guide](Weave_Deployment_Guide.md)*
 ```
 
 ---
@@ -423,4 +423,4 @@ Before committing a new or updated training document:
 
 ---
 
-*EC Weave by Evolving Consulting · [End User Guide](Weave_End_User_Guide.md) · [Admin Guide](Weave_Admin_Guide.md)*
+*Weave by Atlaz Consulting · [End User Guide](Weave_End_User_Guide.md) · [Admin Guide](Weave_Admin_Guide.md)*

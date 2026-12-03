@@ -1,20 +1,20 @@
-# EC Weave
+# Weave
 
 **Dynamic email template generation from Salesforce related list data.**
 
-Built by [Evolving Consulting](https://evolving-consulting.com)
+Built by [Atlaz Consulting](https://atlazconsulting.com/)
 
 ---
 
-## What is EC Weave?
+## What is Weave?
 
-EC Weave is a Salesforce Unlocked Package that lets administrators build fully dynamic email templates driven by related list data — including repeating text blocks and tables populated from child records. Templates are configuration-driven and reusable across any Salesforce object, eliminating the need for custom-coded email logic.
+Weave is a Salesforce Unlocked Package that lets administrators build fully dynamic email templates driven by related list data — including repeating text blocks and tables populated from child records. Templates are configuration-driven and reusable across any Salesforce object, eliminating the need for custom-coded email logic.
 
 ---
 
 ## The Problem It Solves
 
-Salesforce's native email templates do not support cross-object merge fields — you cannot pull in data from related records (child objects) into an email template. This gap has been open on the [Salesforce IdeaExchange since 2009](https://ideas.salesforce.com) with no native resolution. EC Weave solves this directly: templates can include dynamic sections populated from any related list, with configurable filters, repeating text blocks, and formatted tables.
+Salesforce's native email templates do not support cross-object merge fields — you cannot pull in data from related records (child objects) into an email template. This gap has been open on the [Salesforce IdeaExchange since 2009](https://ideas.salesforce.com) with no native resolution. Weave solves this directly: templates can include dynamic sections populated from any related list, with configurable filters, repeating text blocks, and formatted tables.
 
 ---
 
@@ -50,7 +50,7 @@ See [CHANGELOG.md](CHANGELOG.md) for version history.
 
 ## Documentation
 
-Full technical documentation is in [EC_Weave_Project_Documentation.md](EC_Weave_Project_Documentation.md).
+Full technical documentation is in [Weave_Project_Documentation.md](Weave_Project_Documentation.md).
 
 A sample hotel proposal configuration walkthrough is in [docs/hotel-proposal-sample-configuration.md](docs/hotel-proposal-sample-configuration.md).
 
@@ -58,5 +58,5 @@ A sample hotel proposal configuration walkthrough is in [docs/hotel-proposal-sam
 
 ## Built By
 
-**Evolving Consulting (EC)**
+**Atlaz Consulting**
 Salesforce consulting and product development.

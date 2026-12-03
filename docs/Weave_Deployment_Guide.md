@@ -1,14 +1,14 @@
 ---
-title: EC Weave — Production Deployment Guide
+title: Weave — Production Deployment Guide
 audience: admin
-description: Pre-flight checklist, deployment steps, rollback procedures, and post-deployment validation for EC Weave.
+description: Pre-flight checklist, deployment steps, rollback procedures, and post-deployment validation for Weave.
 version: 2.0
 last_updated: 2026-11-28
 ---
 
-# EC Weave — Production Deployment Guide
+# Weave — Production Deployment Guide
 
-> **For:** Salesforce administrators deploying EC Weave to production  
+> **For:** Salesforce administrators deploying Weave to production  
 > **Package ID:** `0HoOK00000007Sv0AI`  
 > **API Version:** 66.0
 
@@ -70,7 +70,7 @@ Or assign via Setup → Users for each user.
 
 ### Step 3: Configure the Weave App
 
-1. Open the **EC Weave** app in Salesforce.
+1. Open the **Weave** app in Salesforce.
 2. Create at least one Brand record (Brands tab → New Brand).
 3. Create at least one template (Templates tab → New Template).
 4. Add the **Weave Email** Quick Action to relevant page layouts.
@@ -147,8 +147,8 @@ This prevents end users from accessing the composer without removing the package
 > **Warning:** This destroys all Weave data. Back up all `Weave_*` records first.
 
 1. Cancel all pending `Weave_Scheduled_Send__c` records (update `Status__c = 'Cancelled'`)
-2. Remove all EC Weave Quick Actions from page layouts
-3. Remove the EC Weave app from user profiles/permission sets
+2. Remove all Weave Quick Actions from page layouts
+3. Remove the Weave app from user profiles/permission sets
 4. Uninstall the package via **Setup → Installed Packages**
 
 ---
@@ -210,4 +210,4 @@ sf project retrieve start --source-dir force-app
 
 ---
 
-*EC Weave by Evolving Consulting · [Admin Guide](Weave_Admin_Guide.md) · [Quick Start](Weave_Quick_Start.md)*
+*Weave by Atlaz Consulting · [Admin Guide](Weave_Admin_Guide.md) · [Quick Start](Weave_Quick_Start.md)*

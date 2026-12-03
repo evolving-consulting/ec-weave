@@ -3,10 +3,10 @@
     {
       "path": "force-app",
       "default": true,
-      "package": "EC Weave",
+      "package": "Weave",
       "versionName": "Version 1.0.0",
       "versionNumber": "1.0.0.NEXT",
-      "versionDescription": "Initial release of EC Weave"
+      "versionDescription": "Initial release of Weave"
     }
   ],
   "name": "Dynamic Communication Engine",
@@ -15,12 +15,13 @@
   "sourceApiVersion": "66.0",
   "defaultLwcLanguage": "javascript",
   "packageAliases": {
-    "EC Weave": "0HoOK00000007Sv0AI",
-    "EC Weave@1.0.0-1": "04tOK0000014tF3YAI",
-    "EC Weave@1.0.0-2": "04tOK00000154YfYAI",
-    "EC Weave@1.0.0-3": "04tOK00000155ePYAQ",
-    "EC Weave@1.0.0-4": "04tOK000001562bYAA",
-    "EC Weave@1.0.0-5": "04tOK000001564DYAQ",
-    "EC Weave@1.0.0-6": "04tOK00000156sDYAQ"
+    "Weave": "0HoOK00000007Sv0AI",
+    "Weave@1.0.0-1": "04tOK0000014tF3YAI",
+    "Weave@1.0.0-2": "04tOK00000154YfYAI",
+    "Weave@1.0.0-3": "04tOK00000155ePYAQ",
+    "Weave@1.0.0-4": "04tOK000001562bYAA",
+    "Weave@1.0.0-5": "04tOK000001564DYAQ",
+    "Weave@1.0.0-6": "04tOK00000156sDYAQ",
+    "Weave@1.0.0-7": "04tOK000001587dYAA"
   }
 }

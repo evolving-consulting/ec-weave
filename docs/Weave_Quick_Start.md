@@ -1,12 +1,12 @@
 ---
-title: EC Weave — Quick Start
+title: Weave — Quick Start
 audience: all
 description: 5 steps to your first Weave email.
 version: 2.0
 last_updated: 2026-11-28
 ---
 
-# EC Weave — Quick Start
+# Weave — Quick Start
 
 > **5 steps to your first Weave email**
 
@@ -25,7 +25,7 @@ Go to: **Setup → Users → [User] → Permission Set Assignments**
 
 ## Step 2: Create a Brand Kit
 
-1. Open the **EC Weave** app → **Brands** tab → **New Brand**
+1. Open the **Weave** app → **Brands** tab → **New Brand**
 2. Set a **Display Name**, **Logo URL**, and **Primary Color** (hex)
 3. Set the **Org-Wide Email Address** (must be verified in Setup → Email → Organization-Wide Addresses)
 4. Save
@@ -36,7 +36,7 @@ Go to: **Setup → Users → [User] → Permission Set Assignments**
 
 ## Step 3: Create Your First Template
 
-1. Open the **EC Weave** app → **Templates** tab → **New Template**
+1. Open the **Weave** app → **Templates** tab → **New Template**
 2. Set:
    - **Parent Object API Name** — the Salesforce object this template runs on (e.g., `Opportunity`, `Contact`)
    - **Subject Template** — e.g., `Proposal for {{Parent.Name}}`
@@ -114,4 +114,4 @@ Go to: **Setup → Users → [User] → Permission Set Assignments**
 
 ---
 
-*EC Weave by Evolving Consulting · [End User Guide](Weave_End_User_Guide.md) · [Admin Guide](Weave_Admin_Guide.md) · [Deployment Guide](Weave_Deployment_Guide.md)*
+*Weave by Atlaz Consulting · [End User Guide](Weave_End_User_Guide.md) · [Admin Guide](Weave_Admin_Guide.md) · [Deployment Guide](Weave_Deployment_Guide.md)*

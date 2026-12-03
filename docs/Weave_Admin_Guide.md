@@ -1,5 +1,5 @@
 ---
-title: EC Weave — Admin Guide
+title: Weave — Admin Guide
 audience: admin
 description: Everything you need to build, configure, and deploy dynamic email templates in Salesforce.
 version: 2.0
@@ -17,7 +17,7 @@ sections:
     label: What's New
 ---
 
-# EC Weave — Admin Guide
+# Weave — Admin Guide
 
 > **For:** Salesforce administrators and template builders  
 > **Permission set required:** `Weave_Builder_Access`
@@ -29,7 +29,7 @@ sections:
 ### Admin Overview
 
 > [!INFO]
-> As an EC Weave admin, you create and maintain the email templates that end users send. This guide walks through every part of setup — from creating a template to adding the button to a page layout.
+> As an Weave admin, you create and maintain the email templates that end users send. This guide walks through every part of setup — from creating a template to adding the button to a page layout.
 
 **The building blocks:**
 
@@ -93,7 +93,7 @@ sections:
 **Steps:**
 
 1. **Open the Weave app**  
-   Click the App Launcher (9-dot grid) and search for **EC Weave**. Navigate to the **Template Builder** tab.
+   Click the App Launcher (9-dot grid) and search for **Weave**. Navigate to the **Template Builder** tab.
 
 2. **Click `New Template`**  
    The template builder wizard opens at Step 1.
@@ -251,7 +251,7 @@ Click **`</> HTML`** at the top to switch to code mode. Write raw HTML with merg
 
 **Steps — creating a segment:**
 
-1. Open the EC Weave app and go to **Recipient Segments**. Click **New Segment**.
+1. Open the Weave app and go to **Recipient Segments**. Click **New Segment**.
 2. Fill in **Segment Name** (e.g., "Primary Contacts") and optional **Description**.
 3. Add recipient rules — Parent Field or Related Records sources.
 4. **Save**. The segment is now available to select in any template's recipient configuration.
@@ -327,7 +327,7 @@ Click **`</> HTML`** at the top to switch to code mode. Write raw HTML with merg
 > `[Admin]`
 
 > [!INFO]
-> EC Weave can generate a PDF from any template and automatically attach it to the parent record. Use the same Rich Text/HTML builder as emails — images, merge tags, CTA buttons all work. Triggered via Flow or manually from a custom action.
+> Weave can generate a PDF from any template and automatically attach it to the parent record. Use the same Rich Text/HTML builder as emails — images, merge tags, CTA buttons all work. Triggered via Flow or manually from a custom action.
 
 **Setup — Creating a PDF template:**
 
@@ -339,7 +339,7 @@ Click **`</> HTML`** at the top to switch to code mode. Write raw HTML with merg
 
 | Step | What happens |
 |---|---|
-| Template rendered | EC Weave renders the template with live merge tags and query data |
+| Template rendered | Weave renders the template with live merge tags and query data |
 | PDF generated | The HTML output is converted to PDF |
 | File created | A new ContentDocument is created in Salesforce |
 | Attached to record | The PDF is linked via ContentDocumentLink |
@@ -394,7 +394,7 @@ Click **`</> HTML`** at the top to switch to code mode. Write raw HTML with merg
 
 **Steps — creating a brand:**
 
-1. Navigate to the **Brands** tab in the EC Weave app and click **New Brand**.
+1. Navigate to the **Brands** tab in the Weave app and click **New Brand**.
 
 2. Fill in the brand details:
 
@@ -418,7 +418,7 @@ Click **`</> HTML`** at the top to switch to code mode. Write raw HTML with merg
 Click **Generate with AI** on a brand record to auto-generate logo suggestions, color palette, and header/footer HTML from a URL or description of your brand. Includes W×H image sizing and actual brand colors in the preview step.
 
 > [!WARNING]
-> The **Org-Wide Email Address** on the brand must be verified in Salesforce Setup before EC Weave can use it as the From address. Unverified addresses will cause send failures.
+> The **Org-Wide Email Address** on the brand must be verified in Salesforce Setup before Weave can use it as the From address. Unverified addresses will cause send failures.
 
 ---
 
@@ -426,7 +426,7 @@ Click **Generate with AI** on a brand record to auto-generate logo suggestions, 
 
 > `[Admin]`
 
-EC Weave includes a native PIN-based e-signature system for documents sent as PDFs.
+Weave includes a native PIN-based e-signature system for documents sent as PDFs.
 
 **Setup steps:**
 
@@ -460,7 +460,7 @@ EC Weave includes a native PIN-based e-signature system for documents sent as PD
 > `[Admin]`
 
 > [!INFO]
-> EC Weave ships with pre-built buttons for **Opportunity, Account, Contact, Lead, and Case**. For any other object — standard or custom — you create a one-file Quick Action and deploy it.
+> Weave ships with pre-built buttons for **Opportunity, Account, Contact, Lead, and Case**. For any other object — standard or custom — you create a one-file Quick Action and deploy it.
 
 **Pre-built objects — skip to Step 2** if your object is Opportunity, Account, Contact, Lead, or Case.
 
@@ -681,4 +681,4 @@ For the full release history, see [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
-*EC Weave by Evolving Consulting · [End User Guide](Weave_End_User_Guide.md) · [Deployment Guide](Weave_Deployment_Guide.md)*
+*Weave by Atlaz Consulting · [End User Guide](Weave_End_User_Guide.md) · [Deployment Guide](Weave_Deployment_Guide.md)*

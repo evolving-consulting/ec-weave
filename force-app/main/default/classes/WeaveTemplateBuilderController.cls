@@ -141,7 +141,7 @@ public with sharing class WeaveTemplateBuilderController {
         return WeaveBrandService.getBrands();
     }
 
-    @AuraEnabled(cacheable=true)
+    @AuraEnabled
     public static WeaveBuilderDTOs.WeaveBrandDTO loadBrand(Id brandId) {
         return WeaveBrandService.loadBrand(brandId);
     }
