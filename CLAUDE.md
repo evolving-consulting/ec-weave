@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-**EC Weave** — a Salesforce Unlocked Package (package ID `0HoOK00000007Sv0AI`) that enables admins to build dynamic email templates driven by related list data, solving the long-standing Salesforce gap of cross-object merge fields in email templates.
+**Weave** — a Salesforce Unlocked Package (package ID `0HoOK00000007Sv0AI`) that enables admins to build dynamic email templates driven by related list data, solving the long-standing Salesforce gap of cross-object merge fields in email templates.
 
 Default target org alias: `ec-weave-dev` (set in `.sf/config.json`). API version: 66.0.
 

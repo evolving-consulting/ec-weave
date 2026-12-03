@@ -1,4 +1,4 @@
-# EC Weave — Installation
+# Weave — Installation
 
 ## Current Version
 

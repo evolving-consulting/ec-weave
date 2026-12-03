@@ -1,5 +1,5 @@
 ---
-title: EC Weave — End User Guide
+title: Weave — End User Guide
 audience: end-user
 description: Learn how to send personalized, data-rich emails directly from Salesforce records.
 version: 2.0
@@ -15,21 +15,21 @@ sections:
     label: What's New
 ---
 
-# EC Weave — End User Guide
+# Weave — End User Guide
 
-> **For:** Salesforce end users who send emails using EC Weave  
+> **For:** Salesforce end users who send emails using Weave  
 > **Permission set required:** `Weave_User`
 
 ---
 
 ## Getting Started
 
-### What is EC Weave?
+### What is Weave?
 
 > [!INFO]
-> EC Weave lets you send beautifully formatted, data-rich emails directly from any Salesforce record — without leaving the page.
+> Weave lets you send beautifully formatted, data-rich emails directly from any Salesforce record — without leaving the page.
 
-EC Weave solves a classic Salesforce limitation: standard email templates cannot pull in data from related records (line items, contacts, opportunities linked to an account). EC Weave fills that gap.
+Weave solves a classic Salesforce limitation: standard email templates cannot pull in data from related records (line items, contacts, opportunities linked to an account). Weave fills that gap.
 
 | Feature | What it means for you |
 |---|---|
@@ -40,7 +40,7 @@ EC Weave solves a classic Salesforce limitation: standard email templates cannot
 | **Email history** | Sends are logged as Activities on the record so your team stays in sync |
 | **Document PDFs** | Generate and download PDF documents directly from records |
 
-**When to use EC Weave:**
+**When to use Weave:**
 - Sending a proposal, quote, or order confirmation from an Opportunity or Order record
 - Reaching out to a Contact or Lead with a personalized message that includes their account details
 - Scheduling a follow-up email to go out at a specific time
@@ -250,4 +250,4 @@ For the full release history, see [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
-*EC Weave by Evolving Consulting · [Admin Guide](Weave_Admin_Guide.md) · [Deployment Guide](Weave_Deployment_Guide.md)*
+*Weave by Atlaz Consulting · [Admin Guide](Weave_Admin_Guide.md) · [Deployment Guide](Weave_Deployment_Guide.md)*
