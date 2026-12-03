@@ -64,6 +64,18 @@ export const GLOBAL_TAG_GROUPS = [
                 tag: '{{Page.Count}}',
                 label: 'Total pages',
                 hint: 'Only in the Brand’s page-number format — blank elsewhere.'
+            },
+            {
+                key: 'PageHeader',
+                tag: '{{#PageHeader}}{{/PageHeader}}',
+                label: 'Page header block',
+                hint: 'Repeats at the top of every PDF page; sits at the top of the email.'
+            },
+            {
+                key: 'PageFooter',
+                tag: '{{#PageFooter}}{{/PageFooter}}',
+                label: 'Page footer block',
+                hint: 'Repeats at the bottom of every PDF page; sits at the end of the email.'
             }
         ]
     }

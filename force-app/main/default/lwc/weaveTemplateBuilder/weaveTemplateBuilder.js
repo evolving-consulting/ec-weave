@@ -268,6 +268,7 @@ function emptyBrand() {
     pageNumberEnabled: false,
     pageNumberFormat: 'Page {{Page.Number}} of {{Page.Count}}',
     pageNumberPosition: 'Center',
+    headerHeightIn: null, footerHeightIn: null,
     description: '', returnUrl: '', inPersonConsentText: ''
   };
 }
@@ -2720,6 +2721,20 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const field = event.currentTarget.dataset.field;
     const value = event.detail ? event.detail.value : event.target.value;
     this.draftBrand = { ...this.draftBrand, [field]: value };
+  }
+
+  /**
+   * Numeric brand fields. A number input hands back a string, and an empty one hands back ''
+   * — which must become null, not 0, so Apex falls back to the built-in margin reservation.
+   */
+  handleBrandNumberChange(event) {
+    const field = event.currentTarget.dataset.field;
+    const raw = event.detail ? event.detail.value : event.target.value;
+    const parsed = raw === '' || raw === null || raw === undefined ? null : parseFloat(raw);
+    this.draftBrand = {
+      ...this.draftBrand,
+      [field]: parsed === null || isNaN(parsed) ? null : parsed
+    };
   }
 
   handleBrandCheckboxChange(event) {

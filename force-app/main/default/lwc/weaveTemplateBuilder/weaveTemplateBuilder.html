@@ -1608,6 +1608,32 @@
                   </div>
                 </template>
               </div>
+
+              <!-- Repeating page header / footer (PDF / document output) -->
+              <div class="form-section" style="margin-top:24px">
+                <div class="section-label-row">
+                  <span class="section-label">Page Header &amp; Footer</span>
+                </div>
+                <p class="field-hint" style="margin-bottom:10px">
+                  Wrap any part of this brand&rsquo;s header or footer &mdash; or of a template component &mdash;
+                  in &#123;&#123;#PageHeader&#125;&#125;&hellip;&#123;&#123;/PageHeader&#125;&#125; or
+                  &#123;&#123;#PageFooter&#125;&#125;&hellip;&#123;&#123;/PageFooter&#125;&#125; and it repeats on
+                  every page of the PDF instead of flowing with the content. In email it simply sits at the top
+                  or the bottom of the message. The heights below reserve the page margin it lives in.
+                </p>
+                <div class="form-row">
+                  <lightning-input type="number" step="0.05" min="0" max="5"
+                    label="Header height (inches)" value={draftBrand.headerHeightIn}
+                    data-field="headerHeightIn" onchange={handleBrandNumberChange}></lightning-input>
+                  <p class="field-hint">Leave blank for 1.0 in. Too small and body text runs under the header.</p>
+                </div>
+                <div class="form-row">
+                  <lightning-input type="number" step="0.05" min="0" max="5"
+                    label="Footer height (inches)" value={draftBrand.footerHeightIn}
+                    data-field="footerHeightIn" onchange={handleBrandNumberChange}></lightning-input>
+                  <p class="field-hint">Leave blank for 0.75 in.</p>
+                </div>
+              </div>
             </div>
           </template>
 

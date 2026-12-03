@@ -56,6 +56,11 @@ public with sharing class WeaveEmailTemplateRenderer {
                         + (footerHtml == null ? '' : footerHtml)
                         + brandFooter;
 
+        // Lift any {{#PageHeader}} / {{#PageFooter}} blocks out of the flow and re-emit them as
+        // pinned divs — header first, footer last. In email they are plain blocks in the right
+        // order; in PDF, WeavePdfService pins them to the page margins so they repeat per page.
+        fullHtml = WeavePageFurniture.assemble(WeavePageFurniture.extract(fullHtml));
+
         // Strip {{#Signers}} block in preview/email contexts (no signer data available)
         fullHtml = resolveSignerBlock(fullHtml, null);
 
@@ -1409,9 +1414,18 @@ public with sharing class WeaveEmailTemplateRenderer {
         Weave_Brand__c brand = activeBrand;
         String brandHeader = brand != null ? resolveBrandMergeTags(brand.Header_HTML__c, brand) : '';
         String brandFooter = brand != null ? resolveBrandMergeTags(brand.Footer_HTML__c, brand) : '';
-        String headerDiv = String.isNotBlank(brandHeader) ? '<div class="weave-pdf-header">' + brandHeader + '</div>' : '';
-        String footerDiv = String.isNotBlank(brandFooter) ? '<div class="weave-pdf-footer">' + brandFooter + '</div>' : '';
-        String fullHtml = headerDiv + footerDiv + canvasHtml;
+
+        // On a canvas template the brand header/footer are page furniture by definition — the
+        // canvas pages are absolutely positioned and edge-to-edge, so anything left in the flow
+        // would push them off the page boundary. Any {{#PageHeader}} / {{#PageFooter}} blocks the
+        // author wrote inside a canvas component join them.
+        WeavePageFurniture.Parts authored = WeavePageFurniture.extract(canvasHtml);
+        WeavePageFurniture.Parts parts = new WeavePageFurniture.Parts(
+            authored.body,
+            brandHeader + authored.header,
+            brandFooter + authored.footer
+        );
+        String fullHtml = WeavePageFurniture.assemble(parts);
 
         String subject  = String.isNotBlank(template.Subject_Template__c)
             ? GenericMergeFieldResolver.resolveTemplate(template.Subject_Template__c, buildContext(parentRecord, template.Parent_Object_API_Name__c))
