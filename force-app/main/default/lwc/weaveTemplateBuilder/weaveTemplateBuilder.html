@@ -1394,6 +1394,16 @@
                   field-level-help="Signers are redirected here after completing an e-signature that uses this brand. Must start with https://. Leave blank to stay on the thank-you page."
                   placeholder="https://yourcompany.com/thank-you"></lightning-input>
               </div>
+              <div class="form-row">
+                <lightning-textarea
+                  label="In-Person Consent Text (e-signature)"
+                  value={draftBrand.inPersonConsentText}
+                  data-field="inPersonConsentText"
+                  onchange={handleBrandFieldChange}
+                  max-length="2000"
+                  field-level-help="Shown on the signing page to a signer who signs in person on the sender's device, and quoted on the Certificate of Completion. In-person signers never get the emailed invitation that normally carries this disclosure. Leave blank to use Weave's built-in ESIGN/UETA wording."
+                  placeholder="Leave blank to use Weave's built-in wording."></lightning-textarea>
+              </div>
             </div>
           </template>
 

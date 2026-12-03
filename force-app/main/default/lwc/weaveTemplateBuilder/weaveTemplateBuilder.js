@@ -230,7 +230,7 @@ function emptyBrand() {
     unsubscribeUrl: '', unsubscribeLabel: 'Unsubscribe',
     headerHtml: '', headerEditorMode: 'Visual',
     footerHtml: '', footerEditorMode: 'Visual',
-    description: '', returnUrl: ''
+    description: '', returnUrl: '', inPersonConsentText: ''
   };
 }
 
