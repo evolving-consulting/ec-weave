@@ -510,7 +510,7 @@ Generate the complete HTML template now.`;
 
     handleModeChange(event) {
         if (this.mode === 'richtext') {
-            const lirt = this.template.querySelector('lightning-input-rich-text');
+            const lirt = this.template.querySelector('c-weave-rich-text-editor');
             if (lirt) this.htmlContent = lirt.value || this.htmlContent;
         }
         this.mode = event.currentTarget.dataset.mode;
@@ -603,12 +603,6 @@ Generate the complete HTML template now.`;
         const widthAttr = w > 0 ? ` width="${w}"` : '';
         const heightAttr = h > 0 ? ` height="${h}"` : '';
         const snippet = `<img src="${url}" alt=""${widthAttr}${heightAttr} style="${style}" />`;
-        // Always switch to HTML mode — the rich text editor sanitizes img attributes on any interaction
-        if (this.mode === 'richtext') {
-            const lirt = this.template.querySelector('lightning-input-rich-text');
-            if (lirt) this.htmlContent = lirt.value || this.htmlContent;
-            this.mode = 'html';
-        }
         this._appendHtml(snippet);
         this.handleInsertImageClose();
     }
@@ -1219,7 +1213,7 @@ Generate the complete HTML template now.`;
     }
 
     _appendHtml(snippet) {
-        const lirt = this.template.querySelector('lightning-input-rich-text');
+        const lirt = this.template.querySelector('c-weave-rich-text-editor');
         const current = (lirt ? lirt.value : null) ?? this.htmlContent ?? '';
         this.htmlContent = current + snippet;
         this._emitHtmlChanged();

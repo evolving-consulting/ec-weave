@@ -1,0 +1,109 @@
+:host {
+    display: block;
+    --weave-ink: #0f1d2e;
+    --weave-ink-2: #33445a;
+    --weave-muted: #5b6270;
+    --weave-line: #d9dedf;
+    --weave-paper-2: #e6e9ea;
+    --weave-card: #fbfcfc;
+    --weave-accent: #2a48c4;
+    --weave-accent-light: #3b5ae6;
+    --weave-focus: #2f6fe0;
+    --weave-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.rte {
+    font-family: var(--weave-font-body);
+}
+
+.rte-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--weave-ink-2);
+    margin-bottom: 4px;
+}
+
+.rte-required {
+    color: #991b1b;
+    text-decoration: none;
+    margin-right: 2px;
+}
+
+.rte-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    background: var(--weave-paper-2);
+    border: 1px solid var(--weave-line);
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+}
+
+.rte-tool {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1.5px solid var(--weave-line);
+    background: var(--weave-card);
+    color: var(--weave-ink);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.rte-tool:hover {
+    border-color: var(--weave-accent-light);
+    color: var(--weave-accent);
+}
+
+.rte-tool:focus-visible {
+    outline: 3px solid var(--weave-focus);
+    outline-offset: 3px;
+}
+
+.rte-tool:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.rte-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--weave-line);
+    margin: 0 4px;
+}
+
+.rte-editor {
+    min-height: 220px;
+    max-height: 560px;
+    overflow: auto;
+    padding: 12px 14px;
+    background: #fff;
+    color: var(--weave-ink);
+    font-size: 13px;
+    line-height: 1.5;
+    border: 1px solid var(--weave-line);
+    border-radius: 0 0 10px 10px;
+    outline: none;
+    word-break: break-word;
+}
+
+.rte-editor:focus {
+    box-shadow: 0 0 0 3px rgba(47, 111, 224, 0.25);
+    border-color: var(--weave-focus);
+}
+
+.rte-editor:empty::before {
+    content: attr(data-placeholder);
+    color: var(--weave-muted);
+    pointer-events: none;
+}
+
+.rte_disabled .rte-editor {
+    background: var(--weave-paper-2);
+    color: var(--weave-muted);
+    cursor: not-allowed;
+}

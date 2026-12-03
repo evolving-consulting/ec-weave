@@ -226,7 +226,7 @@ export default class WeaveSignatureSettings extends LightningElement {
 
   handleInsertToken(evt) {
     const token = evt.currentTarget.dataset.token;
-    const richText = this.template.querySelector('lightning-input-rich-text');
+    const richText = this.template.querySelector('c-weave-rich-text-editor');
     if (richText) {
       richText.setRangeText(token);
     } else {
