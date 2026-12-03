@@ -229,3 +229,94 @@ describe('c-weave-canvas-designer table insert', () => {
         expect(html).not.toContain('colspan="3"');
     });
 });
+
+describe('c-weave-canvas-designer query reference modal', () => {
+    /** Opens the Queries & Tags modal and returns the reference <pre> text. */
+    async function openQueryRef(el) {
+        const btn = [...el.shadowRoot.querySelectorAll('button')].find((b) =>
+            b.textContent.includes('Queries & Tags')
+        );
+        btn.click();
+        await Promise.resolve();
+    }
+
+    function refText(el) {
+        return el.shadowRoot.querySelector('.ai-prompt-text').textContent;
+    }
+
+    it('lists each query with its SOQL and section tag', async () => {
+        const el = build();
+        await openQueryRef(el);
+
+        expect(el.shadowRoot.querySelectorAll('.qref-card')).toHaveLength(1);
+        expect(el.shadowRoot.querySelector('.qref-soql').textContent).toContain(
+            'SELECT Id, OrderNumber, Total__c FROM Order'
+        );
+
+        const text = refText(el);
+        expect(text).toContain('{{Section.Order}}');
+        expect(text).toContain('{{OrderNumber}}');
+    });
+
+    it('adds Agg tags to the reference when a column total is chosen', async () => {
+        const el = build();
+        await openQueryRef(el);
+
+        const aggSelect = [...el.shadowRoot.querySelectorAll('.col-agg-select')].find(
+            (c) => c.dataset.field === 'Total__c'
+        );
+        fireChange(aggSelect, 'SUM');
+        await Promise.resolve();
+
+        expect(refText(el)).toContain('{{Agg.Order.SUM.Total__c}}');
+    });
+
+    it('documents the group heading row when a group field is chosen', async () => {
+        const el = build();
+        await openQueryRef(el);
+
+        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
+        await Promise.resolve();
+
+        const text = refText(el);
+        expect(text).toContain('data-weave-group="OrderNumber"');
+        expect(text).toContain('Grouping: by OrderNumber');
+    });
+
+    it('adds GroupAgg subtotal tags when subtotals and a total are both on', async () => {
+        const el = build();
+        await openQueryRef(el);
+
+        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
+        await Promise.resolve();
+
+        const aggSelect = [...el.shadowRoot.querySelectorAll('.col-agg-select')].find(
+            (c) => c.dataset.field === 'Total__c'
+        );
+        fireChange(aggSelect, 'SUM');
+        await Promise.resolve();
+
+        const subtotal = el.shadowRoot.querySelector('.merge-group-subtotal-input');
+        subtotal.checked = true;
+        subtotal.dispatchEvent(new CustomEvent('change'));
+        await Promise.resolve();
+
+        const text = refText(el);
+        expect(text).toContain('{{GroupAgg.Order.SUM.Total__c}}');
+        expect(text).toContain('data-weave-group-total');
+    });
+
+    it('drops a column from the reference when it is unticked', async () => {
+        const el = build();
+        await openQueryRef(el);
+
+        const toggle = [...el.shadowRoot.querySelectorAll('.col-include-label input')].find(
+            (i) => i.dataset.field === 'OrderNumber'
+        );
+        toggle.checked = false;
+        toggle.dispatchEvent(new CustomEvent('change'));
+        await Promise.resolve();
+
+        expect(refText(el)).not.toContain('{{OrderNumber}}');
+    });
+});

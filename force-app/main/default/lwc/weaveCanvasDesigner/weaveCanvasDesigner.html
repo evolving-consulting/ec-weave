@@ -12,8 +12,8 @@
         </button>
       </div>
       <div class="toolbar-actions">
-        <button class="btn-copy-queries" onclick={handleCopyQueries} title="Copy every configured query, its SOQL and the exact merge tags Weave expects">
-          &#10697;&nbsp;Copy Queries
+        <button class="btn-copy-queries" onclick={handleOpenQueryRef} title="Preview every configured query, pick grouping and totals, then copy the exact merge tags Weave expects">
+          &#10697;&nbsp;Queries &amp; Tags
         </button>
         <button class="btn-generate-ai" onclick={handleOpenAiModal}>
           ✦ Generate with AI
@@ -968,6 +968,144 @@
                 <template if:true={promptCopied}>&#x2713;&nbsp;Copied!</template>
               </button>
             </template>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- Query Reference Modal -->
+    <template if:true={showQueryRef}>
+      <div class="ai-modal-backdrop" onclick={handleQrefBackdropClick}>
+        <div class="ai-modal" onclick={handleQrefInnerClick}>
+          <div class="ai-modal-header">
+            <div>
+              <span class="ai-modal-eyebrow">REFERENCE</span>
+              <p class="ai-modal-title">Queries &amp; Merge Tags</p>
+            </div>
+            <button class="edit-panel-close ai-modal-close" onclick={handleCloseQueryRef}>&#x2715;</button>
+          </div>
+
+          <div class="ai-modal-body">
+            <p class="field-hint">Every query on this template, with the exact tags the
+              renderer expects. Pick grouping and totals below &mdash; the reference and the
+              ready-to-paste HTML update as you go.</p>
+
+            <template if:false={hasQrefConfigs}>
+              <p class="field-hint">No queries configured yet. Add them on the Queries tab.</p>
+            </template>
+
+            <template for:each={qrefConfigs} for:item="qc">
+              <div key={qc.queryId} class="qref-card">
+                <div class="qref-card-head">
+                  <span class="qref-card-name">{qc.queryName}</span>
+                  <span class="qref-card-badge">{qc.badge}</span>
+                </div>
+                <pre class="qref-soql">{qc.soql}</pre>
+
+                <template if:true={qc.canBeTable}>
+                  <div class="column-config-section">
+                    <p class="column-config-label">Group Rows</p>
+                    <p class="field-hint">Group the rows by a field, and optionally print that
+                      value as a heading above each block.</p>
+                    <div class="group-config-row">
+                      <lightning-combobox
+                        label=""
+                        value={qc.groupField}
+                        options={qc.groupFieldOptions}
+                        data-qid={qc.queryId}
+                        onchange={handleQrefGroupFieldChange}
+                        variant="label-hidden"
+                        class="merge-group-select"
+                      ></lightning-combobox>
+                      <label class="merge-group-show-label">
+                        <input
+                          type="checkbox"
+                          checked={qc.groupShowName}
+                          disabled={qc.noGroupField}
+                          data-qid={qc.queryId}
+                          onchange={handleQrefGroupShowChange}
+                          class="merge-group-show-input"
+                        />
+                        <span>Show group name</span>
+                      </label>
+                      <label class="merge-group-show-label">
+                        <input
+                          type="checkbox"
+                          checked={qc.groupSubtotal}
+                          disabled={qc.noGroupField}
+                          data-qid={qc.queryId}
+                          onchange={handleQrefGroupSubtotalChange}
+                          class="merge-group-subtotal-input"
+                        />
+                        <span>Subtotal each group</span>
+                      </label>
+                    </div>
+                    <p class="field-hint">Subtotals use the same per-column totals you pick
+                      below, computed over each group's own rows.</p>
+                  </div>
+
+                  <div class="column-config-section">
+                    <p class="column-config-label">Configure Columns</p>
+                    <p class="field-hint">Pick a total to add a footer row with that column's
+                      Sum, Average, Min, Max or Count.</p>
+                    <div class="column-config-list">
+                      <template for:each={qc.columns} for:item="col" for:index="idx">
+                        <div key={col.field} class="column-config-row">
+                          <label class="col-include-label">
+                            <input type="checkbox" checked={col.selected} data-qid={qc.queryId}
+                              data-field={col.field} onchange={handleQrefColToggle} />
+                          </label>
+                          <span class="col-field-name">{col.field}</span>
+                          <lightning-input
+                            label=""
+                            value={col.header}
+                            data-qid={qc.queryId}
+                            data-field={col.field}
+                            onchange={handleQrefColHeaderChange}
+                            variant="label-hidden"
+                            placeholder={col.field}
+                            class="col-header-input"
+                          ></lightning-input>
+                          <lightning-combobox
+                            label=""
+                            value={col.agg}
+                            options={aggOptions}
+                            data-qid={qc.queryId}
+                            data-field={col.field}
+                            onchange={handleQrefColAggChange}
+                            variant="label-hidden"
+                            class="col-agg-select"
+                          ></lightning-combobox>
+                          <div class="col-order-btns">
+                            <button class="col-order-btn" data-qid={qc.queryId} data-idx={idx}
+                              data-dir="up" onclick={handleQrefColMove}
+                              disabled={col.isFirst}>&#9650;</button>
+                            <button class="col-order-btn" data-qid={qc.queryId} data-idx={idx}
+                              data-dir="down" onclick={handleQrefColMove}
+                              disabled={col.isLast}>&#9660;</button>
+                          </div>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+
+                <template if:false={qc.canBeTable}>
+                  <p class="field-hint">{qc.singleHint}</p>
+                </template>
+              </div>
+            </template>
+
+            <div class="ai-section-heading ai-section-heading_prompt">
+              <span class="ai-section-label">Ready-to-copy reference</span>
+              <button class="ai-copy-btn" onclick={handleCopyQueries}>&#x2398;&nbsp;Copy</button>
+            </div>
+            <pre class="ai-prompt-text">{queryReferenceText}</pre>
+          </div>
+
+          <div class="ai-modal-footer">
+            <button class="btn-cancel" onclick={handleCloseQueryRef}>Close</button>
+            <button class="ai-copy-btn" onclick={handleCopyQueries}>&#x2398;&nbsp;Copy Reference</button>
           </div>
         </div>
       </div>

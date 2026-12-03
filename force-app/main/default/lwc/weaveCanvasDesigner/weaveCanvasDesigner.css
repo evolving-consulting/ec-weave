@@ -609,6 +609,54 @@
     color: #fff;
 }
 
+/* ── Query reference modal ──────────────────────────────────────────────── */
+
+.qref-card {
+    border: 1px solid var(--weave-line, #d9dedf);
+    border-radius: 14px;
+    background: var(--weave-card, #fbfcfc);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+}
+
+.qref-card-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+
+.qref-card-name {
+    font-family: var(--weave-font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--weave-ink, #0f1d2e);
+}
+
+.qref-card-badge {
+    background: var(--weave-paper-2, #e6e9ea);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--weave-muted, #5b6270);
+}
+
+.qref-soql {
+    background: var(--weave-paper, #f2f4f4);
+    border: 1px solid var(--weave-line, #d9dedf);
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin: 0 0 10px;
+    font-family: 'SFMono-Regular', Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--weave-ink-2, #33445a);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
 /* ── HTML Mode ──────────────────────────────────────────────────────────── */
 
 .html-editor-block {

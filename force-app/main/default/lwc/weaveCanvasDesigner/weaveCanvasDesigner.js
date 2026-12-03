@@ -203,6 +203,8 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @track aiConditionals = [];
     @track aiCondTagSearch = '';
     @track promptCopied = false;
+    @track showQueryRef = false;
+    @track qrefConfigs = [];
     @track aiBrandConfig = { primaryColor: '', secondaryColor: '', headerDescription: '', footerDescription: '', logoUrl: '' };
     @track showAiBrandLogoPicker = false;
 
@@ -420,85 +422,122 @@ export default class WeaveCanvasDesigner extends LightningElement {
 
     // ── AI prompt computed ────────────────────────────────────────────────────
 
+    get hasQrefConfigs() { return this.qrefConfigs.length > 0; }
+
     /**
-     * Plain-text reference of every query on this template: object, relationship,
-     * the stored SOQL, and the exact merge tags the renderer expects for each field.
-     * This is what the Copy Queries button puts on the clipboard.
+     * Plain-text reference of every query on this template: object, relationship, the
+     * stored SOQL, the exact merge tags the renderer expects, and — for child lists — the
+     * ready-to-paste table HTML for the grouping and totals chosen in the modal.
      */
     get queryReferenceText() {
         const t = this._draftTemplate || {};
-        const parentObj = t.parentObjectApiName || '';
-        const queries = t.queries || [];
         const out = [];
 
         out.push(`WEAVE QUERY REFERENCE \u2014 ${t.name || 'Untitled template'}`);
-        out.push(`Parent object: ${parentObj || '(not set)'}`);
+        out.push(`Parent object: ${t.parentObjectApiName || '(not set)'}`);
         out.push('');
         out.push('PARENT RECORD FIELDS \u2014 usable anywhere in the body:');
         const pFields = this.parentFields || [];
         if (pFields.length) {
-            pFields.forEach(f => out.push(`  {{Parent.${f.value}}}${f.label && f.label !== f.value ? '   // ' + f.label : ''}`));
+            pFields.forEach(f => out.push(
+                `  {{Parent.${f.value}}}${f.label && f.label !== f.value ? '   // ' + f.label : ''}`
+            ));
         } else {
             out.push('  (no parent fields loaded)');
         }
 
-        if (!queries.length) {
+        if (!this.qrefConfigs.length) {
             out.push('');
             out.push('QUERIES: none configured on this template.');
             return out.join('\n');
         }
 
-        queries.forEach(q => {
-            const apiName = q.queryApiName || q.name;
-            const isParentRec = q.relationshipType === 'self'
-                || apiName === 'ParentRecord'
-                || (parentObj && q.soqlObject === parentObj);
-            const isSingle = isParentRec || q.relationshipType === 'up';
-            const prefix = isParentRec ? 'Parent' : apiName;
-            const fields = extractSoqlFields(q.soqlQuery || '');
-
+        this.qrefConfigs.forEach(qc => {
             out.push('');
-            out.push('\u2500'.repeat(60));
-            out.push(`QUERY: ${q.name}`);
-            out.push(`  API name:     ${apiName}`);
-            out.push(`  Object:       ${q.soqlObject || '(not set)'}`);
-            out.push(`  Relationship: ${q.relationshipType || '(not set)'}${isSingle ? '  (single record)' : '  (child list \u2014 repeats)'}`);
-            if (q.parentLookupField) out.push(`  Parent lookup field: ${q.parentLookupField}`);
-            if (q.parentQueryLocalKey) out.push(`  Nested under query: ${q.parentQueryLocalKey}`);
-            out.push(`  SOQL: ${q.soqlQuery || '(not set)'}`);
+            out.push('\u2500'.repeat(64));
+            out.push(`QUERY: ${qc.queryName}`);
+            out.push(`  API name:     ${qc.queryId}`);
+            out.push(`  Object:       ${qc.soqlObject || '(not set)'}`);
+            out.push(`  Relationship: ${qc.relationshipType || '(not set)'}${qc.isSingle ? '  (single record)' : '  (child list \u2014 repeats)'}`);
+            if (qc.parentLookupField) out.push(`  Parent lookup field: ${qc.parentLookupField}`);
+            out.push(`  SOQL: ${qc.soql}`);
             out.push('');
 
-            if (!fields.length) {
+            if (!qc.fields.length) {
                 out.push('  (no fields found in this query\u2019s SELECT clause)');
                 return;
             }
 
-            if (isSingle) {
+            if (qc.isSingle) {
                 out.push('  Field tags \u2014 use directly anywhere in the body:');
-                fields.forEach(f => out.push(`    {{${prefix}.${f}}}`));
+                qc.fields.forEach(f => out.push(`    {{${qc.prefix}.${f}}}`));
+                return;
+            }
+
+            const cols = (qc.columns || []).filter(c => c.selected);
+            const aggCols = cols.filter(c => c.agg && c.agg !== 'none');
+
+            out.push(`  Section tag: {{Section.${qc.queryId}}}`);
+            out.push('    Place it immediately before the repeating <tr>\u2026</tr> (or block).');
+            out.push('    The renderer repeats that markup once per row and removes the tag.');
+            out.push('');
+            out.push('  Field tags INSIDE the repeating row \u2014 no prefix:');
+            cols.forEach(c => out.push(
+                `    {{${c.field}}}${c.header && c.header !== c.field ? '   // column "' + c.header + '"' : ''}`
+            ));
+
+            if (aggCols.length) {
+                out.push('');
+                out.push('  Grand totals \u2014 use OUTSIDE the repeating row (e.g. in <tfoot>):');
+                aggCols.forEach(c => out.push(`    {{Agg.${qc.queryId}.${c.agg}.${c.field}}}`));
+                out.push(`    {{Agg.${qc.queryId}.COUNT}}    // row count`);
             } else {
-                out.push(`  Section tag: {{Section.${apiName}}}`);
-                out.push('    Place it immediately before the repeating <tr>\u2026</tr> (or block).');
-                out.push('    The renderer repeats that markup once per row and removes the tag.');
                 out.push('');
-                out.push('  Field tags INSIDE the repeating row \u2014 no prefix:');
-                fields.forEach(f => out.push(`    {{${f}}}`));
+                out.push(`  Grand totals: none selected. Format is {{Agg.${qc.queryId}.SUM|AVG|MIN|MAX.Field}},`);
+                out.push(`    or {{Agg.${qc.queryId}.COUNT}} for the row count.`);
+            }
+
+            out.push('');
+            if (qc.groupField) {
+                out.push(`  Grouping: by ${qc.groupField}.`);
+                if (qc.groupShowName) {
+                    out.push(`    Heading row: <tr data-weave-group="${qc.groupField}"> with one full-width`);
+                    out.push(`    <td> holding {{${qc.groupField}}}, placed directly after {{Section.${qc.queryId}}}.`);
+                } else {
+                    out.push(`    No heading row \u2014 put data-weave-group="${qc.groupField}" on the repeating <tr> itself.`);
+                }
+                if (qc.groupSubtotal) {
+                    if (aggCols.length) {
+                        out.push('    Per-group subtotals in a <tr data-weave-group-total> row after the data row:');
+                        aggCols.forEach(c => out.push(`      {{GroupAgg.${qc.queryId}.${c.agg}.${c.field}}}`));
+                    } else {
+                        out.push('    Subtotals requested, but no column has a total selected \u2014 pick one above.');
+                    }
+                }
+            } else {
+                out.push('  Grouping: none. Add data-weave-group="FieldApiName" to the repeating <tr> to group,');
+                out.push('    and <tr data-weave-group-total> with {{GroupAgg.Query.FN.Field}} tags for subtotals.');
+            }
+
+            if (cols.length) {
                 out.push('');
-                out.push('  Totals \u2014 use OUTSIDE the repeating row (e.g. in <tfoot>):');
-                fields.forEach(f => out.push(`    {{Agg.${apiName}.SUM.${f}}}    // also AVG / MIN / MAX`));
-                out.push(`    {{Agg.${apiName}.COUNT}}    // row count`);
-                out.push('');
-                out.push(`  Grouping: add data-weave-group="FieldApiName" to the repeating <tr>, or to a`);
-                out.push(`    header <tr> placed directly after {{Section.${apiName}}} to print the group value.`);
+                out.push('  Ready-to-paste HTML:');
+                out.push(buildSectionTableHtml(qc.queryId, cols, {
+                    field: qc.groupField,
+                    showName: qc.groupShowName,
+                    subtotal: qc.groupSubtotal
+                }));
             }
         });
 
         const galleries = (t.imageSources || []).filter(g => g.imageApiName);
         if (galleries.length) {
             out.push('');
-            out.push('\u2500'.repeat(60));
+            out.push('\u2500'.repeat(64));
             out.push('RECORD IMAGE GALLERIES \u2014 put the tag on its own line:');
-            galleries.forEach(g => out.push(`  {{Images.${g.imageApiName}}}   // ${g.imageSource || ''} ${g.imageLayout || ''}`.trimEnd()));
+            galleries.forEach(g => out.push(
+                `  {{Images.${g.imageApiName}}}   // ${g.imageSource || ''} ${g.imageLayout || ''}`.trimEnd()
+            ));
         }
 
         return out.join('\n');
@@ -1376,6 +1415,118 @@ Generate the complete HTML template now.`;
 
     handleToggleSfRules() {
         this.sfRulesExpanded = !this.sfRulesExpanded;
+    }
+
+    // \u2500\u2500 Query reference modal \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+
+    handleOpenQueryRef() {
+        const t = this._draftTemplate || {};
+        const parentObj = t.parentObjectApiName || '';
+        this.qrefConfigs = (t.queries || []).map(q => {
+            const apiName = q.queryApiName || q.name;
+            const isParentRec = q.relationshipType === 'self'
+                || apiName === 'ParentRecord'
+                || (parentObj && q.soqlObject === parentObj);
+            const isSingle = isParentRec || q.relationshipType === 'up';
+            const fields = extractSoqlFields(q.soqlQuery || '');
+            const columns = buildMergeColumns(fields);
+            return {
+                queryId: apiName,
+                queryName: q.name,
+                soqlObject: q.soqlObject || '',
+                relationshipType: q.relationshipType || '',
+                parentLookupField: q.parentLookupField || '',
+                soql: q.soqlQuery || '(no SOQL stored)',
+                badge: `${q.soqlObject || '?'} \u00b7 ${isSingle ? 'single record' : 'child list'}`,
+                prefix: isParentRec ? 'Parent' : apiName,
+                isSingle,
+                canBeTable: !isSingle && columns.length > 0,
+                singleHint: isSingle
+                    ? 'Single record \u2014 its fields merge directly, so there is nothing to group or total.'
+                    : 'No fields found in this query\u2019s SELECT clause.',
+                fields,
+                columns,
+                groupField: NO_GROUP,
+                groupShowName: true,
+                groupSubtotal: false,
+                noGroupField: true,
+                groupFieldOptions: buildGroupFieldOptions(columns)
+            };
+        });
+        this.showQueryRef = true;
+    }
+
+    handleCloseQueryRef() {
+        this.showQueryRef = false;
+    }
+
+    handleQrefBackdropClick() {
+        this.showQueryRef = false;
+    }
+
+    handleQrefInnerClick(event) {
+        event.stopPropagation();
+    }
+
+    /** Applies mutator to the config whose queryId matches the event's data-qid. */
+    _updateQref(event, mutator) {
+        const qid = event.target.dataset.qid;
+        this.qrefConfigs = this.qrefConfigs.map(qc => (qc.queryId === qid ? mutator(qc) : qc));
+    }
+
+    _updateQrefColumns(event, mutator) {
+        const field = event.target.dataset.field;
+        this._updateQref(event, qc => ({
+            ...qc,
+            columns: qc.columns.map(c => (c.field === field ? mutator(c) : c))
+        }));
+    }
+
+    handleQrefGroupFieldChange(event) {
+        const value = event.detail.value;
+        this._updateQref(event, qc => ({
+            ...qc,
+            groupField: value,
+            noGroupField: !value,
+            groupSubtotal: value ? qc.groupSubtotal : false
+        }));
+    }
+
+    handleQrefGroupShowChange(event) {
+        const checked = event.target.checked;
+        this._updateQref(event, qc => ({ ...qc, groupShowName: checked }));
+    }
+
+    handleQrefGroupSubtotalChange(event) {
+        const checked = event.target.checked;
+        this._updateQref(event, qc => ({ ...qc, groupSubtotal: checked }));
+    }
+
+    handleQrefColToggle(event) {
+        const checked = event.target.checked;
+        this._updateQrefColumns(event, c => ({ ...c, selected: checked }));
+    }
+
+    handleQrefColHeaderChange(event) {
+        const value = event.target.value;
+        this._updateQrefColumns(event, c => ({ ...c, header: value }));
+    }
+
+    handleQrefColAggChange(event) {
+        const value = event.detail.value;
+        this._updateQrefColumns(event, c => ({ ...c, agg: value }));
+    }
+
+    handleQrefColMove(event) {
+        const idx = parseInt(event.target.dataset.idx, 10);
+        const dir = event.target.dataset.dir;
+        const target = dir === 'up' ? idx - 1 : idx + 1;
+        this._updateQref(event, qc => {
+            if (target < 0 || target >= qc.columns.length) return qc;
+            const cols = [...qc.columns];
+            [cols[idx], cols[target]] = [cols[target], cols[idx]];
+            return { ...qc, columns: recomputeFirstLast(cols) };
+        });
     }
 
     handleCopyQueries() {
