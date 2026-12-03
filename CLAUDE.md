@@ -100,6 +100,8 @@ The older `Email_Template_*__c` objects are legacy and not used by the Weave lay
 | `weaveEmailComposer` | End-user runtime: select template → recipients → preview → send / schedule |
 | `weaveBuilderComponentCard` | Reusable card UI for individual template components in the builder |
 | `weaveBuilderQueryEditor` | UI for configuring the SOQL queries attached to components |
+| `weaveSignatureStatus` | Record page: signature requests for the record, with cancel |
+| `weaveScheduledSends` | Record page: scheduled emails for the record, with cancel (Weave_User sees their own) |
 | `dceTemplateBuilder` | Legacy builder (do not extend) |
 | `genericEmailTemplateComposer` | Legacy composer (do not extend) |
 | `dceBuilderSectionCard`, `dceBuilderQueryConfig` | Legacy sub-components |
@@ -373,26 +375,23 @@ Grants full configuration rights. Assign to users who build and manage templates
 | App `Weave` | Visible |
 | Builder tab (`weaveTemplateBuilder`) | Visible |
 
-### `Weave_User` — end user / email sender
+### `Weave_User` — end user / sender
 
-Read-only on all configuration objects. Can create send records and scheduled sends. No access to the builder app. Assign to anyone who sends emails via Weave.
+Can do everything at runtime: send emails, schedule emails, generate documents and packets, create public links, send and cancel signature requests (from the UI or from Flow). The only thing it cannot do is open the Weave Builder or change configuration. Assign to anyone who sends through Weave.
 
 | Object | Access |
 |---|---|
-| `Weave_Template_Config__c` | Read + View All |
-| `Weave_Template_Component__c` | Read + View All |
-| `Weave_Template_Query__c` | Read + View All |
-| `Weave_Template_Recipient__c` | Read + View All |
-| `Weave_Template_Action__c` | Read + View All |
-| `Weave_Template_Attachment__c` | Read + View All |
-| `Weave_Brand__c` | Read + View All |
-| `Weave_Recipient_Segment__c` | Read + View All |
-| `Weave_Scheduled_Send__c` | Create + Read (own records only) |
-| `Weave_Send_Log__c` | Create + Read (own records only) |
-| All fields on above objects | Read-only (not editable) |
-| Custom permission `Weave_Manage_Templates` | **Not granted** |
+| Configuration objects (`Weave_Template_*__c`, `Weave_Brand__c`, `Weave_Recipient_Segment__c`, `Weave_Document_Packet__c`, `Weave_Packet_Item__c`, `Weave_Signature_Config__c`, `Weave_Signature_Email_Template__c`, `Weave_Signature_Form_Field__c`) | Read + View All; fields read-only |
+| `Weave_Signature_Request__c`, `Weave_Signer__c`, `Weave_Signature_Placement__c` | Create + Read + Edit + View All; all fields editable |
+| `Weave_Scheduled_Send__c` | Create + Read + Edit (own records, so they can cancel); all fields editable |
+| `Weave_Send_Log__c` | Create + Read (own records); all fields editable |
+| Apex classes | Runtime controllers (`WeaveEmailTemplateController`, `WeavePdfController`, `WeavePacketController`, `WeaveSignatureAuraController`, `WeaveRecipientSegmentController`, `WeaveLicenseController`) and the Flow actions (`WeaveSendEmailAction`, `WeaveGeneratePdfAction`, `WeaveGeneratePacketAction`, `WeaveCreatePublicLinkAction`, `WeaveCreateSignatureRequestAction`, `WeaveCancelSignatureAction`) |
+| `WeaveTemplateBuilderController`, `WeaveScheduleBulkDocumentAction` | **Not granted** (builder / bulk only) |
+| Custom permissions `Weave_Manage_Templates`, `DCE_Bulk_Send` | **Not granted** |
 | App `Weave` | Visible |
 | Builder tab (`weaveTemplateBuilder`) | **Not visible** |
-| Send Log tab (`Weave_Send_Log__c`) | Visible |
+| Send Log + Scheduled Send tabs | Visible |
 
-**Rule of thumb**: if a field or object is part of template configuration (how an email is built), `Weave_User` gets read-only. If it's a runtime record created during sending (logs, scheduled sends), `Weave_User` gets create + read on their own records only.
+`WeaveUserAccessTest` runs as a Standard User with only `Weave_User` and must keep passing.
+
+**Rule of thumb**: if a field or object is part of configuration (how an email/document is built), `Weave_User` gets read-only. If it's a runtime record created while sending (signature requests, signers, placements, scheduled sends, logs), `Weave_User` gets create + read and edit on every field. When you add a field to a runtime object, add it to `Weave_User` as editable; when you add a Flow action or runtime `@AuraEnabled` class, grant it to both permission sets.

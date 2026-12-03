@@ -93,6 +93,9 @@ public without sharing class WeaveScheduledEmailExecutor implements Schedulable 
         if (String.isNotBlank(payload.orgWideEmailAddressId)) {
             msg.setOrgWideEmailAddressId((Id) payload.orgWideEmailAddressId);
         }
+        if (String.isNotBlank(payload.replyTo)) {
+            msg.setReplyTo(payload.replyTo);
+        }
         return msg;
     }
 

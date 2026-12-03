@@ -269,22 +269,7 @@ public with sharing class WeaveTemplateBuilderController {
     @AuraEnabled
     public static void cancelScheduledSend(Id scheduledSendId) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
-        if (scheduledSendId == null) throw new AuraHandledException('Scheduled send ID is required.');
-        List<Weave_Scheduled_Send__c> rows = [
-            SELECT Id, Job_Name__c, Status__c FROM Weave_Scheduled_Send__c
-            WHERE Id = :scheduledSendId WITH USER_MODE LIMIT 1
-        ];
-        if (rows.isEmpty()) throw new AuraHandledException('Scheduled send not found.');
-        Weave_Scheduled_Send__c rec = rows[0];
-        if (rec.Status__c != 'Pending') throw new AuraHandledException('Only Pending sends can be cancelled.');
-        if (String.isNotBlank(rec.Job_Name__c)) {
-            List<CronTrigger> jobs = [SELECT Id FROM CronTrigger WHERE CronJobDetail.Name = :rec.Job_Name__c LIMIT 1];
-            if (!jobs.isEmpty()) {
-                try { System.abortJob(jobs[0].Id); } catch (Exception ignored) {}
-            }
-        }
-        rec.Status__c = 'Cancelled';
-        update as user rec;
+        WeaveScheduledEmailService.cancelScheduledSend(scheduledSendId);
     }
 
     @AuraEnabled

@@ -43,7 +43,11 @@ public without sharing class WeaveSignatureWriteBackService {
             String fieldApi = labelToApi.get(lbl);
             if (String.isBlank(fieldApi)) continue;
             Schema.SObjectField sf = srcFields.get(fieldApi.toLowerCase());
-            if (sf == null || !sf.getDescribe().isUpdateable()) {
+            // Don't use isUpdateable(): it reflects the running user's FLS, and the finalizer
+            // runs as the Site guest user, who can't edit the source record. The DML below is
+            // system mode, so only reject fields that are read-only for everyone.
+            Schema.DescribeFieldResult dfr = sf != null ? sf.getDescribe() : null;
+            if (dfr == null || dfr.isCalculated() || dfr.isAutoNumber()) {
                 errors.add(fieldApi + ': field not found or not updatable on ' + srcType);
                 continue;
             }
@@ -65,12 +69,12 @@ public without sharing class WeaveSignatureWriteBackService {
             }
         }
 
-        if (!hasValues) return '';
-
-        try {
-            update as system record;
-        } catch (Exception e) {
-            errors.add('DML: ' + e.getMessage());
+        if (hasValues) {
+            try {
+                update as system record;
+            } catch (Exception e) {
+                errors.add('DML: ' + e.getMessage());
+            }
         }
         return String.join(errors, '; ');
     }

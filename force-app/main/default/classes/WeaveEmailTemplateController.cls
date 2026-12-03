@@ -115,6 +115,29 @@ public with sharing class WeaveEmailTemplateController {
         }
     }
 
+    @AuraEnabled(cacheable=false)
+    public static List<Map<String, Object>> getScheduledSendRows(String recordId) {
+        try {
+            return WeaveScheduledEmailService.getScheduledSendRows(recordId);
+        } catch (AuraHandledException handledException) {
+            throw handledException;
+        } catch (Exception unexpectedException) {
+            throw new AuraHandledException('Unable to load scheduled emails.');
+        }
+    }
+
+    @AuraEnabled
+    public static void cancelScheduledSend(Id scheduledSendId) {
+        try {
+            WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_SCHEDULE);
+            WeaveScheduledEmailService.cancelScheduledSend(scheduledSendId);
+        } catch (AuraHandledException handledException) {
+            throw handledException;
+        } catch (Exception unexpectedException) {
+            throw new AuraHandledException('Unable to cancel the scheduled email. Please contact your administrator.');
+        }
+    }
+
     @AuraEnabled
     public static Id scheduleRecurringEmail(GenericEmailSendRequest request, String recurringConfigJson) {
         try {

@@ -18,6 +18,35 @@ public with sharing class WeaveSignatureService {
         Integer expiryDays,
         List<SignerInput> signerInputs
     ) {
+        return createRequest(templateId, sourceRecordId, contentVersionId, signingMode, expiryDays, signerInputs, null);
+    }
+
+    /**
+     * Send As: blank picks Running User when a real person is running (button, screen flow,
+     * record-triggered flow fired by a user edit) and Brand Default for the Automated Process
+     * or Site guest user (scheduled / platform-event flows).
+     */
+    public static String resolveSendAs(String requested) {
+        if (requested == WeaveSignatureSystemAccess.SEND_AS_RUNNING_USER
+            || requested == WeaveSignatureSystemAccess.SEND_AS_BRAND_DEFAULT) return requested;
+        if (String.isNotBlank(requested)) {
+            throw new AuraHandledException('Send As must be "Running User" or "Brand Default".');
+        }
+        String userType = UserInfo.getUserType();
+        return (userType == 'AutomatedProcess' || userType == 'Guest')
+            ? WeaveSignatureSystemAccess.SEND_AS_BRAND_DEFAULT
+            : WeaveSignatureSystemAccess.SEND_AS_RUNNING_USER;
+    }
+
+    public static Weave_Signature_Request__c createRequest(
+        Id templateId,
+        Id sourceRecordId,
+        String contentVersionId,
+        String signingMode,
+        Integer expiryDays,
+        List<SignerInput> signerInputs,
+        String sendAs
+    ) {
         if (templateId == null)   throw new AuraHandledException('Template ID is required.');
         if (sourceRecordId == null) throw new AuraHandledException('Source Record ID is required.');
         if (signerInputs == null || signerInputs.isEmpty()) throw new AuraHandledException('At least one signer is required.');
@@ -35,9 +64,12 @@ public with sharing class WeaveSignatureService {
                 Template_Id__c       = templateId,
                 Content_Version_Id__c = contentVersionId,
                 Signing_Mode__c      = String.isBlank(signingMode) ? 'Parallel' : signingMode,
+                Send_As__c           = resolveSendAs(sendAs),
                 Expiry_Date__c       = DateTime.now().addDays(expiryDays != null && expiryDays > 0 ? expiryDays : 30)
             );
             insert as user req;
+            // First emails go out in the creator's own transaction, so they can send as that person.
+            Boolean asRunningUser = req.Send_As__c == WeaveSignatureSystemAccess.SEND_AS_RUNNING_USER;
 
             List<Weave_Signer__c> signers = new List<Weave_Signer__c>();
             for (SignerInput si : signerInputs) {
@@ -59,9 +91,9 @@ public with sharing class WeaveSignatureService {
             if (signingMode == 'Sequential') {
                 // Send only to the signer with the lowest signOrder
                 Weave_Signer__c first = lowestOrderSigner(signers);
-                generateAndSendPin(first, req);
+                generateAndSendPin(first, req, asRunningUser);
             } else {
-                for (Weave_Signer__c s : signers) generateAndSendPin(s, req);
+                for (Weave_Signer__c s : signers) generateAndSendPin(s, req, asRunningUser);
             }
 
             req.Status__c = 'Sent';
@@ -229,12 +261,7 @@ public with sharing class WeaveSignatureService {
             }
             Id brandId = WeaveSignatureSystemAccess.brandIdForRequest(req);
 
-            Id orgWideId = null;
-            List<Weave_Signature_Config__c> cfg = [SELECT Default_From_Email__c FROM Weave_Signature_Config__c WHERE Default_From_Email__c != null LIMIT 1];
-            if (!cfg.isEmpty()) {
-                List<OrgWideEmailAddress> owes = [SELECT Id FROM OrgWideEmailAddress WHERE Address = :cfg[0].Default_From_Email__c LIMIT 1];
-                if (!owes.isEmpty()) orgWideId = owes[0].Id;
-            }
+            WeaveSignatureSystemAccess.SenderInfo sender = WeaveSignatureSystemAccess.senderForRequest(req);
 
             WeaveBuilderDTOs.WeaveSignatureEmailTemplateDTO tpl =
                 WeaveSignatureEmailTemplateService.getEmailTemplate(brandId, WeaveSignatureEmailTemplateService.TYPE_COMPLETION);
@@ -270,7 +297,7 @@ public with sharing class WeaveSignatureService {
                 m.setHtmlBody(WeaveSignatureEmailTemplateService.renderBody(tpl, ctx, brandId));
                 m.setFileAttachments(new List<Messaging.EmailFileAttachment>{ att });
                 m.setSaveAsActivity(false);
-                if (orgWideId != null) m.setOrgWideEmailAddressId(orgWideId);
+                WeaveSignatureSystemAccess.applySender(m, sender);
                 mails.add(m);
             }
             if (mails.isEmpty()) return '';
@@ -326,7 +353,8 @@ public with sharing class WeaveSignatureService {
         if (req == null || req.Signing_Mode__c != 'Sequential') return;
 
         Weave_Signer__c next = WeaveSignatureSystemAccess.nextPendingSigner(requestId);
-        if (next != null) generateAndSendPin(next, req);
+        // Runs as the guest user after the previous signer: never "as" a person.
+        if (next != null) generateAndSendPin(next, req, false);
     }
 
     // ─── Private helpers ──────────────────────────────────────────────────────
@@ -345,7 +373,7 @@ public with sharing class WeaveSignatureService {
         void updateSigner(Weave_Signer__c s) { update as system s; }
     }
 
-    private static void generateAndSendPin(Weave_Signer__c signer, Weave_Signature_Request__c req) {
+    private static void generateAndSendPin(Weave_Signer__c signer, Weave_Signature_Request__c req, Boolean asRunningUser) {
         String pin = String.valueOf(Math.abs(Math.mod(Crypto.getRandomInteger(), 1000000))).leftPad(6, '0');
         signer.PIN_Hash__c   = hashPin(pin, signer.Id);
         signer.PIN_Expiry__c = DateTime.now().addMinutes(10);
@@ -405,6 +433,7 @@ public with sharing class WeaveSignatureService {
         m.setSubject(String.isNotBlank(subject) ? subject : 'Action Required: Sign Document');
         m.setHtmlBody(htmlBody);
         m.setSaveAsActivity(false);
+        WeaveSignatureSystemAccess.applySender(m, WeaveSignatureSystemAccess.senderForRequest(req), asRunningUser != true);
         Messaging.sendEmail(new List<Messaging.SingleEmailMessage>{ m });
     }
 

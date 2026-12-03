@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Send_As__c</fullName>
+    <description>Who the first signing email is sent from. Running User: the person who created the request. Brand Default: the brand Org-Wide Email Address, else Signature Settings Send Emails From. Follow-up emails (reminders, next sequential signer, completion) always use the brand/Signature Settings sender.</description>
+    <inlineHelpText>Running User sends the first email from the person who created the request. Brand Default sends from the brand's Org-Wide Email Address (or Signature Settings).</inlineHelpText>
+    <label>Send As</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value><fullName>Running User</fullName><default>false</default><label>Running User</label></value>
+            <value><fullName>Brand Default</fullName><default>false</default><label>Brand Default</label></value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

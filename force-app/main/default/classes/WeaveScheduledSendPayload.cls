@@ -9,6 +9,7 @@ public class WeaveScheduledSendPayload {
     public List<String> bccAddresses { get; set; }
     public List<String> attachmentVersionIds { get; set; }
     public String orgWideEmailAddressId { get; set; }
+    public String replyTo { get; set; }
     public Boolean storeHistory { get; set; }
     public String scheduledByUserId { get; set; }
 }
