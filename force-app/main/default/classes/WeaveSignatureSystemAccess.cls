@@ -24,9 +24,24 @@ public without sharing class WeaveSignatureSystemAccess {
 
     public static Weave_Signer__c nextPendingSigner(Id requestId) {
         List<Weave_Signer__c> rows = [
-            SELECT Id, Name, Email__c, Role__c, Sign_Order__c, Status__c
+            SELECT Id, Name, Email__c, Role__c, Sign_Order__c, Status__c, Delivery_Method__c
             FROM Weave_Signer__c
             WHERE Signature_Request__c = :requestId AND Status__c = 'Pending'
+            WITH SYSTEM_MODE ORDER BY Sign_Order__c ASC NULLS LAST LIMIT 1
+        ];
+        return rows.isEmpty() ? null : rows[0];
+    }
+
+    /**
+     * Lowest-order signer who still has something to do — Pending, Sent or Opened. Unlike
+     * nextPendingSigner this includes signers already handed their link, which is what sequential
+     * turn-taking has to compare against (an In Person signer sits at Sent while awaiting the host).
+     */
+    public static Weave_Signer__c nextActionableSigner(Id requestId) {
+        List<Weave_Signer__c> rows = [
+            SELECT Id, Name, Email__c, Role__c, Sign_Order__c, Status__c, Delivery_Method__c
+            FROM Weave_Signer__c
+            WHERE Signature_Request__c = :requestId AND Status__c IN ('Pending', 'Sent', 'Opened')
             WITH SYSTEM_MODE ORDER BY Sign_Order__c ASC NULLS LAST LIMIT 1
         ];
         return rows.isEmpty() ? null : rows[0];

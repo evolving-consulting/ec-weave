@@ -321,6 +321,8 @@ global without sharing class WeaveSignatureController {
             signer.Signed_At__c = DateTime.now();
             String ip = clientIp();
             if (String.isNotBlank(ip)) signer.IP_Address__c = ip;
+            String ua = clientUserAgent();
+            if (String.isNotBlank(ua)) signer.User_Agent__c = ua;
             update signer;
 
             checkAndFinalize(signer.Signature_Request__c, signer.Signature_Request__r.Signing_Mode__c);
@@ -328,6 +330,18 @@ global without sharing class WeaveSignatureController {
         } catch (Exception e) {
             return 'Error: ' + e.getMessage();
         }
+    }
+
+    // Best-effort device string. Matters most for in-person signing, where the device belongs to
+    // the host rather than the signer and the audit record should say so.
+    private static String clientUserAgent() {
+        try {
+            String v = ApexPages.currentPage().getHeaders().get('User-Agent');
+            return String.isNotBlank(v) ? v.left(255) : null;
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'User-Agent capture failed (non-blocking): ' + e.getMessage());
+        }
+        return null;
     }
 
     // Best-effort client IP from the proxy headers Salesforce sets on the page request.

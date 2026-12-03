@@ -64,6 +64,25 @@
                                         </template>
                                     </td>
                                 </tr>
+                                <tr key={row.signerRowKey} if:true={row.hasSigners} class="signer-row">
+                                    <td colspan="6">
+                                        <ul class="signer-list">
+                                            <template for:each={row.signers} for:item="signer">
+                                                <li key={signer.key} class="signer-item">
+                                                    <span class="signer-name">{signer.name}</span>
+                                                    <span class="signer-role">{signer.role}</span>
+                                                    <span class="signer-delivery">{signer.deliveryLabel}</span>
+                                                    <span class={signer.statusClass}>{signer.status}</span>
+                                                    <template if:true={signer.canSignInPerson}>
+                                                        <button class="action-link sign-in-person-link"
+                                                                data-signer-id={signer.signerId}
+                                                                onclick={handleSignInPerson}>Sign in person</button>
+                                                    </template>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                    </td>
+                                </tr>
                             </template>
                         </tbody>
                     </table>
