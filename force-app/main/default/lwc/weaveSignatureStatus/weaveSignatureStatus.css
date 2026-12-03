@@ -1,0 +1,199 @@
+/* eslint-disable @salesforce-ux/slds/no-hardcoded-values-slds2, @salesforce-ux/slds/no-slds-class-overrides */
+:host {
+    --weave-ink: #0f1d2e;
+    --weave-ink-2: #33445a;
+    --weave-muted: #5b6270;
+    --weave-line: #d9dedf;
+    --weave-paper-2: #e6e9ea;
+    --weave-card: #fbfcfc;
+    --weave-accent: #2a48c4;
+    --weave-accent-hover: #1f3aa8;
+    --weave-accent-light: #3b5ae6;
+    --weave-focus: #2f6fe0;
+    --weave-shadow-card: 0 34px 70px -46px rgba(15, 29, 46, 0.45);
+    --weave-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --weave-font-display: 'Newsreader', Georgia, serif;
+    --slds-c-textarea-radius-border: 10px;
+    --slds-c-textarea-color-border: #d9dedf;
+    display: block;
+    font-family: var(--weave-font-body);
+}
+
+/* ── Card ─────────────────────────────────────────────────────────────── */
+.related-card {
+    position: relative;
+    background: var(--weave-card);
+    border: 1px solid var(--weave-line);
+    border-radius: 14px;
+    box-shadow: var(--weave-shadow-card);
+    overflow: hidden;
+}
+.related-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--weave-line);
+}
+.related-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.related-title-text {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--weave-ink);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.related-body { position: relative; min-height: 48px; }
+
+/* ── Tables ───────────────────────────────────────────────────────────── */
+.table-wrap { overflow-x: auto; }
+.weave-table { border: 0; background: transparent; }
+.weave-table th {
+    background: var(--weave-paper-2);
+    color: var(--weave-muted);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+.weave-table td {
+    color: var(--weave-ink);
+    font-size: 13px;
+    white-space: nowrap;
+}
+.weave-table tbody tr:hover > td { background: #f7f9f9; }
+.col-actions { text-align: right; width: 1%; }
+.cell-reason {
+    white-space: normal;
+    max-width: 320px;
+    color: var(--weave-ink-2);
+}
+
+.row-name-link,
+.row-link {
+    color: var(--weave-accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+.row-link { font-weight: 500; }
+.row-name-link:hover,
+.row-link:hover { color: var(--weave-accent-hover); text-decoration: underline; }
+
+.section-heading {
+    margin: 0;
+    padding: 14px 16px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--weave-muted);
+    border-top: 1px solid var(--weave-line);
+}
+
+/* ── Status pills ─────────────────────────────────────────────────────── */
+.status-pill {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
+.status-pill_active   { background: #d9f0e8; color: #167a5a; }
+.status-pill_inactive { background: #e6e9ea; color: var(--weave-muted); }
+.status-pill_draft    { background: #fef3c7; color: #92400e; }
+.status-pill_sent     { background: #eef2fb; color: var(--weave-accent); }
+.status-pill_progress { background: #ede9fe; color: #5b21b6; }
+.status-pill_error    { background: #fef2f2; color: #991b1b; }
+
+/* ── Empty / error ───────────────────────────────────────────────────── */
+.empty-state { text-align: center; padding: 2rem 1rem; }
+.empty-title { font-size: 15px; font-weight: 600; color: var(--weave-ink); margin-bottom: 4px; }
+.empty-sub   { font-size: 13px; color: var(--weave-muted); }
+
+.error-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 16px 0;
+    padding: 10px 12px;
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    border-radius: 10px;
+    color: #991b1b;
+    font-size: 13px;
+}
+.error-dismiss { background: none; border: 0; color: #991b1b; cursor: pointer; }
+
+/* ── Buttons ──────────────────────────────────────────────────────────── */
+.btn-dark,
+.btn-ghost,
+.btn-danger {
+    border-radius: 999px;
+    font-family: var(--weave-font-body);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 16px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.btn-dark  { background: var(--weave-ink); color: #fff; border: 1.5px solid var(--weave-ink); }
+.btn-ghost { background: transparent; color: var(--weave-ink); border: 1.5px solid var(--weave-ink); }
+.btn-danger {
+    background: transparent;
+    color: #dc2626;
+    border: 1.5px solid #f3b4b4;
+    padding: 4px 14px;
+    font-size: 12px;
+}
+.btn-danger:hover:not(:disabled) { background: #fef2f2; border-color: #dc2626; }
+.btn-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid var(--weave-line);
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.btn-icon:hover:not(:disabled) { border-color: var(--weave-accent-light); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible,
+a:focus-visible { outline: 3px solid var(--weave-focus); outline-offset: 3px; }
+
+/* ── Modal ────────────────────────────────────────────────────────────── */
+.weave-modal {
+    position: relative;
+    border-radius: 18px;
+    padding: 20px 24px;
+    font-family: var(--weave-font-body);
+}
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+.modal-title {
+    font-family: var(--weave-font-display);
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--weave-ink);
+    margin: 0;
+}
+.modal-close { background: none; border: 0; color: var(--weave-muted); cursor: pointer; font-size: 14px; }
+.modal-close:hover { color: var(--weave-ink); }
+.modal-text { font-size: 13px; color: var(--weave-ink-2); margin-bottom: 12px; }
+.form-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 1rem;
+}

@@ -11,8 +11,8 @@
         </p>
         <lightning-textarea
             name="reason"
-            label="Reason for canceling"
-            required
+            label="Reason for canceling (optional)"
+            max-length="255"
             value={reason}
             onchange={handleReasonChange}
         ></lightning-textarea>
