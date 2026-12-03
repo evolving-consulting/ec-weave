@@ -2,6 +2,7 @@ import { LightningElement, api, track } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import getTemplateFiles from '@salesforce/apex/WeaveTemplateBuilderController.getTemplateFiles';
 import createPublicImageLink from '@salesforce/apex/WeaveTemplateBuilderController.createPublicImageLink';
+import { GLOBAL_TAG_GROUPS, GLOBAL_TAGS, filterGlobalTagGroups } from 'c/weaveGlobalTags';
 
 const COPY_RESET_MS = 2000;
 
@@ -182,6 +183,9 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @track showInsertCta = false;
     // Conditional panel
     @track showInsertConditional = false;
+    @track showInsertGlobal = false;
+    @track globalTagSearch = '';
+    @track aiGlobalTags = [];
     @track condType = 'truthy';
     @track condFieldPath = '';
     @track condOperator = '==';
@@ -302,6 +306,31 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get insertBtnClassMerge() { return 'insert-btn' + (this.showInsertMerge ? ' insert-btn_active' : ''); }
     get insertBtnClassCta()   { return 'insert-btn' + (this.showInsertCta ? ' insert-btn_active' : ''); }
     get insertBtnClassConditional() { return 'insert-btn' + (this.showInsertConditional ? ' insert-btn_active' : ''); }
+    get insertBtnClassGlobal() { return 'insert-btn' + (this.showInsertGlobal ? ' insert-btn_active' : ''); }
+
+    // ── Global tags ───────────────────────────────────────────────────────────
+
+    /** Groups matching the picker's search box, each tag flagged if it is PDF-only. */
+    get globalTagGroups() {
+        return filterGlobalTagGroups(this.globalTagSearch).map(group => ({
+            ...group,
+            tags: group.tags.map(t => ({ ...t, hasHint: !!t.hint }))
+        }));
+    }
+
+    get hasGlobalTagMatches() { return this.globalTagGroups.length > 0; }
+
+    /** Checkbox rows for the AI wizard's Select Data step. */
+    get aiGlobalTagOptions() {
+        const chosen = new Set(this.aiGlobalTags || []);
+        return GLOBAL_TAGS.map(t => ({
+            key: t.key,
+            tag: t.tag,
+            label: t.label + ' — ' + t.tag,
+            checked: chosen.has(t.tag)
+        }));
+    }
+
 
     get condTypeOptions() {
         return [
@@ -663,6 +692,24 @@ export default class WeaveCanvasDesigner extends LightningElement {
             gallerySection += '\n  Each tag expands at send time into a grid of the record\'s attached images (sizing, captions and order are configured on the template). Insert the tag verbatim on its own line — do not wrap it in a table cell, and do not add your own <img> tags for these.';
         }
 
+        // Global tags the admin ticked in the wizard
+        let globalSection = '';
+        const chosenGlobals = this.aiGlobalTags || [];
+        if (chosenGlobals.length > 0) {
+            const chosen = GLOBAL_TAGS.filter(t => chosenGlobals.includes(t.tag));
+            globalSection = '\n\nGLOBAL TAGS TO USE (resolved by Weave at render time — emit them verbatim, never invent a value):';
+            for (const t of chosen) {
+                globalSection += `\n  - ${t.tag} — ${t.label}`;
+                if (t.hint) globalSection += ` (${t.hint})`;
+            }
+            if (chosen.some(t => t.key === 'PageBreak')) {
+                globalSection += '\n  Place {{Page.Break}} on its own line, outside any table, where a new page should start.';
+            }
+            if (chosen.some(t => t.key === 'PageNumber' || t.key === 'PageCount')) {
+                globalSection += '\n  {{Page.Number}} and {{Page.Count}} only resolve inside the Brand\'s page-number format — they render blank in body content, so do not place them here.';
+            }
+        }
+
         // Brand details
         let brandSection = '';
         const bc = this.aiBrandConfig;
@@ -790,7 +837,7 @@ CONDITIONAL SYNTAX (use to show or hide content based on field values):
 • Rules: Use field paths exactly as listed in AVAILABLE PARENT FIELDS. Conditionals can wrap any HTML. Do NOT nest conditionals inside each other.
 
 AVAILABLE PARENT FIELDS (${objectName}):
-${parentFieldLines}${querySection}${ctaSection}${imageSection}${gallerySection}${brandSection}${condSection}${pdfRules}
+${parentFieldLines}${querySection}${ctaSection}${imageSection}${gallerySection}${globalSection}${brandSection}${condSection}${pdfRules}
 
 Generate the complete HTML template now.`;
     }
@@ -900,6 +947,48 @@ Generate the complete HTML template now.`;
         this._loadImages();
     }
 
+    // ── Insert: Global Tag ────────────────────────────────────────────────────
+
+    handleInsertGlobalToggle() {
+        const opening = !this.showInsertGlobal;
+        this._closeAllInsertPanels();
+        this.showInsertGlobal = opening;
+    }
+
+    handleInsertGlobalClose() {
+        this.showInsertGlobal = false;
+        this.globalTagSearch = '';
+    }
+
+    handleGlobalTagSearch(event) {
+        this.globalTagSearch = event.target.value;
+    }
+
+    handleInsertGlobalTag(event) {
+        const tag = event.currentTarget.dataset.tag;
+        if (!tag) return;
+        this._appendHtml(tag);
+        this.handleInsertGlobalClose();
+    }
+
+    handleCopyGlobalTag(event) {
+        event.stopPropagation();
+        const tag = event.currentTarget.dataset.tag;
+        if (!tag) return;
+        navigator.clipboard?.writeText(tag);
+        this.dispatchEvent(new ShowToastEvent({
+            title: 'Copied', message: tag + ' copied to clipboard.', variant: 'success'
+        }));
+    }
+
+    handleAiGlobalTagToggle(event) {
+        const tag = event.currentTarget.dataset.tag;
+        const chosen = new Set(this.aiGlobalTags || []);
+        if (event.target.checked) chosen.add(tag);
+        else chosen.delete(tag);
+        this.aiGlobalTags = Array.from(chosen);
+    }
+
     // ── Insert: CTA Button ────────────────────────────────────────────────────
 
     handleInsertCtaToggle() {
@@ -963,6 +1052,8 @@ Generate the complete HTML template now.`;
 
     handleInsertConditionalClose() {
         this.showInsertConditional = false;
+        this.showInsertGlobal = false;
+        this.globalTagSearch = '';
         this.showCondIfTagPicker = false;
         this.showCondElseTagPicker = false;
         this.condTagSearch = '';

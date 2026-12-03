@@ -18,6 +18,16 @@ public with sharing class WeaveGlobalMergeTags {
     private static final String PAGE_NUMBER_TAG = 'Page.Number';
     @TestVisible
     private static final String PAGE_COUNT_TAG = 'Page.Count';
+    @TestVisible
+    private static final String PAGE_BREAK_TAG = 'Page.Break';
+
+    /**
+     * What {{Page.Break}} becomes. The class is also named in the PDF stylesheet, but the
+     * inline style is what makes the break work in render paths that do not include it.
+     * Email clients ignore page-break-before, and the div has no height, so it is inert there.
+     */
+    public static final String PAGE_BREAK_HTML =
+        '<div class="weave-page-break" style="page-break-before:always;break-before:page;"></div>';
 
     // {{Today.Plus30}} / {{Today.Minus7}} — the placeholder regex in GenericMergeFieldResolver
     // only accepts word characters, so offsets cannot be written as {{Today+30}}.
@@ -51,17 +61,22 @@ public with sharing class WeaveGlobalMergeTags {
             v.put('User.Email', blankSafe(u.Email));
             v.put('User.Phone', blankSafe(u.Phone));
             v.put('User.Title', blankSafe(u.Title));
+            v.put('User.Address', formatAddress(u));
         }
 
         Organization o = currentOrg();
         if (o != null) {
             v.put('Org.Name', blankSafe(o.Name));
             v.put('Org.Id', String.valueOf(o.Id));
+            v.put('Org.Address', formatAddress(o));
         }
 
-        // Only meaningful in a PDF page-number format; blank everywhere else.
+        // Only meaningful in a PDF page-number format, where WeavePdfService turns them into
+        // CSS counters. Blank everywhere else so no literal {{...}} leaks into output.
         v.put(PAGE_NUMBER_TAG, '');
         v.put(PAGE_COUNT_TAG, '');
+        // A page break, unlike a page number, is ordinary markup and works inline.
+        v.put(PAGE_BREAK_TAG, PAGE_BREAK_HTML);
 
         cachedValues = v;
         return cachedValues;
@@ -146,19 +161,52 @@ public with sharing class WeaveGlobalMergeTags {
 
     private static User currentUser() {
         List<User> users = [
-            SELECT Id, Name, FirstName, LastName, Email, Phone, Title
+            SELECT Id, Name, FirstName, LastName, Email, Phone, Title,
+                   Street, City, State, PostalCode, Country
             FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE LIMIT 1
         ];
         return users.isEmpty() ? null : users[0];
     }
 
     private static Organization currentOrg() {
-        List<Organization> orgs = [SELECT Id, Name FROM Organization WITH USER_MODE LIMIT 1];
+        List<Organization> orgs = [
+            SELECT Id, Name, Street, City, State, PostalCode, Country
+            FROM Organization WITH USER_MODE LIMIT 1
+        ];
         return orgs.isEmpty() ? null : orgs[0];
     }
 
     private static String blankSafe(String s) {
         return s == null ? '' : s;
+    }
+
+    /** 'Street, City, State PostalCode, Country' — blank parts dropped. */
+    private static String formatAddress(SObject record) {
+        if (record == null) return '';
+        String street = fieldText(record, 'Street');
+        String city = fieldText(record, 'City');
+        String state = fieldText(record, 'State');
+        String postal = fieldText(record, 'PostalCode');
+        String country = fieldText(record, 'Country');
+
+        String cityLine = city;
+        if (String.isNotBlank(state)) cityLine += String.isBlank(cityLine) ? state : ', ' + state;
+        if (String.isNotBlank(postal)) cityLine += String.isBlank(cityLine) ? postal : ' ' + postal;
+
+        List<String> parts = new List<String>();
+        if (String.isNotBlank(street)) parts.add(street);
+        if (String.isNotBlank(cityLine)) parts.add(cityLine);
+        if (String.isNotBlank(country)) parts.add(country);
+        return String.join(parts, ', ');
+    }
+
+    private static String fieldText(SObject record, String field) {
+        try {
+            Object value = record.get(field);
+            return value == null ? '' : String.valueOf(value);
+        } catch (Exception ignored) {
+            return '';
+        }
     }
 
     /** Clears the per-transaction cache. Tests only. */

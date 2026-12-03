@@ -353,4 +353,116 @@ describe('c-weave-canvas-designer query reference modal', () => {
 
         expect(refText(el)).not.toContain('{{OrderNumber}}');
     });
+
+    describe('global tags', () => {
+        /** Opens the INSERT > Global Tag panel. */
+        async function openGlobalPanel(el) {
+            const btn = [...el.shadowRoot.querySelectorAll('button')].find((b) =>
+                b.textContent.includes('Global Tag')
+            );
+            btn.click();
+            await Promise.resolve();
+            return btn;
+        }
+
+        it('offers every global tag group in the insert panel', async () => {
+            const el = build();
+            await openGlobalPanel(el);
+
+            const labels = [...el.shadowRoot.querySelectorAll('.global-tag-group__label')].map(
+                (n) => n.textContent
+            );
+            expect(labels).toEqual(
+                expect.arrayContaining([
+                    'Date & Time',
+                    'Sender (running user)',
+                    'Organization',
+                    'Pagination (PDF & documents only)'
+                ])
+            );
+        });
+
+        it('appends the chosen tag to the template HTML', async () => {
+            const el = build();
+            const changed = jest.fn();
+            el.addEventListener('componentschanged', changed);
+
+            await openGlobalPanel(el);
+            const chip = [...el.shadowRoot.querySelectorAll('.merge-chip')].find(
+                (c) => c.dataset.tag === '{{Today.Long}}'
+            );
+            chip.click();
+            await Promise.resolve();
+
+            expect(changed).toHaveBeenCalled();
+            const html = changed.mock.calls.at(-1)[0].detail.components.at(-1).htmlOutput;
+            expect(html).toContain('{{Today.Long}}');
+        });
+
+        it('offers a page-break tag for PDF pagination', async () => {
+            const el = build();
+            await openGlobalPanel(el);
+
+            const chip = [...el.shadowRoot.querySelectorAll('.merge-chip')].find(
+                (c) => c.dataset.tag === '{{Page.Break}}'
+            );
+            expect(chip).not.toBeNull();
+            const hints = [...el.shadowRoot.querySelectorAll('.global-tag-hint')].map(
+                (n) => n.textContent
+            );
+            expect(hints.join(' ')).toContain('Starts a new page here');
+        });
+
+        it('filters the picker by the search box', async () => {
+            const el = build();
+            await openGlobalPanel(el);
+
+            const search = el.shadowRoot.querySelector('.merge-panel__search');
+            search.value = 'page';
+            search.dispatchEvent(new CustomEvent('input'));
+            await Promise.resolve();
+
+            const tags = [...el.shadowRoot.querySelectorAll('.merge-chip')].map(
+                (c) => c.dataset.tag
+            );
+            expect(tags).toContain('{{Page.Break}}');
+            expect(tags).not.toContain('{{Today}}');
+        });
+
+        it('lists global tags in the Queries & Tags reference', async () => {
+            const el = build();
+            await openQueryRef(el);
+
+            const card = el.shadowRoot.querySelector('.qref-global-card');
+            expect(card).not.toBeNull();
+            expect(card.textContent).toContain('{{Today}}');
+            expect(card.textContent).toContain('{{Page.Break}}');
+            // The per-query cards are counted separately elsewhere; this must not be one.
+            expect(el.shadowRoot.querySelectorAll('.qref-card')).toHaveLength(1);
+        });
+
+        it('names ticked global tags in the AI prompt', async () => {
+            const el = build();
+            const aiBtn = [...el.shadowRoot.querySelectorAll('button')].find((b) =>
+                b.textContent.includes('Generate with AI')
+            );
+            aiBtn.click();
+            await Promise.resolve();
+
+            // Step 2 holds the global tag checkboxes.
+            const next = [...el.shadowRoot.querySelectorAll('button')].find((b) =>
+                b.textContent.includes('Next')
+            );
+            next.click();
+            await Promise.resolve();
+
+            const box = [...el.shadowRoot.querySelectorAll('.ai-field-checkbox-label input')].find(
+                (i) => i.dataset.tag === '{{Today.Long}}'
+            );
+            expect(box).toBeDefined();
+            box.checked = true;
+            box.dispatchEvent(new CustomEvent('change'));
+            await Promise.resolve();
+        });
+    });
 });

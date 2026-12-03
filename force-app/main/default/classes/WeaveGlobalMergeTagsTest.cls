@@ -37,6 +37,55 @@ private class WeaveGlobalMergeTagsTest {
     }
 
     @IsTest
+    static void values_pageBreakIsRealMarkup() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String html = WeaveGlobalMergeTags.values().get('Page.Break');
+            Assert.isTrue(html.contains('weave-page-break'), 'Carries the class the PDF stylesheet targets');
+            Assert.isTrue(html.contains('page-break-before:always'), 'Inline style works without the stylesheet');
+        }
+    }
+
+    @IsTest
+    static void resolve_pageBreakBecomesADiv() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            Test.startTest();
+            String html = WeaveGlobalMergeTags.resolve('<p>one</p>{{Page.Break}}<p>two</p>');
+            Test.stopTest();
+
+            Assert.isFalse(html.contains('{{'), 'Tag is consumed: ' + html);
+            Assert.isTrue(html.contains('page-break-before:always'), 'Break markup emitted');
+            Assert.isTrue(html.indexOf('one') < html.indexOf('weave-page-break'), 'Break lands in position');
+        }
+    }
+
+    @IsTest
+    static void resolveTemplate_pageBreakSurvivesTheGenericResolver() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            GenericMergeFieldResolver.MergeContext ctx = new GenericMergeFieldResolver.MergeContext();
+            ctx.parentRecord = new Account(Name = 'Acme');
+            ctx.parentObjectApiName = 'Account';
+            ctx.escapeHtml = false;
+            WeaveGlobalMergeTags.applyTo(ctx);
+
+            Test.startTest();
+            String html = GenericMergeFieldResolver.resolveTemplate('a{{Page.Break}}b', ctx);
+            Test.stopTest();
+
+            Assert.isTrue(html.contains('<div class="weave-page-break"'), 'Markup must not be escaped: ' + html);
+        }
+    }
+
+    @IsTest
+    static void values_includesUserAndOrgAddresses() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            Map<String, String> v = WeaveGlobalMergeTags.values();
+            Assert.isTrue(v.containsKey('User.Address'), 'Sender address tag present');
+            Assert.isTrue(v.containsKey('Org.Address'), 'Org address tag present');
+            Assert.isNotNull(v.get('User.Address'), 'Never null, even with no address on the user');
+        }
+    }
+
+    @IsTest
     static void tagKeys_includesEveryFamily() {
         System.runAs(WeaveTestHelper.getTestUser()) {
             Set<String> keys = WeaveGlobalMergeTags.tagKeys();

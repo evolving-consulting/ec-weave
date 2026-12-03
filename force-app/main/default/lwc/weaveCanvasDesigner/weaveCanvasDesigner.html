@@ -39,7 +39,51 @@
         <button class={insertBtnClassConditional} onclick={handleInsertConditionalToggle}>
           ⤳&nbsp;Conditional
         </button>
+        <button class={insertBtnClassGlobal} onclick={handleInsertGlobalToggle}>
+          ◷&nbsp;Global Tag
+        </button>
       </div>
+
+      <!-- Insert: Global Tag (dates, sender, org, pagination) -->
+      <template if:true={showInsertGlobal}>
+        <div class="insert-panel">
+          <div class="insert-panel-header">
+            <span class="insert-panel-title">Insert Global Tag</span>
+            <button class="edit-panel-close" onclick={handleInsertGlobalClose}>&#x2715;</button>
+          </div>
+          <p class="field-hint">Tags that resolve the same way on every template &mdash; no query
+            or parent field needed. Click to insert, or use &#10697; to copy.</p>
+          <input type="search" class="merge-panel__search" placeholder="Search tags…"
+            value={globalTagSearch} oninput={handleGlobalTagSearch} />
+
+          <template for:each={globalTagGroups} for:item="group">
+            <div key={group.key} class="global-tag-group">
+              <p class="global-tag-group__label">{group.label}</p>
+              <div class="merge-group__chips">
+                <template for:each={group.tags} for:item="gt">
+                  <button key={gt.key} class="merge-chip" data-tag={gt.tag}
+                    onclick={handleInsertGlobalTag} title={gt.label}>
+                    {gt.tag}
+                    <span class="merge-chip__copy" data-tag={gt.tag}
+                      onclick={handleCopyGlobalTag} title="Copy to clipboard">⎘</span>
+                  </button>
+                </template>
+              </div>
+              <template for:each={group.tags} for:item="gt">
+                <template if:true={gt.hasHint}>
+                  <p key={gt.key} class="global-tag-hint">
+                    <code>{gt.tag}</code> &mdash; {gt.hint}
+                  </p>
+                </template>
+              </template>
+            </div>
+          </template>
+
+          <template if:false={hasGlobalTagMatches}>
+            <p class="field-hint">No tags match that search.</p>
+          </template>
+        </div>
+      </template>
 
       <!-- Insert: Image (file browser) -->
       <template if:true={showInsertImage}>
@@ -458,6 +502,25 @@
                   <template if:false={hasParentFields}>
                     <p class="field-hint">Set a parent object on the template to see available fields.</p>
                   </template>
+                </div>
+
+                <!-- 2a-ii: Global tags -->
+                <div class="ai-subsection">
+                  <p class="ai-subsection-title">Global Tags</p>
+                  <p class="field-hint">Dates, the sending user, the org, and pagination.
+                    Ticked tags are named in the prompt so the model emits them verbatim.</p>
+                  <div class="ai-fields-list">
+                    <template for:each={aiGlobalTagOptions} for:item="gt">
+                      <label key={gt.key} class="ai-field-checkbox-label">
+                        <input type="checkbox" checked={gt.checked} data-tag={gt.tag}
+                          onchange={handleAiGlobalTagToggle} />
+                        <span>{gt.label}</span>
+                      </label>
+                    </template>
+                  </div>
+                </div>
+
+                <div class="ai-subsection">
 
                   <!-- Query table configs -->
                   <template if:true={hasQueries}>
@@ -1005,6 +1068,35 @@
             <template if:false={hasQrefConfigs}>
               <p class="field-hint">No queries configured yet. Add them on the Queries tab.</p>
             </template>
+
+            <!-- Global tags — available on every template, no query required.
+                 Deliberately NOT .qref-card: that class means "one configured query". -->
+            <div class="qref-global-card">
+              <div class="qref-card-head">
+                <span class="qref-card-name">Global Tags</span>
+                <span class="qref-card-badge">Always available</span>
+              </div>
+              <p class="field-hint">Resolved on every template with no query or parent field.
+                Click any tag to copy it.</p>
+              <template for:each={globalTagGroups} for:item="group">
+                <div key={group.key} class="global-tag-group">
+                  <p class="global-tag-group__label">{group.label}</p>
+                  <div class="merge-group__chips">
+                    <template for:each={group.tags} for:item="gt">
+                      <button key={gt.key} class="merge-chip" data-tag={gt.tag}
+                        onclick={handleCopyGlobalTag} title={gt.label}>{gt.tag}</button>
+                    </template>
+                  </div>
+                  <template for:each={group.tags} for:item="gt">
+                    <template if:true={gt.hasHint}>
+                      <p key={gt.key} class="global-tag-hint">
+                        <code>{gt.tag}</code> &mdash; {gt.hint}
+                      </p>
+                    </template>
+                  </template>
+                </div>
+              </template>
+            </div>
 
             <template for:each={qrefConfigs} for:item="qc">
               <div key={qc.queryId} class="qref-card">

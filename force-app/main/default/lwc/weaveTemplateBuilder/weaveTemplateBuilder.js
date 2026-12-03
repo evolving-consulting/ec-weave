@@ -37,6 +37,7 @@ import getSignerFormFields from '@salesforce/apex/WeaveSignatureAuraController.g
 import upsertSignerFormField from '@salesforce/apex/WeaveSignatureAuraController.upsertSignerFormField';
 import deleteSignerFormField from '@salesforce/apex/WeaveSignatureAuraController.deleteSignerFormField';
 import { stripNamespaceAll } from 'c/weaveRecordUtils';
+import { GLOBAL_TAGS, filterGlobalTags } from 'c/weaveGlobalTags';
 
 const STATUS_OPTIONS = [
   { label: 'Draft', value: 'Draft' },
@@ -254,26 +255,6 @@ function rangeLabel(total, page, size, noun) {
   return 'Showing ' + first + '–' + last + ' of ' + total + ' ' + noun + (total === 1 ? '' : 's');
 }
 
-// Tags resolved by WeaveGlobalMergeTags.cls — no parent record required.
-// Keep in step with GLOBAL_TAGS / the date-offset handling in that class.
-const GLOBAL_MERGE_TAGS = [
-  { key: 'Today',         label: "Today's date",     tag: '{{Today}}'          },
-  { key: 'TodayLong',     label: 'Today (long)',     tag: '{{Today.Long}}'     },
-  { key: 'TodayShort',    label: 'Today (short)',    tag: '{{Today.Short}}'    },
-  { key: 'TodayISO',      label: 'Today (ISO)',      tag: '{{Today.ISO}}'      },
-  { key: 'TodayPlus30',   label: 'Today + 30 days',  tag: '{{Today.Plus30}}'   },
-  { key: 'TodayMinus30',  label: 'Today - 30 days',  tag: '{{Today.Minus30}}'  },
-  { key: 'Now',           label: 'Current date/time', tag: '{{Now}}'           },
-  { key: 'NowTime',       label: 'Current time',     tag: '{{Now.Time}}'       },
-  { key: 'Year',          label: 'Current year',     tag: '{{Year}}'           },
-  { key: 'UserFullName',  label: 'Sender full name', tag: '{{User.FullName}}'  },
-  { key: 'UserFirstName', label: 'Sender first name', tag: '{{User.FirstName}}' },
-  { key: 'UserLastName',  label: 'Sender last name', tag: '{{User.LastName}}'  },
-  { key: 'UserEmail',     label: 'Sender email',     tag: '{{User.Email}}'     },
-  { key: 'UserPhone',     label: 'Sender phone',     tag: '{{User.Phone}}'     },
-  { key: 'UserTitle',     label: 'Sender title',     tag: '{{User.Title}}'     },
-  { key: 'OrgName',       label: 'Org name',         tag: '{{Org.Name}}'       }
-];
 
 function emptyBrand() {
   return {
@@ -597,7 +578,7 @@ export default class WeaveTemplateBuilder extends LightningElement {
 
   /** Tags that resolve the same way on every template, with no parent record needed. */
   get globalStaticTags() {
-    return GLOBAL_MERGE_TAGS;
+    return GLOBAL_TAGS;
   }
 
   get brandStaticTags() {
@@ -927,8 +908,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const groups = [];
 
     // Global tags — same on every template, no parent record needed.
-    const globalFields = GLOBAL_MERGE_TAGS
-      .filter(g => !term || g.tag.toLowerCase().includes(term) || g.label.toLowerCase().includes(term))
+    const globalFields = filterGlobalTags(term)
       .map(g => ({ apiName: g.label, label: g.label, tag: g.tag }));
     if (globalFields.length > 0) {
       groups.push({

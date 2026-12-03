@@ -611,7 +611,8 @@
 
 /* ── Query reference modal ──────────────────────────────────────────────── */
 
-.qref-card {
+.qref-card,
+.qref-global-card {
     border: 1px solid var(--weave-line, #d9dedf);
     border-radius: 14px;
     background: var(--weave-card, #fbfcfc);
@@ -1923,3 +1924,26 @@ lightning-input-rich-text {
   color: #dc2626;
 }
 
+
+/* ── Global tag picker ───────────────────────────────────────────────────── */
+.global-tag-group {
+  margin-top: 12px;
+}
+.global-tag-group__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--weave-muted, #5b6270);
+  margin: 0 0 6px;
+}
+.global-tag-hint {
+  font-size: 11px;
+  color: var(--weave-muted, #5b6270);
+  margin: 4px 0 0;
+}
+.global-tag-hint code {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 11px;
+  color: var(--weave-ink-2, #33445a);
+}
