@@ -17,6 +17,7 @@ public with sharing class WeaveBrandService {
             FROM Weave_Brand__c
             WITH USER_MODE
             ORDER BY Name ASC
+            LIMIT 2000
         ]) {
             results.add(toSummaryDto(brand));
         }
@@ -34,7 +35,9 @@ public with sharing class WeaveBrandService {
                 Unsubscribe_URL__c, Unsubscribe_Label__c,
                 Header_HTML__c, Header_Editor_Mode__c,
                 Footer_HTML__c, Footer_Editor_Mode__c,
-                Description__c, Contact_Email__c, Contact_Phone__c, Return_URL__c
+                Description__c, Contact_Email__c, Contact_Phone__c, Return_URL__c,
+                In_Person_Consent_Text__c,
+                Page_Number_Enabled__c, Page_Number_Format__c, Page_Number_Position__c
             FROM Weave_Brand__c
             WHERE Id = :brandId
             WITH USER_MODE
@@ -93,7 +96,13 @@ public with sharing class WeaveBrandService {
             Description__c = dto.description,
             Contact_Email__c = dto.contactEmail,
             Contact_Phone__c = dto.contactPhone,
-            Return_URL__c = String.isBlank(dto.returnUrl) ? null : dto.returnUrl.trim()
+            Return_URL__c = String.isBlank(dto.returnUrl) ? null : dto.returnUrl.trim(),
+            In_Person_Consent_Text__c = String.isBlank(dto.inPersonConsentText) ? null : dto.inPersonConsentText.trim(),
+            Page_Number_Enabled__c = dto.pageNumberEnabled == true,
+            Page_Number_Format__c = String.isBlank(dto.pageNumberFormat)
+                ? 'Page {{Page.Number}} of {{Page.Count}}'
+                : dto.pageNumberFormat,
+            Page_Number_Position__c = String.isBlank(dto.pageNumberPosition) ? 'Center' : dto.pageNumberPosition
         );
         upsert as user brand;
         return loadBrand(brand.Id);
@@ -254,6 +263,12 @@ public with sharing class WeaveBrandService {
         dto.contactEmail = brand.Contact_Email__c;
         dto.contactPhone = brand.Contact_Phone__c;
         dto.returnUrl = brand.Return_URL__c;
+        dto.inPersonConsentText = brand.In_Person_Consent_Text__c;
+        dto.pageNumberEnabled = brand.Page_Number_Enabled__c == true;
+        dto.pageNumberFormat = String.isBlank(brand.Page_Number_Format__c)
+            ? 'Page {{Page.Number}} of {{Page.Count}}'
+            : brand.Page_Number_Format__c;
+        dto.pageNumberPosition = String.isBlank(brand.Page_Number_Position__c) ? 'Center' : brand.Page_Number_Position__c;
         return dto;
     }
 

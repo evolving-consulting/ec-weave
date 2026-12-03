@@ -365,6 +365,11 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>false</editable>
+        <field>Weave_Brand__c.In_Person_Consent_Text__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
         <field>Weave_Brand__c.API_Name__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -436,6 +441,21 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Weave_Brand__c.Unsubscribe_Label__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Brand__c.Page_Number_Enabled__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Brand__c.Page_Number_Format__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Brand__c.Page_Number_Position__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

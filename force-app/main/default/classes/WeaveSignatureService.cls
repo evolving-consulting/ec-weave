@@ -785,6 +785,16 @@ public with sharing class WeaveSignatureService {
         if (anyInPerson) {
             howSigned += 'Signers listed with method In Person reviewed this document and applied an electronic signature in the presence of the named host, on a device the host provided and accessed through that host\'s authenticated Salesforce session. ';
         }
+        // Quote the disclosure in-person signers were actually shown, so the certificate records
+        // what they consented to rather than only that they signed.
+        String consentBlock = '';
+        if (anyInPerson) {
+            String consent = inPersonConsentFor(req);
+            if (String.isNotBlank(consent)) {
+                consentBlock = '<p style="' + f + 'font-size:8pt;color:#555555;margin-top:12pt;line-height:1.5;">'
+                    + '<strong>Disclosure presented to in-person signers:</strong> ' + esc(consent) + '</p>';
+            }
+        }
         DateTime done = req.Completed_Date__c != null ? req.Completed_Date__c : DateTime.now();
         String th = 'padding:6pt;border:1px solid #333333;background-color:#e5e5e5;color:#111111;text-align:left;';
         return '<div style="page-break-before:always;padding:24pt 0;' + f + 'color:#111111;">'
@@ -801,7 +811,20 @@ public with sharing class WeaveSignatureService {
             + '<p style="' + f + 'font-size:8pt;color:#555555;margin-top:16pt;line-height:1.5;">' + howSigned
             + 'Electronic signatures are intended to be legally binding under the U.S. Electronic Signatures in Global and National Commerce Act (ESIGN Act) and applicable state enactments of the Uniform Electronic Transactions Act (UETA). '
             + 'This certificate is a record of the signing events and is not legal advice.</p>'
+            + consentBlock
             + '</div>';
+    }
+
+    // Brand wording where the brand sets it, otherwise Weave's built-in ESIGN/UETA text.
+    private static String inPersonConsentFor(Weave_Signature_Request__c req) {
+        try {
+            Id brandId = WeaveSignatureSystemAccess.brandIdForRequest(req);
+            WeaveBuilderDTOs.WeaveBrandDTO b = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
+            if (b != null && String.isNotBlank(b.inPersonConsentText)) return b.inPersonConsentText.trim();
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'Consent text lookup failed (non-blocking): ' + e.getMessage());
+        }
+        return WeaveBrandDefaults.IN_PERSON_CONSENT;
     }
 
     private static String utc(DateTime dt) {

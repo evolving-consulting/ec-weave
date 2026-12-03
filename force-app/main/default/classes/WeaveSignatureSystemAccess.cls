@@ -256,7 +256,8 @@ public without sharing class WeaveSignatureSystemAccess {
         List<Weave_Brand__c> rows = [
             SELECT Id, Name, Display_Name__c, Primary_Color__c, Secondary_Color__c,
                    Logo_URL__c, Header_HTML__c, Footer_HTML__c, Return_URL__c,
-                   Physical_Address__c, Contact_Email__c, Contact_Phone__c
+                   Physical_Address__c, Contact_Email__c, Contact_Phone__c,
+                   In_Person_Consent_Text__c
             FROM Weave_Brand__c WHERE Id = :brandId WITH SYSTEM_MODE LIMIT 1
         ];
         if (rows.isEmpty()) return null;
@@ -271,6 +272,7 @@ public without sharing class WeaveSignatureSystemAccess {
         dto.headerHtml     = b.Header_HTML__c;
         dto.footerHtml     = b.Footer_HTML__c;
         dto.returnUrl      = b.Return_URL__c;
+        dto.inPersonConsentText = b.In_Person_Consent_Text__c;
         dto.physicalAddress = b.Physical_Address__c;
         dto.contactEmail   = b.Contact_Email__c;
         dto.contactPhone   = b.Contact_Phone__c;

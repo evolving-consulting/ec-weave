@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>In_Person_Consent_Text__c</fullName>
+    <label>In-Person Consent Text</label>
+    <description>Electronic-signature disclosure shown on the signing page when a signer signs in person on the sender's device. In-person signers never receive the emailed invitation that normally carries this disclosure, so it is presented on screen instead and quoted on the Certificate of Completion. Leave blank to use the built-in wording.</description>
+    <inlineHelpText>Shown to in-person signers before they sign, and quoted on the Certificate of Completion. Blank uses Weave's built-in ESIGN/UETA wording.</inlineHelpText>
+    <length>2000</length>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>LongTextArea</type>
+    <visibleLines>5</visibleLines>
+</CustomField>

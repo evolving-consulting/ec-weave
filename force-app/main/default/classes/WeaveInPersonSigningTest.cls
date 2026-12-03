@@ -281,6 +281,90 @@ private class WeaveInPersonSigningTest {
         System.assertEquals('Completed', done.Status__c, 'Both signers signed, so the request completes');
     }
 
+    // ── Brand consent / disclosure ────────────────────────────────────────────
+
+    @IsTest
+    static void signingPage_inPerson_showsHostAndDefaultConsent() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req = create(
+            u, new List<WeaveSignatureService.SignerInput>{ signer('Ada', 'Signer', 1, 'In Person') }, 'Parallel');
+        Weave_Signer__c s = [SELECT Id FROM Weave_Signer__c WHERE Signature_Request__c = :req.Id LIMIT 1];
+
+        String url;
+        System.runAs(u) {
+            url = WeaveSignatureService.mintInPersonUrl(s.Id);
+        }
+        String token = EncodingUtil.urlDecode(url.substringAfter('token='), 'UTF-8');
+
+        Test.startTest();
+        PageReference pr = Page.WeaveSignaturePage;
+        pr.getParameters().put('token', token);
+        Test.setCurrentPage(pr);
+        WeaveSignatureController ctrl = new WeaveSignatureController();
+        Test.stopTest();
+
+        System.assertEquals(true, ctrl.isInPerson, 'The page knows this is an in-person session');
+        System.assertEquals(true, ctrl.hasHostName, 'The host is named on screen');
+        String hostFullName = [SELECT Name FROM User WHERE Id = :u.Id].Name;
+        System.assertEquals(hostFullName, ctrl.hostName, 'The host is the user who minted the link');
+        System.assertEquals(WeaveBrandDefaults.IN_PERSON_CONSENT, ctrl.consentText,
+            'With no brand wording, the built-in disclosure is shown');
+    }
+
+    @IsTest
+    static void signingPage_emailSigner_isNotInPerson() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Signature_Request__c req = create(
+            u, new List<WeaveSignatureService.SignerInput>{ signer('Grace', 'Signer', 1, 'Email') }, 'Parallel');
+        Weave_Signer__c s = [SELECT Id, PIN_Hash__c FROM Weave_Signer__c WHERE Signature_Request__c = :req.Id LIMIT 1];
+
+        Test.startTest();
+        PageReference pr = Page.WeaveSignaturePage;
+        pr.getParameters().put('token', EncodingUtil.base64Encode(Blob.valueOf(s.Id + ':000000:')));
+        Test.setCurrentPage(pr);
+        WeaveSignatureController ctrl = new WeaveSignatureController();
+        Test.stopTest();
+
+        System.assertEquals(false, ctrl.isInPerson, 'An emailed signer sees no in-person disclosure');
+    }
+
+    @IsTest
+    static void signingPage_brandConsentTextOverridesDefault() {
+        User u = WeaveTestHelper.getTestUser();
+        String custom = 'Atlaz Consulting: by signing here today you agree this electronic signature binds you.';
+
+        Weave_Brand__c brand = new Weave_Brand__c(
+            Name = 'Consent Brand', Status__c = 'Active', In_Person_Consent_Text__c = custom);
+        System.runAs(u) {
+            insert brand;
+        }
+
+        Weave_Template_Config__c t = [SELECT Id FROM Weave_Template_Config__c LIMIT 1];
+        Account a = [SELECT Id FROM Account LIMIT 1];
+        Weave_Signature_Request__c req;
+        System.runAs(u) {
+            t.Brand__c = brand.Id;
+            update t;
+            req = WeaveSignatureService.createRequest(t.Id, a.Id, null, 'Parallel', 30,
+                new List<WeaveSignatureService.SignerInput>{ signer('Ada', 'Signer', 1, 'In Person') }, null);
+        }
+        Weave_Signer__c s = [SELECT Id FROM Weave_Signer__c WHERE Signature_Request__c = :req.Id LIMIT 1];
+
+        String url;
+        System.runAs(u) {
+            url = WeaveSignatureService.mintInPersonUrl(s.Id);
+        }
+
+        Test.startTest();
+        PageReference pr = Page.WeaveSignaturePage;
+        pr.getParameters().put('token', EncodingUtil.urlDecode(url.substringAfter('token='), 'UTF-8'));
+        Test.setCurrentPage(pr);
+        WeaveSignatureController ctrl = new WeaveSignatureController();
+        Test.stopTest();
+
+        System.assertEquals(custom, ctrl.consentText, 'The brand wording replaces the built-in disclosure');
+    }
+
     // ── Aura controller surface ───────────────────────────────────────────────
 
     @IsTest
