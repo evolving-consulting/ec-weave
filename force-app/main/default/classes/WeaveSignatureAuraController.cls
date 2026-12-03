@@ -78,6 +78,43 @@ public with sharing class WeaveSignatureAuraController {
         }
     }
 
+    private static final Set<String> TERMINAL_STATUSES = new Set<String>{ 'Completed', 'Canceled', 'Declined', 'Expired' };
+
+    /**
+     * Related-list rows for the Signature Requests card on a source record. Returns plain maps
+     * (not SObjects) so field keys stay un-namespaced in subscriber orgs.
+     */
+    @AuraEnabled(cacheable=false)
+    public static List<Map<String,Object>> getSignatureRequestRows(String sourceRecordId) {
+        List<Map<String,Object>> rows = new List<Map<String,Object>>();
+        if (String.isBlank(sourceRecordId)) return rows;
+        try {
+            for (Weave_Signature_Request__c r : [
+                SELECT Id, Name, Status__c, Template_Id__c, Template_Id__r.Name,
+                       Completed_Date__c, Expiry_Date__c, Canceled_Date__c, Cancel_Reason__c
+                FROM Weave_Signature_Request__c
+                WHERE Source_Record_Id__c = :sourceRecordId
+                WITH USER_MODE ORDER BY CreatedDate DESC LIMIT 50
+            ]) {
+                Map<String,Object> row = new Map<String,Object>();
+                row.put('id',            r.Id);
+                row.put('name',          r.Name);
+                row.put('status',        r.Status__c);
+                row.put('templateId',    r.Template_Id__c);
+                row.put('templateName',  r.Template_Id__r?.Name);
+                row.put('completedDate', r.Completed_Date__c);
+                row.put('expiryDate',    r.Expiry_Date__c);
+                row.put('canceledDate',  r.Canceled_Date__c);
+                row.put('cancelReason',  r.Cancel_Reason__c);
+                row.put('canCancel',     !TERMINAL_STATUSES.contains(r.Status__c));
+                rows.add(row);
+            }
+            return rows;
+        } catch (Exception e) {
+            throw new AuraHandledException(e.getMessage());
+        }
+    }
+
     @AuraEnabled(cacheable=false)
     public static List<Map<String,Object>> getSignerFormFields(String templateId) {
         try {

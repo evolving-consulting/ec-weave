@@ -1,0 +1,138 @@
+<template>
+    <article class="related-card">
+        <header class="related-header">
+            <div class="related-title">
+                <lightning-icon icon-name="standard:signature" size="small" alternative-text="Signature Requests"></lightning-icon>
+                <h2 class="related-title-text">{cardTitle}</h2>
+            </div>
+            <button class="btn-icon" title="Refresh" aria-label="Refresh" onclick={handleRefresh} disabled={isLoading}>
+                <lightning-icon icon-name="utility:refresh" size="x-small" alternative-text="Refresh"></lightning-icon>
+            </button>
+        </header>
+
+        <template if:true={errorMessage}>
+            <div class="error-banner" role="alert">
+                <span>{errorMessage}</span>
+                <button class="error-dismiss" aria-label="Dismiss" onclick={handleDismissError}>&#x2715;</button>
+            </div>
+        </template>
+
+        <div class="related-body">
+            <template if:true={isLoading}>
+                <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+            </template>
+
+            <template if:true={isEmpty}>
+                <div class="empty-state">
+                    <p class="empty-title">No signature requests</p>
+                    <p class="empty-sub">Requests sent for signature from this record will appear here.</p>
+                </div>
+            </template>
+
+            <template if:true={hasOpenRows}>
+                <div class="table-wrap">
+                    <table class="slds-table slds-table_cell-buffer slds-table_bordered weave-table">
+                        <thead>
+                            <tr class="slds-line-height_reset">
+                                <th scope="col"><span class="slds-truncate">NAME</span></th>
+                                <th scope="col"><span class="slds-truncate">TEMPLATE</span></th>
+                                <th scope="col"><span class="slds-truncate">STATUS</span></th>
+                                <th scope="col"><span class="slds-truncate">COMPLETED DATE</span></th>
+                                <th scope="col"><span class="slds-truncate">EXPIRY DATE</span></th>
+                                <th scope="col" class="col-actions"><span class="slds-assistive-text">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template for:each={openRows} for:item="row">
+                                <tr key={row.id} class="slds-hint-parent">
+                                    <td>
+                                        <a class="row-name-link" href={row.url} data-id={row.id} onclick={handleNavigate}>{row.name}</a>
+                                    </td>
+                                    <td>
+                                        <a class="row-link" href={row.templateUrl} data-id={row.templateId} onclick={handleNavigate}>{row.templateName}</a>
+                                    </td>
+                                    <td><span class={row.statusClass}>{row.status}</span></td>
+                                    <td>
+                                        <lightning-formatted-date-time value={row.completedDate} year="numeric" month="short" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                                    </td>
+                                    <td>
+                                        <lightning-formatted-date-time value={row.expiryDate} year="numeric" month="short" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                                    </td>
+                                    <td class="col-actions">
+                                        <template if:true={row.canCancel}>
+                                            <button class="btn-danger btn-cancel-request" data-id={row.id} onclick={handleOpenCancel}>Cancel</button>
+                                        </template>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+
+            <template if:true={hasCanceledRows}>
+                <p class="section-heading">{canceledTitle}</p>
+                <div class="table-wrap">
+                    <table class="slds-table slds-table_cell-buffer slds-table_bordered weave-table canceled-table">
+                        <thead>
+                            <tr class="slds-line-height_reset">
+                                <th scope="col"><span class="slds-truncate">NAME</span></th>
+                                <th scope="col"><span class="slds-truncate">TEMPLATE</span></th>
+                                <th scope="col"><span class="slds-truncate">STATUS</span></th>
+                                <th scope="col"><span class="slds-truncate">CANCELED DATE</span></th>
+                                <th scope="col"><span class="slds-truncate">CANCEL REASON</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template for:each={canceledRows} for:item="row">
+                                <tr key={row.id} class="slds-hint-parent">
+                                    <td>
+                                        <a class="row-name-link" href={row.url} data-id={row.id} onclick={handleNavigate}>{row.name}</a>
+                                    </td>
+                                    <td>
+                                        <a class="row-link" href={row.templateUrl} data-id={row.templateId} onclick={handleNavigate}>{row.templateName}</a>
+                                    </td>
+                                    <td><span class={row.statusClass}>{row.status}</span></td>
+                                    <td>
+                                        <lightning-formatted-date-time value={row.canceledDate} year="numeric" month="short" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                                    </td>
+                                    <td class="cell-reason" title={row.cancelReason}>{row.cancelReason}</td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+        </div>
+    </article>
+
+    <template if:true={showCancelModal}>
+        <section role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="cancel-modal-title"
+                 class="slds-modal slds-fade-in-open" onkeydown={handleModalKeydown}>
+            <div class="slds-modal__container">
+                <div class="slds-modal__content weave-modal">
+                    <div class="modal-header">
+                        <h2 id="cancel-modal-title" class="modal-title">Cancel {cancelTargetName}?</h2>
+                        <button class="modal-close" aria-label="Close" onclick={handleCloseModal} disabled={isCanceling}>&#x2715;</button>
+                    </div>
+                    <template if:true={isCanceling}>
+                        <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+                    </template>
+                    <p class="modal-text">Canceling stops all pending signers from signing. This cannot be undone.</p>
+                    <lightning-textarea
+                        name="reason"
+                        label="Reason for canceling (optional)"
+                        max-length="255"
+                        value={cancelReason}
+                        onchange={handleReasonChange}
+                    ></lightning-textarea>
+                    <div class="form-actions">
+                        <button class="btn-ghost" onclick={handleCloseModal} disabled={isCanceling}>Close</button>
+                        <button class="btn-dark btn-confirm-cancel" onclick={handleConfirmCancel} disabled={isCanceling}>Cancel Request</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open" role="presentation"></div>
+    </template>
+</template>

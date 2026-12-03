@@ -79,6 +79,53 @@ private class WeaveSignatureAuraControllerTest {
         System.assertEquals(1, result.size());
     }
 
+    // ── getSignatureRequestRows ───────────────────────────────────────────────
+
+    @IsTest
+    static void getSignatureRequestRows_blankId_returnsEmpty() {
+        User u = WeaveTestHelper.getTestUser();
+        List<Map<String,Object>> rows;
+        System.runAs(u) {
+            rows = WeaveSignatureAuraController.getSignatureRequestRows(null);
+        }
+        System.assertEquals(0, rows.size());
+    }
+
+    @IsTest
+    static void getSignatureRequestRows_returnsTemplateAndCancelFlag() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Template_Config__c t = [SELECT Id, Name FROM Weave_Template_Config__c LIMIT 1];
+        Account acc;
+        System.runAs(u) {
+            acc = new Account(Name = 'Sig Rows Account');
+            insert acc;
+            insert new List<Weave_Signature_Request__c>{
+                new Weave_Signature_Request__c(
+                    Status__c = 'Sent', Source_Record_Id__c = String.valueOf(acc.Id),
+                    Template_Id__c = t.Id, Signing_Mode__c = 'Parallel',
+                    Expiry_Date__c = DateTime.now().addDays(30)
+                ),
+                new Weave_Signature_Request__c(
+                    Status__c = 'Canceled', Source_Record_Id__c = String.valueOf(acc.Id),
+                    Template_Id__c = t.Id, Signing_Mode__c = 'Parallel',
+                    Canceled_Date__c = DateTime.now(), Cancel_Reason__c = 'Wrong doc'
+                )
+            };
+        }
+        List<Map<String,Object>> rows;
+        System.runAs(u) {
+            rows = WeaveSignatureAuraController.getSignatureRequestRows(String.valueOf(acc.Id));
+        }
+        System.assertEquals(2, rows.size());
+        Integer cancelable = 0;
+        for (Map<String,Object> r : rows) {
+            System.assertEquals(t.Name, r.get('templateName'));
+            if ((Boolean) r.get('canCancel')) cancelable++;
+            if (r.get('status') == 'Canceled') System.assertEquals('Wrong doc', r.get('cancelReason'));
+        }
+        System.assertEquals(1, cancelable);
+    }
+
     // ── getTemplateSignerRoles ────────────────────────────────────────────────
 
     @IsTest

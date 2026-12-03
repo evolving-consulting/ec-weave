@@ -20,10 +20,6 @@ export default class WeaveCancelSignatureAction extends LightningElement {
     }
 
     handleCancelRequest() {
-        const input = this.template.querySelector('lightning-textarea');
-        if (!input.reportValidity()) {
-            return;
-        }
         this.errorMessage = '';
         this.isLoading = true;
         cancelSignatureRequest({ requestId: this.recordId, cancelReason: this.reason })
