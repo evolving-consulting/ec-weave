@@ -2,7 +2,7 @@
 
 **Dynamic email template generation from Salesforce related list data.**
 
-Built by Atlaz Consulting
+Built by [Atlaz Consulting](https://atlazconsulting.com/)
 
 ---
 
