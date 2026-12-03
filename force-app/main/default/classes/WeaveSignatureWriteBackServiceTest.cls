@@ -125,7 +125,7 @@ private class WeaveSignatureWriteBackServiceTest {
             );
         }
 
-        Profile ro = [SELECT Id FROM Profile WHERE Name = 'Read Only' LIMIT 1];
+        Profile ro = WeaveTestHelper.restrictedProfile();
         User restricted = new User(
             Alias = 'wbro', Email = 'wbro@weave.test', EmailEncodingKey = 'UTF-8',
             LastName = 'ReadOnly', LanguageLocaleKey = 'en_US', LocaleSidKey = 'en_US',
