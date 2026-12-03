@@ -336,7 +336,7 @@
     padding: 0.45rem var(--slds-g-spacing-2, 0.5rem);
 }
 
-.message-section lightning-input-rich-text {
+.message-section c-weave-rich-text-editor {
     display: block;
     min-height: 14rem;
 }

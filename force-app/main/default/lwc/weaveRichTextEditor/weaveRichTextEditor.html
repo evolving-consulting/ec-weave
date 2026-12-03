@@ -1,0 +1,39 @@
+<template>
+    <div class={wrapperClass}>
+        <template if:true={label}>
+            <label class="rte-label">
+                <template if:true={required}><abbr class="rte-required" title="required">*</abbr></template>
+                {label}
+            </label>
+        </template>
+        <div class="rte-toolbar" role="toolbar" aria-label="Formatting">
+            <button type="button" class="rte-tool" data-cmd="bold" title="Bold" aria-label="Bold" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><b>B</b></button>
+            <button type="button" class="rte-tool" data-cmd="italic" title="Italic" aria-label="Italic" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><i>I</i></button>
+            <button type="button" class="rte-tool" data-cmd="underline" title="Underline" aria-label="Underline" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><u>U</u></button>
+            <span class="rte-sep"></span>
+            <button type="button" class="rte-tool" data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8226;&#8801;</button>
+            <button type="button" class="rte-tool" data-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>1.&#8801;</button>
+            <span class="rte-sep"></span>
+            <button type="button" class="rte-tool" data-cmd="justifyLeft" title="Align left" aria-label="Align left" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8676;</button>
+            <button type="button" class="rte-tool" data-cmd="justifyCenter" title="Align center" aria-label="Align center" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8596;</button>
+            <button type="button" class="rte-tool" data-cmd="justifyRight" title="Align right" aria-label="Align right" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8677;</button>
+            <span class="rte-sep"></span>
+            <button type="button" class="rte-tool" data-cmd="createLink" title="Insert link" aria-label="Insert link" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#128279;</button>
+            <button type="button" class="rte-tool" data-cmd="removeFormat" title="Clear formatting" aria-label="Clear formatting" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>T&#824;</button>
+            <span class="rte-sep"></span>
+            <button type="button" class="rte-tool" data-cmd="undo" title="Undo" aria-label="Undo" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8630;</button>
+            <button type="button" class="rte-tool" data-cmd="redo" title="Redo" aria-label="Redo" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8631;</button>
+        </div>
+        <div class="rte-editor"
+            role="textbox"
+            aria-multiline="true"
+            aria-label={ariaLabel}
+            data-placeholder={placeholder}
+            contenteditable={editable}
+            lwc:dom="manual"
+            oninput={handleInput}
+            onkeyup={saveSelection}
+            onmouseup={saveSelection}
+            onblur={handleBlur}></div>
+    </div>
+</template>

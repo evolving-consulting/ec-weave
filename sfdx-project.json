@@ -10,7 +10,7 @@
     }
   ],
   "name": "Dynamic Communication Engine",
-  "namespace": "",
+  "namespace": "atlazweave",
   "sfdcLoginUrl": "https://login.salesforce.com",
   "sourceApiVersion": "66.0",
   "defaultLwcLanguage": "javascript",

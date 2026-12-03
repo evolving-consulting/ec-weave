@@ -74,6 +74,29 @@ private class WeaveRecipientSegmentControllerTest {
     }
 
     @IsTest
+    static void testSaveSegmentData_plainAndPrefixedKeys() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Recipient_Segment__c saved;
+        System.runAs(u) {
+            saved = WeaveRecipientSegmentController.saveSegmentData(new Map<String, Object>{
+                'Name' => 'Map Segment',
+                'Status__c' => 'Active',
+                'Object_API_Name__c' => 'Contact',
+                'ns__Email_Field_API_Name__c' => 'Email',
+                'Name_Field_API_Name__c' => 'LastName',
+                'SOQL_Filter__c' => 'Email != null'
+            });
+        }
+        Weave_Recipient_Segment__c row = [
+            SELECT Email_Field_API_Name__c, Name_Field_API_Name__c, SOQL_Filter__c
+            FROM Weave_Recipient_Segment__c WHERE Id = :saved.Id
+        ];
+        System.assertEquals('Email', row.Email_Field_API_Name__c, 'Namespace-prefixed keys are accepted.');
+        System.assertEquals('LastName', row.Name_Field_API_Name__c, 'Plain keys are accepted.');
+        System.assertEquals('Email != null', row.SOQL_Filter__c, 'Filter is saved.');
+    }
+
+    @IsTest
     static void testSaveSegment_update() {
         User u = WeaveTestHelper.getTestUser();
         Weave_Recipient_Segment__c seg = [

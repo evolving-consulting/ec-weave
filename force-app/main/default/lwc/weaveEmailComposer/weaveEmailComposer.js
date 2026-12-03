@@ -851,7 +851,9 @@ export default class WeaveEmailComposer extends LightningElement {
     }
 
     handleBodyChange(event) {
-        this.renderedBody = this.normalizeEmailHtml(event.detail.value);
+        // Store the editor's HTML as-is; normalizing on every keystroke would rewrite the
+        // editor DOM and reset the caret. The body is normalized once more at send time.
+        this.renderedBody = event.detail.value;
         this.hasManualEdits = true;
         this.clearError();
     }

@@ -316,16 +316,18 @@ public with sharing class WeaveTemplateBuilderService {
 
             // Clone queries first; build old→new ID map for component/attachment remapping
             Map<Id, Id> queryIdMap = new Map<Id, Id>();
+            Map<String, String> queryKeyMap = new Map<String, String>();
             List<Weave_Template_Query__c> srcQueries = [
                 SELECT Id, Name, Query_API_Name__c, SOQL_Query__c, Parent_Lookup_Field__c, Relationship_Type__c, Parent_Query__c
                 FROM Weave_Template_Query__c WHERE Weave_Template_Config__c = :templateId WITH USER_MODE
             ];
             if (!srcQueries.isEmpty()) {
                 List<Weave_Template_Query__c> newQueries = new List<Weave_Template_Query__c>();
+                queryKeyMap = buildCloneQueryKeys(srcQueries);
                 for (Weave_Template_Query__c q : srcQueries) {
                     newQueries.add(new Weave_Template_Query__c(
                         Name = q.Name,
-                        Query_API_Name__c = q.Query_API_Name__c,
+                        Query_API_Name__c = String.isBlank(q.Query_API_Name__c) ? null : queryKeyMap.get(q.Query_API_Name__c),
                         Weave_Template_Config__c = newId,
                         SOQL_Query__c = q.SOQL_Query__c,
                         Parent_Lookup_Field__c = q.Parent_Lookup_Field__c,
@@ -370,8 +372,8 @@ public with sharing class WeaveTemplateBuilderService {
                         Region__c = c.Region__c,
                         Display_Order__c = c.Display_Order__c,
                         Linked_Query__c = c.Linked_Query__c != null ? queryIdMap.get(c.Linked_Query__c) : null,
-                        Config_JSON__c = c.Config_JSON__c,
-                        HTML_Output__c = c.HTML_Output__c,
+                        Config_JSON__c = remapQueryKeysInConfig(c.Config_JSON__c, queryKeyMap),
+                        HTML_Output__c = remapQueryKeysInTags(c.HTML_Output__c, queryKeyMap),
                         Visibility_Condition__c = c.Visibility_Condition__c,
                         Canvas_Mode__c = c.Canvas_Mode__c,
                         Canvas_X__c = c.Canvas_X__c,
@@ -515,8 +517,81 @@ public with sharing class WeaveTemplateBuilderService {
             throw e;
         } catch (Exception e) {
             Database.rollback(sp);
-            throw new AuraHandledException('Clone failed: ' + e.getMessage());
+            throw WeaveErrors.fail('Clone failed: ' + e.getMessage());
         }
+    }
+
+    /**
+     * Builds old → new Query_API_Name__c keys for cloned queries (contacts → contacts_2).
+     * Query_API_Name__c is unique org-wide, so every clone needs a fresh key.
+     */
+    @TestVisible
+    static Map<String, String> buildCloneQueryKeys(List<Weave_Template_Query__c> sourceQueries) {
+        Map<String, String> keyMap = new Map<String, String>();
+        Map<String, String> baseBySource = new Map<String, String>();
+        List<String> likePatterns = new List<String>();
+        for (Weave_Template_Query__c q : sourceQueries) {
+            if (String.isBlank(q.Query_API_Name__c)) continue;
+            String base = q.Query_API_Name__c.replaceAll('_\\d+$', '');
+            if (String.isBlank(base)) base = q.Query_API_Name__c;
+            baseBySource.put(q.Query_API_Name__c, base);
+            likePatterns.add(base + '%');
+        }
+        if (likePatterns.isEmpty()) return keyMap;
+        Set<String> taken = new Set<String>();
+        for (Weave_Template_Query__c q : [
+            SELECT Query_API_Name__c FROM Weave_Template_Query__c
+            WHERE Query_API_Name__c LIKE :likePatterns WITH USER_MODE
+        ]) {
+            taken.add(q.Query_API_Name__c.toLowerCase());
+        }
+        for (String sourceKey : baseBySource.keySet()) {
+            String base = baseBySource.get(sourceKey);
+            String newKey = base + '_' + System.currentTimeMillis();
+            for (Integer i = 2; i <= 9999; i++) {
+                String candidate = base + '_' + i;
+                if (!taken.contains(candidate.toLowerCase())) { newKey = candidate; break; }
+            }
+            taken.add(newKey.toLowerCase());
+            keyMap.put(sourceKey, newKey);
+        }
+        return keyMap;
+    }
+
+    /** Rewrites query keys inside {{...}} merge tags only, so prose that happens to match a key is untouched. */
+    @TestVisible
+    static String remapQueryKeysInTags(String text, Map<String, String> keyMap) {
+        if (String.isBlank(text) || keyMap == null || keyMap.isEmpty() || !text.contains('{{')) return text;
+        Matcher m = Pattern.compile('\\{\\{[^{}]*\\}\\}').matcher(text);
+        String result = '';
+        Integer last = 0;
+        while (m.find()) {
+            result += text.substring(last, m.start()) + remapKeysInFragment(m.group(), keyMap);
+            last = m.end();
+        }
+        return result + text.substring(last);
+    }
+
+    /** Rewrites JSON string values equal to a query key, plus any merge tags embedded in the JSON. */
+    @TestVisible
+    static String remapQueryKeysInConfig(String json, Map<String, String> keyMap) {
+        if (String.isBlank(json) || keyMap == null || keyMap.isEmpty()) return json;
+        String result = json;
+        for (String oldKey : keyMap.keySet()) {
+            result = result.replace('"' + oldKey + '"', '"' + keyMap.get(oldKey) + '"');
+        }
+        return remapQueryKeysInTags(result, keyMap);
+    }
+
+    private static String remapKeysInFragment(String fragment, Map<String, String> keyMap) {
+        String result = fragment;
+        for (String oldKey : keyMap.keySet()) {
+            result = result.replaceAll(
+                '(?<![A-Za-z0-9_])' + Pattern.quote(oldKey) + '(?![A-Za-z0-9_])',
+                Matcher.quoteReplacement(keyMap.get(oldKey))
+            );
+        }
+        return result;
     }
 
     // ── Private save helpers ──────────────────────────────────────────────────

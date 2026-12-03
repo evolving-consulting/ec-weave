@@ -36,6 +36,7 @@ import deactivateScheduler from '@salesforce/apex/WeaveTemplateBuilderController
 import getSignerFormFields from '@salesforce/apex/WeaveSignatureAuraController.getSignerFormFields';
 import upsertSignerFormField from '@salesforce/apex/WeaveSignatureAuraController.upsertSignerFormField';
 import deleteSignerFormField from '@salesforce/apex/WeaveSignatureAuraController.deleteSignerFormField';
+import { stripNamespaceAll } from 'c/weaveRecordUtils';
 
 const STATUS_OPTIONS = [
   { label: 'Draft', value: 'Draft' },
@@ -1053,7 +1054,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
 
   loadSegmentsForObject() {
     getActiveSegments({ objectApiName: '' })
-      .then(segments => { this.availableSegments = segments || []; })
+      .then(segments => { this.availableSegments = stripNamespaceAll(segments); })
       .catch(() => { this.availableSegments = []; });
   }
 
@@ -1084,7 +1085,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     this.isSignerFieldLoading = true;
     getSignerFormFields({ templateId: this.draftTemplate.id })
       .then(fields => {
-        this.signerFormFields = (fields || []).map(f => ({
+        this.signerFormFields = stripNamespaceAll(fields).map(f => ({
           ...f, key: f.Id,
           fieldTypeLabel: f.Field_Type__c || 'Text',
           computedMergeTag: f.mergeTag || ''
@@ -1597,7 +1598,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       return;
     }
     if (this.componentEditorMode === 'rich') {
-      const rt = this.template.querySelector('lightning-input-rich-text');
+      const rt = this.template.querySelector('c-weave-rich-text-editor');
       if (rt) {
         rt.insertTextAtCursor(tag);
         return;

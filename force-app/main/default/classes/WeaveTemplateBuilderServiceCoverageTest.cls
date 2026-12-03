@@ -648,25 +648,49 @@ private class WeaveTemplateBuilderServiceCoverageTest {
         System.assertEquals(3, task.Days_After_Send__c, 'Action fields are copied verbatim.');
     }
 
-    // Documents a production bug: Weave_Template_Query__c.Query_API_Name__c is unique, but
-    // cloneTemplate copies it verbatim, so cloning any template that has queries always fails.
-    // When cloneTemplate generates fresh query API names, flip this to assert the clone succeeds
-    // and that Parent_Query__c / Linked_Query__c are remapped to the cloned queries.
+    // Query_API_Name__c is unique org-wide, so cloned queries get fresh keys and the
+    // Parent_Query__c self-reference is remapped to the cloned parent.
     @IsTest
-    static void cloneTemplate_withQueries_currentlyFailsOnDuplicateQueryApiName() {
+    static void cloneTemplate_withQueries_generatesUniqueQueryApiNames() {
         User u = WeaveTestHelper.getTestUser();
         WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved = saveRichTemplate(u, 'Clone With Queries', true);
-        Boolean threw = false;
+        Id cloneId;
         System.runAs(u) {
-            try {
-                WeaveTemplateBuilderService.cloneTemplate(saved.id, 'Clone With Queries Copy', 'clone_with_queries_copy', null);
-            } catch (AuraHandledException e) {
-                threw = true;
+            cloneId = WeaveTemplateBuilderService.cloneTemplate(saved.id, 'Clone With Queries Copy', 'clone_with_queries_copy', null);
+        }
+        Map<String, Weave_Template_Query__c> srcByName = new Map<String, Weave_Template_Query__c>();
+        for (Weave_Template_Query__c q : [
+            SELECT Name, Query_API_Name__c FROM Weave_Template_Query__c WHERE Weave_Template_Config__c = :saved.id
+        ]) {
+            srcByName.put(q.Name, q);
+        }
+        List<Weave_Template_Query__c> cloned = [
+            SELECT Id, Name, Query_API_Name__c, Parent_Query__c, Parent_Query__r.Weave_Template_Config__c
+            FROM Weave_Template_Query__c WHERE Weave_Template_Config__c = :cloneId
+        ];
+        System.assertEquals(2, cloned.size(), 'Both queries should be cloned.');
+        for (Weave_Template_Query__c q : cloned) {
+            System.assertNotEquals(srcByName.get(q.Name).Query_API_Name__c, q.Query_API_Name__c,
+                'Cloned query needs a new unique API name.');
+            if (q.Parent_Query__c != null) {
+                System.assertEquals(cloneId, q.Parent_Query__r.Weave_Template_Config__c,
+                    'Parent query must point at the cloned parent.');
             }
         }
-        System.assert(threw, 'Current behavior: cloning a template with queries fails on the unique Query_API_Name__c.');
-        System.assertEquals(0, [SELECT COUNT() FROM Weave_Template_Config__c WHERE API_Name__c = 'clone_with_queries_copy'],
-            'The failed clone must roll back.');
+    }
+
+    @IsTest
+    static void cloneHelpers_remapQueryKeysOnlyInsideMergeTags() {
+        Map<String, String> keyMap = new Map<String, String>{ 'contacts' => 'contacts_2' };
+        String html = '<p>All contacts below</p>{{Section.contacts}}<td>{{contacts.Email}}</td>{{Parent.contacts_count__c}}';
+        String remapped = WeaveTemplateBuilderService.remapQueryKeysInTags(html, keyMap);
+        System.assertEquals(
+            '<p>All contacts below</p>{{Section.contacts_2}}<td>{{contacts_2.Email}}</td>{{Parent.contacts_count__c}}',
+            remapped, 'Only whole keys inside merge tags are rewritten.');
+        System.assertEquals('{"queryKey":"contacts_2","label":"contacts list"}',
+            WeaveTemplateBuilderService.remapQueryKeysInConfig('{"queryKey":"contacts","label":"contacts list"}', keyMap),
+            'Config JSON values equal to a key are rewritten; other text is not.');
+        System.assertEquals(null, WeaveTemplateBuilderService.remapQueryKeysInTags(null, keyMap), 'Null passes through.');
     }
 
     @IsTest

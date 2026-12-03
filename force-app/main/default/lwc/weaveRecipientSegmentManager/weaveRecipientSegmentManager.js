@@ -1,11 +1,12 @@
 import { LightningElement, track } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import getSegments from '@salesforce/apex/WeaveRecipientSegmentController.getSegments';
-import saveSegment from '@salesforce/apex/WeaveRecipientSegmentController.saveSegment';
+import saveSegmentData from '@salesforce/apex/WeaveRecipientSegmentController.saveSegmentData';
 import deleteSegment from '@salesforce/apex/WeaveRecipientSegmentController.deleteSegment';
 import previewSegmentByData from '@salesforce/apex/WeaveRecipientSegmentController.previewSegmentByData';
 import getAvailableObjects from '@salesforce/apex/WeaveTemplateBuilderController.getAvailableObjects';
 import getFieldsForObject from '@salesforce/apex/WeaveTemplateBuilderController.getFieldsForObject';
+import { stripNamespaceAll } from 'c/weaveRecordUtils';
 
 const STATUS_OPTIONS = [
     { label: 'Active', value: 'Active' },
@@ -103,7 +104,7 @@ export default class WeaveRecipientSegmentManager extends LightningElement {
         this.errorMessage = '';
         getSegments()
             .then(result => {
-                this.segments = (result || []).map(s => ({ ...s, statusClass: computeStatusClass(s.Status__c) }));
+                this.segments = stripNamespaceAll(result).map(s => ({ ...s, statusClass: computeStatusClass(s.Status__c) }));
             })
             .catch(err => {
                 this.errorMessage = (err && err.body && err.body.message) || 'Unable to load recipient segments.';
@@ -137,7 +138,9 @@ export default class WeaveRecipientSegmentManager extends LightningElement {
         const segId = event.currentTarget.dataset.segid;
         const seg = this.segments.find(s => s.Id === segId);
         if (!seg) return;
-        this.editRecord = { ...seg };
+        // eslint-disable-next-line no-unused-vars
+        const { statusClass, ...record } = seg;
+        this.editRecord = record;
         this.previewData = null;
         this.modalErrorMessage = '';
         this.showModal = true;
@@ -210,11 +213,11 @@ export default class WeaveRecipientSegmentManager extends LightningElement {
 
     handleRunPreview() {
         if (!this.editRecord.Object_API_Name__c) {
-            this.modalErrorMessage = 'Select an object before previewing.';
+            this.showModalError('Select an object before previewing.');
             return;
         }
         if (!this.editRecord.Email_Field_API_Name__c) {
-            this.modalErrorMessage = 'Select an email field before previewing.';
+            this.showModalError('Select an email field before previewing.');
             return;
         }
         const ta = this.template.querySelector('.soql-textarea');
@@ -230,7 +233,7 @@ export default class WeaveRecipientSegmentManager extends LightningElement {
             soqlFilter: soqlFilter || null
         })
         .then(result => { this.previewData = result; })
-        .catch(err => { this.modalErrorMessage = (err && err.body && err.body.message) || 'Unable to preview segment.'; })
+        .catch(err => { this.showModalError((err && err.body && err.body.message) || 'Unable to preview segment.'); })
         .finally(() => { this.isPreviewLoading = false; });
     }
 
@@ -245,16 +248,37 @@ export default class WeaveRecipientSegmentManager extends LightningElement {
     handleDismissError() { this.errorMessage = ''; }
     handleDismissModalError() { this.modalErrorMessage = ''; }
 
+    showModalError(message) {
+        this.modalErrorMessage = message;
+        // The banner sits at the top of a scrollable modal body; bring it into view
+        Promise.resolve().then(() => {
+            const body = this.template.querySelector('.modal-body');
+            if (body) body.scrollTop = 0;
+        });
+    }
+
     handleSave() {
-        if (!this.editRecord.Name) { this.modalErrorMessage = 'Segment name is required.'; return; }
-        if (!this.editRecord.Object_API_Name__c) { this.modalErrorMessage = 'Object is required.'; return; }
-        if (!this.editRecord.Email_Field_API_Name__c) { this.modalErrorMessage = 'Email field is required.'; return; }
-        if (!this.editRecord.Name_Field_API_Name__c) { this.modalErrorMessage = 'Name field is required.'; return; }
+        if (!this.editRecord.Name) { this.showModalError('Segment name is required.'); return; }
+        if (!this.editRecord.Object_API_Name__c) { this.showModalError('Object is required.'); return; }
+        if (!this.editRecord.Email_Field_API_Name__c) { this.showModalError('Email field is required.'); return; }
+        if (!this.editRecord.Name_Field_API_Name__c) { this.showModalError('Name field is required.'); return; }
         const ta = this.template.querySelector('.soql-textarea');
         if (ta) this.editRecord = { ...this.editRecord, SOQL_Filter__c: ta.value };
         this.modalErrorMessage = '';
         this.isLoading = true;
-        saveSegment({ segment: this.editRecord })
+        const r = this.editRecord;
+        saveSegmentData({
+            segmentData: {
+                Id: r.Id || null,
+                Name: r.Name,
+                Status__c: r.Status__c || 'Active',
+                Description__c: r.Description__c || null,
+                Object_API_Name__c: r.Object_API_Name__c,
+                Email_Field_API_Name__c: r.Email_Field_API_Name__c,
+                Name_Field_API_Name__c: r.Name_Field_API_Name__c,
+                SOQL_Filter__c: r.SOQL_Filter__c || null
+            }
+        })
             .then(() => {
                 this.dispatchEvent(new ShowToastEvent({ title: 'Saved', message: 'Segment saved.', variant: 'success' }));
                 this.showModal = false;
@@ -264,7 +288,7 @@ export default class WeaveRecipientSegmentManager extends LightningElement {
                 this.loadSegments();
             })
             .catch(err => {
-                this.modalErrorMessage = (err && err.body && err.body.message) || 'Unable to save segment.';
+                this.showModalError((err && err.body && err.body.message) || 'Unable to save segment.');
                 this.isLoading = false;
             });
     }

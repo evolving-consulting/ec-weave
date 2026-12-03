@@ -74,8 +74,11 @@ public with sharing class WeaveTemplateBuilderController {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         try {
             return WeaveTemplateBuilderService.cloneTemplate(templateId, newName, newApiName, newOutputType);
+        } catch (AuraHandledException e) {
+            // Re-wrapping via getMessage() would surface the literal "Script-thrown exception"
+            throw e;
         } catch (Exception e) {
-            throw new AuraHandledException(e.getMessage());
+            throw WeaveErrors.fail('Clone failed: ' + e.getMessage());
         }
     }
 

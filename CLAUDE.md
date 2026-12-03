@@ -128,6 +128,10 @@ The older `Email_Template_*__c` objects are legacy and not used by the Weave lay
 
 `DceHtmlPolicy` implements `SanitizationPolicy` and is used to sanitize rich-text content before rendering to prevent XSS in stored HTML components.
 
+### Namespaced orgs
+
+The package namespace is `atlazweave`. In a namespaced org (and subscriber orgs), SObjects returned from Apex arrive with prefixed keys (`atlazweave__Status__c`). LWCs that read raw SObject fields must normalize with `stripNamespaceAll` / `stripNamespace` from `c/weaveRecordUtils`. Prefer DTOs or plain maps from Apex; don't accept raw SObject parameters from LWC — take a `Map<String, Object>` and build the record with field tokens (see `WeaveRecipientSegmentController.saveSegmentData`).
+
 ### Security posture
 
 All controllers and services use `with sharing`. All SOQL uses `WITH USER_MODE`. The exception is `WeaveUnsubscribeController` (`without sharing`) because it must process unsubscribe tokens from unauthenticated users.
@@ -328,6 +332,8 @@ Inline edit forms (without a full view switch) use the `.edit-panel` card:
 - `.form-actions`: flex row, `gap: 8px`, `margin-top: 1rem`; Cancel on left, primary Save on right
 
 Always use `<lightning-input>`, `<lightning-combobox>`, `<lightning-textarea>` — no custom inputs.
+
+**Exception — rich text:** use `c-weave-rich-text-editor` (`weaveRichTextEditor`), never `<lightning-input-rich-text>`. The standard editor only keeps a small tag/attribute whitelist, so editing HTML-authored content (tables, styled divs, layout markup) strips it — the bug this replaced. The Weave editor edits the existing DOM in place and keeps the same API (`value`, `label`, `placeholder`, `disabled`, `required`, `insertTextAtCursor()`, `change` event with `detail.value`). Used by the builder's component editor, brand header/footer, and the composer body.
 
 ### Typography
 

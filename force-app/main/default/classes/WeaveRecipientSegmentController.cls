@@ -132,6 +132,32 @@ public with sharing class WeaveRecipientSegmentController {
         }
     }
 
+    /**
+     * Namespace-safe save used by the segment manager LWC. The LWC sends plain (unprefixed) keys;
+     * field tokens resolve the package namespace here, so this works in namespaced and
+     * non-namespaced orgs alike.
+     */
+    @AuraEnabled
+    public static Weave_Recipient_Segment__c saveSegmentData(Map<String, Object> segmentData) {
+        if (segmentData == null) throw WeaveErrors.fail('Segment is required.');
+        Map<String, Object> data = new Map<String, Object>();
+        for (String key : segmentData.keySet()) {
+            data.put(key.replaceFirst('^[A-Za-z][A-Za-z0-9]*__(?=[A-Za-z0-9_]+__c$)', ''), segmentData.get(key));
+        }
+        String segmentId = (String) data.get('Id');
+        Weave_Recipient_Segment__c segment = new Weave_Recipient_Segment__c(
+            Id = String.isBlank(segmentId) ? null : Id.valueOf(segmentId),
+            Name = (String) data.get('Name'),
+            Status__c = (String) data.get('Status__c'),
+            Description__c = (String) data.get('Description__c'),
+            Object_API_Name__c = (String) data.get('Object_API_Name__c'),
+            Email_Field_API_Name__c = (String) data.get('Email_Field_API_Name__c'),
+            Name_Field_API_Name__c = (String) data.get('Name_Field_API_Name__c'),
+            SOQL_Filter__c = (String) data.get('SOQL_Filter__c')
+        );
+        return saveSegment(segment);
+    }
+
     @AuraEnabled
     public static Weave_Recipient_Segment__c saveSegment(Weave_Recipient_Segment__c segment) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);

@@ -250,11 +250,10 @@
 
                 <div class="form-row">
                   <label class="slds-form-element__label">Body</label>
-                  <lightning-input-rich-text
+                  <c-weave-rich-text-editor
                     value={activeTemplate.body}
                     onchange={handleBodyChange}
-                    formats={richTextFormats}
-                  ></lightning-input-rich-text>
+                  ></c-weave-rich-text-editor>
                 </div>
 
                 <!-- Merge token chips -->

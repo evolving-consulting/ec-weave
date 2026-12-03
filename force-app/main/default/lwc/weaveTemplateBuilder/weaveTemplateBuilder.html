@@ -1459,8 +1459,8 @@
                   </button>
                 </div>
                 <template if:true={brandHeaderEditorIsRich}>
-                  <lightning-input-rich-text key={headerRteKey} value={draftBrand.headerHtml}
-                    onchange={handleBrandHeaderRichChange}></lightning-input-rich-text>
+                  <c-weave-rich-text-editor key={headerRteKey} value={draftBrand.headerHtml}
+                    onchange={handleBrandHeaderRichChange}></c-weave-rich-text-editor>
                 </template>
                 <template if:false={brandHeaderEditorIsRich}>
                   <textarea class="html-source-editor" value={draftBrand.headerHtml}
@@ -1477,8 +1477,8 @@
                   </button>
                 </div>
                 <template if:true={brandFooterEditorIsRich}>
-                  <lightning-input-rich-text key={footerRteKey} value={draftBrand.footerHtml}
-                    onchange={handleBrandFooterRichChange}></lightning-input-rich-text>
+                  <c-weave-rich-text-editor key={footerRteKey} value={draftBrand.footerHtml}
+                    onchange={handleBrandFooterRichChange}></c-weave-rich-text-editor>
                 </template>
                 <template if:false={brandFooterEditorIsRich}>
                   <textarea class="html-source-editor" value={draftBrand.footerHtml}
@@ -1833,11 +1833,11 @@
 
                   <!-- Rich text mode -->
                   <template if:true={componentEditorIsRich}>
-                    <lightning-input-rich-text
+                    <c-weave-rich-text-editor
                       value={editingComponent.htmlOutput}
                       onchange={handleRichTextChange}
                       placeholder="Start typing or click a merge tag →"
-                    ></lightning-input-rich-text>
+                    ></c-weave-rich-text-editor>
                   </template>
 
                   <!-- HTML source mode -->
