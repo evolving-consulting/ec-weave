@@ -106,6 +106,72 @@ private class WeaveSignatureWriteBackServiceTest {
         }
     }
 
+    // The finalizer runs as the Site guest user, who has no edit FLS on the source record.
+    // Write-back must still succeed for an admin-configured field.
+    @IsTest
+    static void writeBack_runningUserWithoutEditAccess_stillUpdatesRecord() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Template_Config__c t = [SELECT Id FROM Weave_Template_Config__c LIMIT 1];
+        Account acc;
+        System.runAs(u) {
+            acc = new Account(Name = 'WriteBack NoFls Account');
+            insert acc;
+            insert new Weave_Signature_Form_Field__c(
+                Weave_Template_Config__c  = t.Id,
+                Tag_Label__c              = 'Proposal Notes',
+                Target_Field_Api_Name__c  = 'Description',
+                Field_Type__c             = 'Text',
+                Write_Back__c             = true
+            );
+        }
+
+        Profile ro = [SELECT Id FROM Profile WHERE Name = 'Read Only' LIMIT 1];
+        User restricted = new User(
+            Alias = 'wbro', Email = 'wbro@weave.test', EmailEncodingKey = 'UTF-8',
+            LastName = 'ReadOnly', LanguageLocaleKey = 'en_US', LocaleSidKey = 'en_US',
+            ProfileId = ro.Id, TimeZoneSidKey = 'America/Chicago',
+            UserName = 'wbro' + System.currentTimeMillis() + '@weave.test'
+        );
+        insert restricted;
+
+        Weave_Signature_Placement__c pl = new Weave_Signature_Placement__c(
+            Type__c = 'Field', Field_Label__c = 'Proposal Notes',
+            Collected_Value__c = 'These are some notes', Role__c = 'Client'
+        );
+
+        String result;
+        System.runAs(restricted) {
+            result = WeaveSignatureWriteBackService.writeBack(acc.Id, new List<Weave_Signature_Placement__c>{ pl }, t.Id);
+        }
+        System.assertEquals('', result, 'No errors expected. Got: ' + result);
+        System.assertEquals('These are some notes',
+            [SELECT Description FROM Account WHERE Id = :acc.Id].Description);
+    }
+
+    // A field that can't be written must surface an error, not fail silently.
+    @IsTest
+    static void writeBack_unwritableField_returnsError() {
+        User u = WeaveTestHelper.getTestUser();
+        Weave_Template_Config__c t = [SELECT Id FROM Weave_Template_Config__c LIMIT 1];
+        Account acc;
+        System.runAs(u) {
+            acc = new Account(Name = 'WriteBack Bad Field Account');
+            insert acc;
+            insert new Weave_Signature_Form_Field__c(
+                Weave_Template_Config__c  = t.Id,
+                Tag_Label__c              = 'Bogus',
+                Target_Field_Api_Name__c  = 'Not_A_Real_Field__c',
+                Field_Type__c             = 'Text',
+                Write_Back__c             = true
+            );
+        }
+        Weave_Signature_Placement__c pl = new Weave_Signature_Placement__c(
+            Type__c = 'Field', Field_Label__c = 'Bogus', Collected_Value__c = 'x', Role__c = 'Client'
+        );
+        String result = WeaveSignatureWriteBackService.writeBack(acc.Id, new List<Weave_Signature_Placement__c>{ pl }, t.Id);
+        System.assert(result.contains('Not_A_Real_Field__c'), 'Expected an error. Got: ' + result);
+    }
+
     @IsTest
     static void writeBack_nonFieldTypePlacement_skipsRecord() {
         User u = WeaveTestHelper.getTestUser();
