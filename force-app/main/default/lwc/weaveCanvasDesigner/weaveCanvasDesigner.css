@@ -786,6 +786,18 @@ lightning-input-rich-text {
     flex: 0 0 auto;
 }
 
+/* Inline "this control will do nothing yet" note. Not an error banner — uses the same
+   amber pair as the Draft status pill. */
+.field-warning {
+    margin: 6px 0 0;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
 .group-config-row {
     display: flex;
     align-items: center;

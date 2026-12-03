@@ -228,6 +228,12 @@
                 </div>
                 <p class="field-hint">Subtotals use the same per-column totals you pick
                   below, computed over each group's own rows.</p>
+                <template if:true={showSubtotalNoTotalsWarning}>
+                  <p class="field-warning merge-group-subtotal-warning">
+                    No column has a total yet, so no subtotal row will be inserted — pick
+                    Sum, Average, Min, Max or Count on a column below.
+                  </p>
+                </template>
               </div>
               <div class="column-config-section">
                 <p class="column-config-label">Configure Columns</p>
@@ -501,6 +507,12 @@
                                       <span>Subtotal each group</span>
                                     </label>
                                   </div>
+                                  <template if:true={qc.showSubtotalNoTotalsWarning}>
+                                    <p class="field-warning ai-group-subtotal-warning">
+                                      No column has a total yet, so no subtotal row will be
+                                      requested — pick one on a column below.
+                                    </p>
+                                  </template>
                                   <p class="ai-col-config-label">Columns (check to include, edit header, pick a total)</p>
                                   <template for:each={qc.columns} for:item="col" for:index="colidx">
                                     <div key={col.field} class="ai-col-row">

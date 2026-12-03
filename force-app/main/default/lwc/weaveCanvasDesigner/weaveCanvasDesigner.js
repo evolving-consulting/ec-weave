@@ -116,6 +116,22 @@ function buildSectionTableHtml(queryApiName, cols, group) {
            `${tfoot}</table>`;
 }
 
+/** True when the config asks for subtotals but no column has a total to subtotal. */
+function wantsSubtotalWithoutTotals(groupField, subtotal, cols) {
+    return Boolean(groupField) && Boolean(subtotal)
+        && !(cols || []).some(c => c.agg && c.agg !== 'none');
+}
+
+/** Recomputes the AI config's warning flag after a column or toggle change. */
+function withSubtotalWarning(qc) {
+    return {
+        ...qc,
+        showSubtotalNoTotalsWarning: wantsSubtotalWithoutTotals(
+            qc.groupField, qc.groupSubtotal, qc.columns
+        )
+    };
+}
+
 /** "No grouping" plus every field the query actually selects. */
 function buildGroupFieldOptions(cols) {
     return [{ label: 'No grouping', value: NO_GROUP }].concat(
@@ -251,6 +267,11 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get aggOptions() { return AGG_OPTIONS; }
     get noMergeGroupField() { return !this.mergeGroupField; }
     get mergeGroupFieldOptions() { return buildGroupFieldOptions(this.mergeColumns); }
+    get showSubtotalNoTotalsWarning() {
+        return wantsSubtotalWithoutTotals(
+            this.mergeGroupField, this.mergeGroupSubtotal, this.mergeColumns
+        );
+    }
     get hasAiCtas() { return this.aiCtas.length > 0; }
     get hasAiGalleries() { return this.aiGalleries.length > 0; }
     get hasBrandConfig() {
@@ -1202,6 +1223,7 @@ Generate the complete HTML template now.`;
                     groupField: NO_GROUP,
                     groupShowName: true,
                     groupSubtotal: false,
+                    showSubtotalNoTotalsWarning: false,
                     noGroupField: true,
                     groupFieldOptions: buildGroupFieldOptions(buildMergeColumns(fields))
                 };
@@ -1290,7 +1312,7 @@ Generate the complete HTML template now.`;
             const columns = qc.columns.map((c) => {
                 return c.field === field ? { ...c, agg: val } : c;
             });
-            return { ...qc, columns };
+            return withSubtotalWarning({ ...qc, columns });
         });
     }
 
@@ -1298,7 +1320,9 @@ Generate the complete HTML template now.`;
         const qid = event.target.dataset.qid;
         const val = event.detail.value || NO_GROUP;
         this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
-            return qc.queryId === qid ? { ...qc, groupField: val, noGroupField: !val } : qc;
+            return qc.queryId === qid
+                ? withSubtotalWarning({ ...qc, groupField: val, noGroupField: !val })
+                : qc;
         });
     }
 
@@ -1314,7 +1338,9 @@ Generate the complete HTML template now.`;
         const qid = event.target.dataset.qid;
         const checked = event.target.checked;
         this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
-            return qc.queryId === qid ? { ...qc, groupSubtotal: checked } : qc;
+            return qc.queryId === qid
+                ? withSubtotalWarning({ ...qc, groupSubtotal: checked })
+                : qc;
         });
     }
 

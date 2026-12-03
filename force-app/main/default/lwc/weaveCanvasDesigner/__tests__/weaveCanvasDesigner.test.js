@@ -206,6 +206,40 @@ describe('c-weave-canvas-designer table insert', () => {
         expect(html).not.toContain('{{GroupAgg.');
     });
 
+    it('warns when subtotals are asked for but no column has a total', async () => {
+        const el = build();
+
+        await openMergePanel(el);
+        await enableTableMode(el);
+        expect(el.shadowRoot.querySelector('.merge-group-subtotal-warning')).toBeNull();
+
+        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
+        await Promise.resolve();
+        const subtotal = el.shadowRoot.querySelector('.merge-group-subtotal-input');
+        subtotal.checked = true;
+        subtotal.dispatchEvent(new CustomEvent('change'));
+        await Promise.resolve();
+
+        // Checked, grouped, but every column is still "No total"
+        expect(el.shadowRoot.querySelector('.merge-group-subtotal-warning')).not.toBeNull();
+
+        // Picking any total clears it
+        fireChange(el.shadowRoot.querySelector('.col-agg-select[data-field="Total__c"]'), 'SUM');
+        await Promise.resolve();
+        expect(el.shadowRoot.querySelector('.merge-group-subtotal-warning')).toBeNull();
+    });
+
+    it('does not warn while subtotals are switched off', async () => {
+        const el = build();
+
+        await openMergePanel(el);
+        await enableTableMode(el);
+        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
+        await Promise.resolve();
+
+        expect(el.shadowRoot.querySelector('.merge-group-subtotal-warning')).toBeNull();
+    });
+
     it('moves the marker onto the data row when the group name is hidden', async () => {
         const el = build();
         const handler = jest.fn();
