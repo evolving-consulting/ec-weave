@@ -165,6 +165,28 @@ function parseSoqlObject(soql) {
   return match ? match[1] : '';
 }
 
+// A Related Records recipient persists only the query's object + parent lookup (that's what the
+// resolver sends from), not the query itself. Re-link it to the matching template query on load
+// so the builder's "Linked Query" picker shows the saved choice instead of coming back blank.
+function withRecipientQueryLink(recipient, queries) {
+  const r = { ...recipient, localKey: recipient.localKey || nextKey() };
+  if (r.recipientSourceType !== 'Related Records' || r._linkedQueryLocalKey || !r.sourceObjectApiName) return r;
+  const lower = v => (v || '').toLowerCase();
+  const candidates = (queries || []).filter(q =>
+    lower(q.soqlObject) === lower(r.sourceObjectApiName) &&
+    (!r.parentLookupFieldApiName || lower(q.parentLookupField) === lower(r.parentLookupFieldApiName))
+  );
+  if (candidates.length === 0) return r;
+  // Several queries on the same object: prefer the one that selects the recipient's email field.
+  const email = lower(r.emailFieldApiName);
+  const selectsEmail = q => {
+    const m = (q.soqlQuery || '').match(/SELECT\s+(.+?)\s+FROM/i);
+    return !!m && m[1].split(',').some(f => lower(f.trim()) === email);
+  };
+  const match = candidates.find(selectsEmail) || candidates[0];
+  return { ...r, _linkedQueryLocalKey: match.localKey };
+}
+
 function emptyTemplate() {
   return {
     id: null, name: '', apiName: '', status: 'Draft',
@@ -1007,7 +1029,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
           ...dto,
           queries: mappedQueries,
           components: (dto.components || []).map(c => ({ ...c, localKey: c.localKey || nextKey() })),
-          recipients: (dto.recipients || []).map(r => ({ ...r, localKey: r.localKey || nextKey() })),
+          recipients: (dto.recipients || []).map(r => withRecipientQueryLink(r, mappedQueries)),
           actions: (dto.actions || []).map(a => ({
             ...a,
             localKey: a.localKey || nextKey(),
@@ -1338,7 +1360,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
           ...dto,
           queries: mappedQueries,
           components: (dto.components || []).map(c => ({ ...c, localKey: c.localKey || nextKey() })),
-          recipients: (dto.recipients || []).map(r => ({ ...r, localKey: r.localKey || nextKey() })),
+          recipients: (dto.recipients || []).map(r => withRecipientQueryLink(r, mappedQueries)),
           actions: (dto.actions || []).map(a => ({
             ...a,
             localKey: a.localKey || nextKey(),
