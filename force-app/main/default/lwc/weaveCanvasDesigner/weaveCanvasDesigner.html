@@ -191,6 +191,8 @@
             <template if:true={mergeAsTable}>
               <div class="column-config-section">
                 <p class="column-config-label">Configure Columns</p>
+                <p class="field-hint">Pick a total to add a footer row with that column's
+                  Sum, Average, Min, Max or Count.</p>
                 <template if:true={hasMergeColumns}>
                   <div class="column-config-list">
                     <template for:each={mergeColumns} for:item="col" for:index="idx">
@@ -209,6 +211,15 @@
                           placeholder={col.field}
                           class="col-header-input"
                         ></lightning-input>
+                        <lightning-combobox
+                          label=""
+                          value={col.agg}
+                          options={aggOptions}
+                          data-field={col.field}
+                          onchange={handleColumnAggChange}
+                          variant="label-hidden"
+                          class="col-agg-select"
+                        ></lightning-combobox>
                         <div class="col-order-btns">
                           <button class="col-order-btn" data-idx={idx} data-dir="up"
                             onclick={handleColumnMove} disabled={col.isFirst}>▲</button>
@@ -424,7 +435,7 @@
                               </template>
                               <template if:true={qc.asTable}>
                                 <div class="ai-column-configs">
-                                  <p class="ai-col-config-label">Columns (check to include, edit header)</p>
+                                  <p class="ai-col-config-label">Columns (check to include, edit header, pick a total)</p>
                                   <template for:each={qc.columns} for:item="col" for:index="colidx">
                                     <div key={col.field} class="ai-col-row">
                                       <label class="ai-field-checkbox-label">
@@ -443,6 +454,16 @@
                                         variant="label-hidden"
                                         class="ai-col-header-input"
                                       ></lightning-input>
+                                      <lightning-combobox
+                                        label=""
+                                        value={col.agg}
+                                        options={aggOptions}
+                                        data-qid={qc.queryId}
+                                        data-field={col.field}
+                                        onchange={handleAiColAggChange}
+                                        variant="label-hidden"
+                                        class="ai-col-agg-select"
+                                      ></lightning-combobox>
                                       <div class="ai-col-order-btns">
                                         <button class="col-order-btn" data-qid={qc.queryId}
                                           data-idx={colidx} data-dir="up"

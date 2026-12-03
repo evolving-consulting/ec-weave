@@ -5,6 +5,16 @@ import createPublicImageLink from '@salesforce/apex/WeaveTemplateBuilderControll
 
 const COPY_RESET_MS = 2000;
 
+// Aggregate functions offered per table column. 'none' = no totals cell for that column.
+const AGG_OPTIONS = [
+    { label: 'No total', value: 'none' },
+    { label: 'Sum',      value: 'SUM'  },
+    { label: 'Average',  value: 'AVG'  },
+    { label: 'Minimum',  value: 'MIN'  },
+    { label: 'Maximum',  value: 'MAX'  },
+    { label: 'Count',    value: 'COUNT' }
+];
+
 function extractSoqlFields(soql) {
     if (!soql) return [];
     const match = soql.match(/SELECT\s+([\s\S]+?)\s+FROM/i);
@@ -20,9 +30,48 @@ function buildMergeColumns(fields) {
         field: f,
         header: f,
         selected: true,
+        agg: 'none',
         isFirst: i === 0,
         isLast: i === fields.length - 1
     }));
+}
+
+/**
+ * Builds the markup the renderer expects for a related-list table: a {{Section.X}} tag
+ * immediately followed by the <tr> row template it repeats, plus a <tfoot> totals row
+ * carrying {{Agg.X.FN.Field}} tags for any column with an aggregate selected.
+ */
+function buildSectionTableHtml(queryApiName, cols) {
+    const th = cols
+        .map(c => `<th style="border-bottom:2px solid #d9dedf;padding:8px;text-align:left;` +
+                  `font-family:Arial,sans-serif;font-size:12px;color:#5b6270;">` +
+                  `${c.header || c.field}</th>`)
+        .join('');
+    const td = cols
+        .map(c => `<td style="border-bottom:1px solid #e6e9ea;padding:8px;` +
+                  `font-family:Arial,sans-serif;font-size:13px;color:#0f1d2e;">` +
+                  `{{${c.field}}}</td>`)
+        .join('');
+
+    let tfoot = '';
+    if (cols.some(c => c.agg && c.agg !== 'none')) {
+        const cells = cols
+            .map(c => {
+                const tag = (c.agg && c.agg !== 'none')
+                    ? `{{Agg.${queryApiName}.${c.agg}.${c.field}}}`
+                    : '';
+                return `<td style="border-top:2px solid #d9dedf;padding:8px;` +
+                       `font-family:Arial,sans-serif;font-size:13px;font-weight:700;` +
+                       `color:#0f1d2e;">${tag}</td>`;
+            })
+            .join('');
+        tfoot = `<tfoot><tr>${cells}</tr></tfoot>`;
+    }
+
+    return `<table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:16px 0;">` +
+           `<thead><tr>${th}</tr></thead>` +
+           `<tbody>{{Section.${queryApiName}}}<tr>${td}</tr></tbody>` +
+           `${tfoot}</table>`;
 }
 
 function recomputeFirstLast(cols) {
@@ -145,6 +194,7 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get noCtaLabel() { return !(this.ctaLabel || '').trim(); }
     get hasTemplateImages() { return this.templateImages.length > 0; }
     get hasMergeColumns() { return this.mergeColumns.length > 0; }
+    get aggOptions() { return AGG_OPTIONS; }
     get hasAiCtas() { return this.aiCtas.length > 0; }
     get hasAiGalleries() { return this.aiGalleries.length > 0; }
     get hasBrandConfig() {
@@ -346,6 +396,15 @@ export default class WeaveCanvasDesigner extends LightningElement {
                             const header = col.header && col.header !== col.field ? col.header : col.field;
                             querySection += `\n    - Column header: "${header}" → field: {{${col.field}}}`;
                         }
+                        const aggCols = selectedCols.filter(c => c.agg && c.agg !== 'none');
+                        if (aggCols.length > 0) {
+                            querySection += '\n  End this table with a <tfoot> totals row ' +
+                                '(one <td> per column, empty where no total is listed):';
+                            for (const col of aggCols) {
+                                const header = col.header && col.header !== col.field ? col.header : col.field;
+                                querySection += `\n    - Column "${header}" → {{Agg.${qc.queryId}.${col.agg}.${col.field}}}`;
+                            }
+                        }
                     }
                 } else {
                     querySection += '\n  Include records (not as a full table).';
@@ -488,6 +547,9 @@ WEAVE MERGE TAG SYNTAX:
   Examples: {{Parent.Name}}, {{Parent.CloseDate__c}}, {{Parent.Account.BillingCity}}
 • Section reference: {{Section.QueryApiName}}
 • Inside a section, child record fields use no prefix: {{FieldApiName}}
+• Related-list totals: {{Agg.QueryApiName.SUM|AVG|MIN|MAX|COUNT.FieldApiName}} — computed over
+  that section's rows. Use only in a <tfoot> row of that section's table, never inside the
+  repeating <tr>. {{Agg.QueryApiName.COUNT}} (no field) is the row count.
 • Keep merge tags verbatim — do not replace them with sample values
 
 CONDITIONAL SYNTAX (use to show or hide content based on field values):
@@ -794,6 +856,14 @@ Generate the complete HTML template now.`;
         );
     }
 
+    handleColumnAggChange(event) {
+        const field = event.target.dataset.field;
+        const val = event.detail.value;
+        this.mergeColumns = this.mergeColumns.map((c) => {
+            return c.field === field ? { ...c, agg: val } : c;
+        });
+    }
+
     handleColumnMove(event) {
         const idx = parseInt(event.currentTarget.dataset.idx, 10);
         const dir = event.currentTarget.dataset.dir;
@@ -813,15 +883,11 @@ Generate the complete HTML template now.`;
             return;
         }
         // Section / table insert
-        this._appendHtml(`{{Section.${this.selectedMergeQueryId}}}`);
         const selectedCols = this.mergeColumns.filter(c => c.selected);
         if (this.mergeAsTable && selectedCols.length > 0) {
-            this.dispatchEvent(new CustomEvent('querycolumnconfig', {
-                detail: {
-                    queryApiName: this.selectedMergeQueryId,
-                    columns: selectedCols.map(c => ({ field: c.field, header: c.header }))
-                }
-            }));
+            this._appendHtml(buildSectionTableHtml(this.selectedMergeQueryId, selectedCols));
+        } else {
+            this._appendHtml(`{{Section.${this.selectedMergeQueryId}}}`);
         }
         this.handleInsertMergeClose();
     }
@@ -976,6 +1042,19 @@ Generate the complete HTML template now.`;
         this.aiQueryConfigs = this.aiQueryConfigs.map(qc => {
             if (qc.queryId !== qid) return qc;
             return { ...qc, columns: qc.columns.map(c => c.field === field ? { ...c, header } : c) };
+        });
+    }
+
+    handleAiColAggChange(event) {
+        const qid = event.target.dataset.qid;
+        const field = event.target.dataset.field;
+        const val = event.detail.value;
+        this.aiQueryConfigs = this.aiQueryConfigs.map(qc => {
+            if (qc.queryId !== qid) return qc;
+            const columns = qc.columns.map((c) => {
+                return c.field === field ? { ...c, agg: val } : c;
+            });
+            return { ...qc, columns };
         });
     }
 

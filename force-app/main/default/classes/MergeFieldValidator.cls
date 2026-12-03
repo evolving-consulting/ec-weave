@@ -15,6 +15,10 @@ public with sharing class MergeFieldValidator {
         'DisplayName', 'PhysicalAddress', 'UnsubscribeLink'
     };
 
+    private static final Set<String> AGG_FUNCTIONS = new Set<String>{
+        'SUM', 'AVG', 'MIN', 'MAX', 'COUNT'
+    };
+
     private static final Set<String> STANDARD_ALIASES = new Set<String>{
         'Sender', 'Organization'
     };
@@ -98,6 +102,25 @@ public with sharing class MergeFieldValidator {
             if (segments.size() != 2) {
                 result.errors.add(new ValidationMessage(
                     '{{' + tag + '}}', 'Section tags must follow the format {{Section.queryApiName}}.', 'Section'
+                ));
+            }
+            return;
+        }
+
+        if (prefix == 'Agg') {
+            // {{Agg.queryApiName.FUNCTION.fieldApiName}} — or {{Agg.queryApiName.COUNT}}
+            String fn = segments.size() >= 3 ? segments[2].toUpperCase() : null;
+            // COUNT may stand alone (row count) or take a field (non-null count);
+            // every other function requires a field.
+            Boolean shapeOk = segments.size() == 4
+                           || (segments.size() == 3 && fn == 'COUNT');
+            if (fn == null || !AGG_FUNCTIONS.contains(fn) || !shapeOk) {
+                result.errors.add(new ValidationMessage(
+                    '{{' + tag + '}}',
+                    'Aggregate tags must follow the format {{Agg.queryApiName.' +
+                    String.join(new List<String>(AGG_FUNCTIONS), '|') +
+                    '.fieldApiName}} (field optional for COUNT).',
+                    'Agg'
                 ));
             }
             return;

@@ -11,6 +11,14 @@ public with sharing class WeaveEmailTemplateRenderer {
         Image_API_Name__c. Transaction-scoped; set per render call (like activeBrand). */
     private static Map<String, String> activeImageGalleries;
 
+    /** Aggregate values for {{Agg.Query.FN.Field}} tags in the component being rendered,
+        keyed by aggKey(). Reset per component by beginAggScope(). */
+    private static Map<String, Object> aggValues = new Map<String, Object>();
+    /** Display style for each computed aggregate; same keys as aggValues. */
+    private static Map<String, String> aggStyles = new Map<String, String>();
+    /** Aggregates the current component asks for, keyed by lower-cased query API name. */
+    private static Map<String, List<AggSpec>> aggRequests = new Map<String, List<AggSpec>>();
+
     public static RenderedEmailDTO renderEmail(Id templateId, Id recordId) {
         return renderEmail(templateId, recordId, true);
     }
@@ -96,6 +104,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         return [
             SELECT Id, Name, Component_Type__c, Region__c, Display_Order__c,
                 Linked_Query__c, Linked_Query__r.SOQL_Query__c, Linked_Query__r.Parent_Lookup_Field__c,
+                Linked_Query__r.Query_API_Name__c,
                 Config_JSON__c, HTML_Output__c, Visibility_Condition__c,
                 Canvas_Mode__c, Canvas_X__c, Canvas_Y__c, Canvas_W__c, Canvas_H__c, Canvas_Page__c
             FROM Weave_Template_Component__c
@@ -146,6 +155,9 @@ public with sharing class WeaveEmailTemplateRenderer {
         if (String.isNotBlank(c.Visibility_Condition__c)) {
             if (!GenericMergeFieldResolver.evaluateCondition(c.Visibility_Condition__c.trim(), context)) return '';
         }
+        // Collect {{Agg.*}} requests before any query runs, so each query's rows can be
+        // aggregated while they are still in hand (no second, possibly disagreeing SOQL).
+        beginAggScope(c.HTML_Output__c);
         if (c.Component_Type__c == 'Related Table') {
             return renderRelatedTableComponent(c, parentRecord, parentObjectApiName, recordId, context);
         }
@@ -153,6 +165,8 @@ public with sharing class WeaveEmailTemplateRenderer {
         // {{Section.queryApiName}}<table>...</table> inline section patterns first
         if (String.isBlank(c.HTML_Output__c)) return '';
         String html = processInlineSections(c.HTML_Output__c, recordId, queries, parentObjectApiName);
+        // {{Agg.query.FN.field}} totals over the rows the sections above just rendered
+        html = processAggTags(html);
         // {{Images.apiName}} tags expand to a record-image figure grid (raw HTML, before merge resolution)
         html = processImageSections(html);
         // {{Brand.*}} tags are valid in component HTML, not only in the brand header/footer
@@ -190,6 +204,8 @@ public with sharing class WeaveEmailTemplateRenderer {
             throw WeaveErrors.fail('Unable to execute query for Related Table component: ' + e.getMessage());
         }
         if (childRecords == null || childRecords.isEmpty()) return '';
+
+        computeAggs(c.Linked_Query__r.Query_API_Name__c, childObjectApiName, childRecords);
 
         // Use HTML_Output as the row template; resolve merge tags per child record
         if (String.isBlank(c.HTML_Output__c)) return '';
@@ -252,7 +268,8 @@ public with sharing class WeaveEmailTemplateRenderer {
             tableHtml += GenericMergeFieldResolver.resolveTemplate(resolvedRow, childContext);
         }
         tableHtml += tableSuffix;
-        return tableHtml;
+        // Totals rows live in tableSuffix (</tbody><tfoot>…), so resolve after assembly
+        return processAggTags(tableHtml);
     }
 
     // ── Parent record loading ─────────────────────────────────────────────────
@@ -401,6 +418,189 @@ public with sharing class WeaveEmailTemplateRenderer {
         } catch (Exception ignored) {}
     }
 
+
+    // ── Related-list aggregates: {{Agg.QueryApiName.FN.Field}} ────────────────
+
+    private static final Pattern AGG_PATTERN = Pattern.compile(
+        '(?i)\\{\\{\\s*Agg\\.([A-Za-z0-9_]+)\\.(SUM|AVG|MIN|MAX|COUNT)(?:\\.([A-Za-z0-9_]+))?\\s*\\}\\}'
+    );
+
+    private class AggSpec {
+        String queryApiName;
+        String fn;
+        String field;
+        String key;
+        AggSpec(String queryApiName, String fn, String field) {
+            this.queryApiName = queryApiName;
+            this.fn = fn.toUpperCase();
+            this.field = String.isBlank(field) ? null : field.trim();
+            this.key = aggKey(queryApiName, this.fn, this.field);
+        }
+    }
+
+    private static String aggKey(String queryApiName, String fn, String field) {
+        return (queryApiName == null ? '' : queryApiName.toLowerCase())
+             + '|' + (fn == null ? '' : fn.toUpperCase())
+             + '|' + (field == null ? '' : field.toLowerCase());
+    }
+
+    /**
+     * Scans html for {{Agg.*}} tags and groups the requests by lower-cased query API
+     * name, so each query's rows can be aggregated while they are still in hand.
+     */
+    private static Map<String, List<AggSpec>> collectAggRequests(String html) {
+        Map<String, List<AggSpec>> byQuery = new Map<String, List<AggSpec>>();
+        if (String.isBlank(html) || !html.containsIgnoreCase('{{Agg.')) return byQuery;
+        Matcher m = AGG_PATTERN.matcher(html);
+        while (m.find()) {
+            String fn = m.group(2).toUpperCase();
+            String field = m.group(3);
+            if (fn != 'COUNT' && String.isBlank(field)) continue;
+            AggSpec spec = new AggSpec(m.group(1), fn, field);
+            String qKey = spec.queryApiName.toLowerCase();
+            if (!byQuery.containsKey(qKey)) byQuery.put(qKey, new List<AggSpec>());
+            byQuery.get(qKey).add(spec);
+        }
+        return byQuery;
+    }
+
+    /** Resets the aggregate state for a component about to be rendered. */
+    private static void beginAggScope(String html) {
+        aggRequests = collectAggRequests(html);
+        aggValues = new Map<String, Object>();
+        aggStyles = new Map<String, String>();
+    }
+
+    /**
+     * Computes every requested aggregate for one query over the rows that query already
+     * returned — no second SOQL, so a total can never disagree with the rendered rows.
+     */
+    private static void computeAggs(String queryApiName, String childObjectApiName, List<SObject> rows) {
+        if (String.isBlank(queryApiName) || aggRequests == null || aggRequests.isEmpty()) return;
+        List<AggSpec> specs = aggRequests.get(queryApiName.toLowerCase());
+        if (specs == null || specs.isEmpty()) return;
+        List<SObject> safeRows = rows == null ? new List<SObject>() : rows;
+
+        for (AggSpec spec : specs) {
+            if (spec.field == null) {
+                // {{Agg.Query.COUNT}} — plain row count
+                aggValues.put(spec.key, safeRows.size());
+                aggStyles.put(spec.key, 'Count');
+                continue;
+            }
+            Schema.DisplayType fieldType = describeFieldType(childObjectApiName, spec.field);
+            if (fieldType == null) continue; // unknown/unreadable field — tag is stripped later
+
+            Integer nonNullCount = 0;
+            Decimal total = null;
+            Object minVal = null;
+            Object maxVal = null;
+            for (SObject row : safeRows) {
+                Object val;
+                try { val = row.get(spec.field); } catch (Exception ignored) { val = null; }
+                if (val == null) continue;
+                nonNullCount++;
+                Decimal num = toAggDecimal(val);
+                if (num != null) total = (total == null ? num : total + num);
+                if (minVal == null || compareAggValues(val, minVal) < 0) minVal = val;
+                if (maxVal == null || compareAggValues(val, maxVal) > 0) maxVal = val;
+            }
+
+            Object result;
+            String style = aggStyleFor(fieldType);
+            if (spec.fn == 'COUNT') {
+                result = nonNullCount;
+                style = 'Count';
+            } else if (spec.fn == 'SUM') {
+                result = (total == null ? 0 : total);
+            } else if (spec.fn == 'AVG') {
+                result = (total == null || nonNullCount == 0)
+                    ? null
+                    : (total / nonNullCount).setScale(2, System.RoundingMode.HALF_UP);
+            } else if (spec.fn == 'MIN') {
+                result = minVal;
+            } else {
+                result = maxVal;
+            }
+            aggValues.put(spec.key, result);
+            aggStyles.put(spec.key, style);
+        }
+    }
+
+    /**
+     * Replaces every {{Agg.*}} tag with its computed, formatted value. Tags whose query
+     * or field could not be resolved are stripped, so they never leak into an email or PDF.
+     */
+    private static String processAggTags(String html) {
+        if (String.isBlank(html) || !html.containsIgnoreCase('{{Agg.')) return html;
+        Matcher m = AGG_PATTERN.matcher(html);
+        String out = '';
+        Integer last = 0;
+        while (m.find()) {
+            out += html.substring(last, m.start());
+            String key = aggKey(m.group(1), m.group(2), m.group(3));
+            if (aggValues != null && aggValues.containsKey(key)) {
+                Object val = aggValues.get(key);
+                String style = aggStyles.get(key);
+                if (val != null) {
+                    out += (style == 'Count')
+                        ? String.valueOf(val)
+                        : GenericMergeFieldResolver.formatValue(val, style);
+                }
+            }
+            last = m.end();
+        }
+        out += html.substring(last);
+        // Strip any malformed {{Agg.*}} tag the pattern above did not match
+        return out.replaceAll('(?i)\\{\\{\\s*Agg\\.[^}]*\\}\\}', '');
+    }
+
+    private static String aggStyleFor(Schema.DisplayType fieldType) {
+        if (fieldType == Schema.DisplayType.Currency) return 'Currency';
+        if (fieldType == Schema.DisplayType.Percent)  return 'Percent';
+        if (fieldType == Schema.DisplayType.Date)     return 'Date';
+        if (fieldType == Schema.DisplayType.Datetime) return 'DateTime';
+        return 'Number';
+    }
+
+    private static Decimal toAggDecimal(Object val) {
+        if (val instanceof Decimal) return (Decimal) val;
+        if (val instanceof Integer) { Decimal d = (Integer) val; return d; }
+        if (val instanceof Long)    { Decimal d = (Long) val;    return d; }
+        if (val instanceof Double)  return Decimal.valueOf((Double) val);
+        return null;
+    }
+
+    private static Integer compareAggValues(Object a, Object b) {
+        Decimal da = toAggDecimal(a);
+        Decimal db = toAggDecimal(b);
+        if (da != null && db != null) return da == db ? 0 : (da > db ? 1 : -1);
+        if (a instanceof Datetime && b instanceof Datetime) {
+            Datetime ta = (Datetime) a;
+            Datetime tb = (Datetime) b;
+            return ta == tb ? 0 : (ta > tb ? 1 : -1);
+        }
+        if (a instanceof Date && b instanceof Date) {
+            Date ta = (Date) a;
+            Date tb = (Date) b;
+            return ta == tb ? 0 : (ta > tb ? 1 : -1);
+        }
+        return String.valueOf(a).compareTo(String.valueOf(b));
+    }
+
+    private static Schema.DisplayType describeFieldType(String objectApiName, String fieldApiName) {
+        if (String.isBlank(objectApiName) || String.isBlank(fieldApiName)) return null;
+        try {
+            GenericDynamicQueryService.assertValidField(objectApiName, fieldApiName);
+            Schema.DescribeSObjectResult objDesc =
+                Schema.describeSObjects(new List<String>{ objectApiName })[0];
+            Schema.SObjectField fld = objDesc.fields.getMap().get(fieldApiName.toLowerCase());
+            return fld == null ? null : fld.getDescribe().getType();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     // ── Utilities ─────────────────────────────────────────────────────────────
 
     // ── Inline section rendering ──────────────────────────────────────────────
@@ -480,6 +680,7 @@ public with sharing class WeaveEmailTemplateRenderer {
                     GenericDynamicQueryService.assertValidField(childObjectApiName, q.Parent_Lookup_Field__c);
                     String finalSoql = injectParentFilter(q.SOQL_Query__c, q.Parent_Lookup_Field__c);
                     List<SObject> rows = Database.query(finalSoql);
+                    computeAggs(q.Query_API_Name__c, childObjectApiName, rows);
                     if (rows != null && !rows.isEmpty()) {
                         for (SObject row : rows) {
                             GenericMergeFieldResolver.MergeContext rowCtx = buildContext(row, parentObjectApiName);

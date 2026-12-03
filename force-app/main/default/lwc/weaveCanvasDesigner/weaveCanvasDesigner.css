@@ -712,6 +712,11 @@ lightning-input-rich-text {
     flex: 1;
 }
 
+.col-agg-select {
+    width: 110px;
+    flex: 0 0 auto;
+}
+
 .col-order-btn {
     background: white;
     border: var(--slds-g-sizing-border-1, 1px) solid #d9dedf;
@@ -1063,6 +1068,11 @@ lightning-input-rich-text {
 
 .ai-col-header-input {
     flex: 1;
+}
+
+.ai-col-agg-select {
+    width: 100px;
+    flex: 0 0 auto;
 }
 
 .ai-col-order-btns {
