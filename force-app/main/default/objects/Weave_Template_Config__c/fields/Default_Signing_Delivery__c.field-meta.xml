@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Default_Signing_Delivery__c</fullName>
+    <label>Default Signing Delivery</label>
+    <description>Default delivery method pre-filled for every signer when this document is sent for signature. In Person means the document is normally signed on the sender's device.</description>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value><fullName>Email</fullName><default>true</default><label>Email</label></value>
+            <value><fullName>In Person</fullName><default>false</default><label>In Person</label></value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

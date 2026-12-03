@@ -107,6 +107,10 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String contactEmail { get; set; }
         @AuraEnabled public String contactPhone { get; set; }
         @AuraEnabled public String returnUrl { get; set; }
+        @AuraEnabled public String inPersonConsentText { get; set; }
+        @AuraEnabled public Boolean pageNumberEnabled { get; set; }
+        @AuraEnabled public String pageNumberFormat { get; set; }
+        @AuraEnabled public String pageNumberPosition { get; set; }
 
         public WeaveBrandDTO() {
             this.status = 'Active';
@@ -115,6 +119,9 @@ public with sharing class WeaveBuilderDTOs {
             this.headerEditorMode = 'Visual';
             this.footerEditorMode = 'Visual';
             this.unsubscribeLabel = 'Unsubscribe';
+            this.pageNumberEnabled = false;
+            this.pageNumberFormat = 'Page {{Page.Number}} of {{Page.Count}}';
+            this.pageNumberPosition = 'Center';
         }
     }
 

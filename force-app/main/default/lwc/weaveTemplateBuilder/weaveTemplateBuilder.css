@@ -1141,17 +1141,42 @@
   font-weight: var(--slds-g-font-weight-5, 500);
 }
 .btn-toggle-editor:hover { background: var(--weave-accent-bg); }
+/* lightning-textarea renders its own control in shadow DOM; only the host is ours to size.
+   The monospace treatment comes from the SLDS styling hooks it exposes. */
 .html-source-editor {
+  display: block;
   width: 100%;
-  min-height: var(--slds-g-sizing-13, 160px);
-  font-family: 'SFMono-Regular', Consolas, monospace;
-  font-size: var(--slds-g-font-scale-neg-1, 12px);
-  border: var(--slds-g-sizing-border-1, 1px) solid #d1d5db;
-  border-radius: 6px;
-  padding: 10px var(--slds-g-spacing-3, 12px);
-  resize: vertical;
-  box-sizing: border-box;
-  color: #1f2937;
+  --slds-c-textarea-sizing-min-height: 220px;
+  --slds-c-textarea-text-color: #1f2937;
+  --slds-c-textarea-radius-border: 6px;
+}
+
+/* ── Table pagination ─────────────────────────────────────────────────── */
+.table-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 10px 4px 2px;
+  border-top: 1px solid var(--weave-line);
+}
+.table-pager__range {
+  font-size: 12px;
+  color: var(--weave-muted);
+}
+.table-pager__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.table-pager__size {
+  min-width: 140px;
+}
+.table-pager__btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .file-grid {
   display: grid;

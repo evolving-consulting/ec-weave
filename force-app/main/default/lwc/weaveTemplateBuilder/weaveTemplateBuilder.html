@@ -166,7 +166,7 @@
                 </tr>
               </thead>
               <tbody>
-                <template for:each={filteredTemplates} for:item="tmpl">
+                <template for:each={pagedTemplates} for:item="tmpl">
                   <tr key={tmpl.id}>
                     <td>
                       <button class="template-name-link" data-id={tmpl.id} onclick={openTemplate}>
@@ -188,6 +188,20 @@
                 </template>
               </tbody>
             </table>
+            <template if:false={templatePagerHidden}>
+              <div class="table-pager">
+                <span class="table-pager__range">{templateRangeLabel}</span>
+                <div class="table-pager__controls">
+                  <lightning-combobox variant="label-hidden" label="Rows per page"
+                    value={templatePageSizeStr} options={pageSizeOptions}
+                    onchange={handleTemplatePageSize} class="table-pager__size"></lightning-combobox>
+                  <button class="btn-ghost table-pager__btn" onclick={handleTemplatePrevPage}
+                    disabled={templateHasPrevDisabled}>&#8249; Previous</button>
+                  <button class="btn-ghost table-pager__btn" onclick={handleTemplateNextPage}
+                    disabled={templateHasNextDisabled}>Next &#8250;</button>
+                </div>
+              </div>
+            </template>
           </template>
 
           <!-- Empty state -->
@@ -1176,7 +1190,7 @@
                 </tr>
               </thead>
               <tbody>
-                <template for:each={filteredBrands} for:item="brand">
+                <template for:each={pagedBrands} for:item="brand">
                   <tr key={brand.id}>
                     <td>{brand.name}</td>
                     <td>{brand.displayName}</td>
@@ -1198,6 +1212,20 @@
                 </template>
               </tbody>
             </table>
+            <template if:false={brandPagerHidden}>
+              <div class="table-pager">
+                <span class="table-pager__range">{brandRangeLabel}</span>
+                <div class="table-pager__controls">
+                  <lightning-combobox variant="label-hidden" label="Rows per page"
+                    value={brandPageSizeStr} options={pageSizeOptions}
+                    onchange={handleBrandPageSize} class="table-pager__size"></lightning-combobox>
+                  <button class="btn-ghost table-pager__btn" onclick={handleBrandPrevPage}
+                    disabled={brandHasPrevDisabled}>&#8249; Previous</button>
+                  <button class="btn-ghost table-pager__btn" onclick={handleBrandNextPage}
+                    disabled={brandHasNextDisabled}>Next &#8250;</button>
+                </div>
+              </div>
+            </template>
           </template>
 
           <template if:false={hasBrands}>
@@ -1394,6 +1422,16 @@
                   field-level-help="Signers are redirected here after completing an e-signature that uses this brand. Must start with https://. Leave blank to stay on the thank-you page."
                   placeholder="https://yourcompany.com/thank-you"></lightning-input>
               </div>
+              <div class="form-row">
+                <lightning-textarea
+                  label="In-Person Consent Text (e-signature)"
+                  value={draftBrand.inPersonConsentText}
+                  data-field="inPersonConsentText"
+                  onchange={handleBrandFieldChange}
+                  max-length="2000"
+                  field-level-help="Shown on the signing page to a signer who signs in person on the sender's device, and quoted on the Certificate of Completion. In-person signers never get the emailed invitation that normally carries this disclosure. Leave blank to use Weave's built-in ESIGN/UETA wording."
+                  placeholder="Leave blank to use Weave's built-in wording."></lightning-textarea>
+              </div>
             </div>
           </template>
 
@@ -1474,6 +1512,13 @@
                       onclick={handleBrandTagCopy}>{bt.label}</button>
                   </template>
                 </div>
+                <p class="brand-tags-label" style="margin-top:10px">Global Merge Tags</p>
+                <div class="merge-group__chips">
+                  <template for:each={globalStaticTags} for:item="gt">
+                    <button key={gt.key} class="merge-chip" data-tag={gt.tag}
+                      onclick={handleBrandTagCopy} title={gt.label}>{gt.tag}</button>
+                  </template>
+                </div>
                 <template if:true={hasBrandImagesWithUrls}>
                   <p class="brand-tags-label" style="margin-top:10px">Asset Image Tags</p>
                   <div class="merge-group__chips">
@@ -1493,7 +1538,7 @@
               </div>
 
               <!-- Header -->
-              <div class="form-section">
+              <div class="form-section" data-editor="header" onclick={handleBrandEditorFocus}>
                 <div class="section-label-row">
                   <span class="section-label">Brand Header</span>
                   <button class="btn-toggle-editor" onclick={handleBrandHeaderModeToggle}>
@@ -1501,17 +1546,19 @@
                   </button>
                 </div>
                 <template if:true={brandHeaderEditorIsRich}>
-                  <c-weave-rich-text-editor key={headerRteKey} value={draftBrand.headerHtml}
+                  <c-weave-rich-text-editor value={draftBrand.headerHtml}
                     onchange={handleBrandHeaderRichChange}></c-weave-rich-text-editor>
                 </template>
                 <template if:false={brandHeaderEditorIsRich}>
-                  <textarea class="html-source-editor" value={draftBrand.headerHtml}
-                    data-field="headerHtml" oninput={handleBrandFieldChange}></textarea>
+                  <lightning-textarea variant="label-hidden" label="Brand Header HTML"
+                    class="html-source-editor" value={draftBrand.headerHtml}
+                    data-field="headerHtml" onchange={handleBrandFieldChange}
+                    max-length="32768"></lightning-textarea>
                 </template>
               </div>
 
               <!-- Footer -->
-              <div class="form-section" style="margin-top:24px">
+              <div class="form-section" style="margin-top:24px" data-editor="footer" onclick={handleBrandEditorFocus}>
                 <div class="section-label-row">
                   <span class="section-label">Brand Footer</span>
                   <button class="btn-toggle-editor" onclick={handleBrandFooterModeToggle}>
@@ -1519,12 +1566,46 @@
                   </button>
                 </div>
                 <template if:true={brandFooterEditorIsRich}>
-                  <c-weave-rich-text-editor key={footerRteKey} value={draftBrand.footerHtml}
+                  <c-weave-rich-text-editor value={draftBrand.footerHtml}
                     onchange={handleBrandFooterRichChange}></c-weave-rich-text-editor>
                 </template>
                 <template if:false={brandFooterEditorIsRich}>
-                  <textarea class="html-source-editor" value={draftBrand.footerHtml}
-                    data-field="footerHtml" oninput={handleBrandFieldChange}></textarea>
+                  <lightning-textarea variant="label-hidden" label="Brand Footer HTML"
+                    class="html-source-editor" value={draftBrand.footerHtml}
+                    data-field="footerHtml" onchange={handleBrandFieldChange}
+                    max-length="32768"></lightning-textarea>
+                </template>
+              </div>
+
+              <!-- Page Numbering (PDF / document output) -->
+              <div class="form-section" style="margin-top:24px">
+                <div class="section-label-row">
+                  <span class="section-label">Page Numbering</span>
+                </div>
+                <p class="field-hint" style="margin-bottom:10px">
+                  Adds a page number to every page of PDFs and documents generated with this brand.
+                  Email output is unaffected.
+                </p>
+                <div class="form-row">
+                  <lightning-input type="checkbox" label="Show page numbers on documents"
+                    checked={draftBrand.pageNumberEnabled} data-field="pageNumberEnabled"
+                    onchange={handleBrandCheckboxChange}></lightning-input>
+                </div>
+                <template if:true={draftBrand.pageNumberEnabled}>
+                  <div class="form-row">
+                    <lightning-input label="Format" value={draftBrand.pageNumberFormat}
+                      data-field="pageNumberFormat" onchange={handleBrandFieldChange}
+                      max-length="255"></lightning-input>
+                    <p class="field-hint">
+                      Use &#123;&#123;Page.Number&#125;&#125; for the current page and
+                      &#123;&#123;Page.Count&#125;&#125; for the total.
+                    </p>
+                  </div>
+                  <div class="form-row">
+                    <lightning-combobox label="Position" value={draftBrand.pageNumberPosition}
+                      options={pageNumberPositionOptions} data-field="pageNumberPosition"
+                      onchange={handleBrandFieldChange}></lightning-combobox>
+                  </div>
                 </template>
               </div>
             </div>
@@ -1868,6 +1949,10 @@
                 <div class="comp-edit-section">
                   <div class="comp-edit-toolbar">
                     <label class="comp-edit-label">Content</label>
+                    <button class="merge-chip" onclick={handleInsertPageBreak}
+                      title="Start a new page here when this template is rendered as a PDF or document">
+                      ⤓ Page Break
+                    </button>
                     <button class="comp-edit-mode-toggle" onclick={handleToggleEditorMode}>
                       {componentEditorToggleLabel}
                     </button>

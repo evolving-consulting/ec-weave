@@ -12,11 +12,16 @@ public with sharing class MergeFieldValidator {
 
     private static final Set<String> VALID_BRAND_ATTRS = new Set<String>{
         'PrimaryColor', 'SecondaryColor', 'LogoUrl',
-        'DisplayName', 'PhysicalAddress', 'UnsubscribeLink'
+        'DisplayName', 'PhysicalAddress', 'UnsubscribeLink',
+        'ContactEmail', 'ContactPhone'
+    };
+
+    private static final Set<String> AGG_FUNCTIONS = new Set<String>{
+        'SUM', 'AVG', 'MIN', 'MAX', 'COUNT'
     };
 
     private static final Set<String> STANDARD_ALIASES = new Set<String>{
-        'Sender', 'Organization'
+        'Sender', 'Organization', 'User', 'Org'
     };
 
     // ── Public DTOs ───────────────────────────────────────────────────────────
@@ -100,6 +105,31 @@ public with sharing class MergeFieldValidator {
                     '{{' + tag + '}}', 'Section tags must follow the format {{Section.queryApiName}}.', 'Section'
                 ));
             }
+            return;
+        }
+
+        if (prefix == 'Agg' || prefix == 'GroupAgg') {
+            // {{Agg.queryApiName.FUNCTION.fieldApiName}} — or {{Agg.queryApiName.COUNT}}.
+            // GroupAgg has the same shape but totals only the group block it sits in.
+            String fn = segments.size() >= 3 ? segments[2].toUpperCase() : null;
+            // COUNT may stand alone (row count) or take a field (non-null count);
+            // every other function requires a field.
+            Boolean shapeOk = segments.size() == 4
+                           || (segments.size() == 3 && fn == 'COUNT');
+            if (fn == null || !AGG_FUNCTIONS.contains(fn) || !shapeOk) {
+                result.errors.add(new ValidationMessage(
+                    '{{' + tag + '}}',
+                    'Aggregate tags must follow the format {{' + prefix + '.queryApiName.' +
+                    String.join(new List<String>(AGG_FUNCTIONS), '|') +
+                    '.fieldApiName}} (field optional for COUNT).',
+                    prefix
+                ));
+            }
+            return;
+        }
+
+        // Global tags (dates, running user, org, page numbers) need no parent record.
+        if (WeaveGlobalMergeTags.isGlobalTag(tag)) {
             return;
         }
 

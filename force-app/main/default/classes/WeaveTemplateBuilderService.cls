@@ -32,6 +32,7 @@ public with sharing class WeaveTemplateBuilderService {
             FROM Weave_Template_Config__c
             WITH USER_MODE
             ORDER BY Name ASC
+            LIMIT 2000
         ]) {
             WeaveBuilderDTOs.WeaveBuilderTemplateSummaryDTO dto = new WeaveBuilderDTOs.WeaveBuilderTemplateSummaryDTO();
             dto.id = template.Id;

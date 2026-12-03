@@ -6,6 +6,16 @@ public with sharing class WeaveSignatureService {
         @AuraEnabled public String email;
         @AuraEnabled public String role;
         @AuraEnabled public Integer signOrder;
+        // 'Email' (default) or 'In Person'. In Person signers are never emailed a link: the sender
+        // mints a signing URL on demand (mintInPersonUrl) and hands over their own device.
+        @AuraEnabled public String deliveryMethod;
+    }
+
+    public static final String DELIVERY_EMAIL     = 'Email';
+    public static final String DELIVERY_IN_PERSON = 'In Person';
+
+    private static String normalizeDelivery(String requested) {
+        return DELIVERY_IN_PERSON.equalsIgnoreCase(requested) ? DELIVERY_IN_PERSON : DELIVERY_EMAIL;
     }
 
     // ─── Create ───────────────────────────────────────────────────────────────
@@ -71,8 +81,10 @@ public with sharing class WeaveSignatureService {
             // First emails go out in the creator's own transaction, so they can send as that person.
             Boolean asRunningUser = req.Send_As__c == WeaveSignatureSystemAccess.SEND_AS_RUNNING_USER;
 
+            Id hostUserId = UserInfo.getUserId();
             List<Weave_Signer__c> signers = new List<Weave_Signer__c>();
             for (SignerInput si : signerInputs) {
+                String delivery = normalizeDelivery(si.deliveryMethod);
                 signers.add(new Weave_Signer__c(
                     Name                 = si.name,
                     Signature_Request__c = req.Id,
@@ -80,6 +92,10 @@ public with sharing class WeaveSignatureService {
                     Role__c              = si.role,
                     Sign_Order__c        = si.signOrder,
                     Status__c            = 'Pending',
+                    Delivery_Method__c   = delivery,
+                    // Stamped now so the audit names a host even if the sender never clicks
+                    // Sign now; mintInPersonUrl re-stamps it to whoever actually hosts.
+                    Hosted_By__c         = delivery == DELIVERY_IN_PERSON ? hostUserId : null,
                     PIN_Attempts__c      = 0
                 ));
             }
@@ -91,9 +107,9 @@ public with sharing class WeaveSignatureService {
             if (signingMode == 'Sequential') {
                 // Send only to the signer with the lowest signOrder
                 Weave_Signer__c first = lowestOrderSigner(signers);
-                generateAndSendPin(first, req, asRunningUser);
+                notifySigner(first, req, asRunningUser);
             } else {
-                for (Weave_Signer__c s : signers) generateAndSendPin(s, req, asRunningUser);
+                for (Weave_Signer__c s : signers) notifySigner(s, req, asRunningUser);
             }
 
             req.Status__c = 'Sent';
@@ -160,8 +176,9 @@ public with sharing class WeaveSignatureService {
             FROM Weave_Signature_Placement__c WHERE Signature_Request__c = :requestId 
         ];
         List<Weave_Signer__c> signers = [
-            SELECT Id, Name, Email__c, Role__c, Status__c, Signed_At__c, IP_Address__c
-            FROM Weave_Signer__c WHERE Signature_Request__c = :requestId 
+            SELECT Id, Name, Email__c, Role__c, Status__c, Signed_At__c, IP_Address__c,
+                   Delivery_Method__c, Hosted_By__c, Hosted_By__r.Name
+            FROM Weave_Signer__c WHERE Signature_Request__c = :requestId
         ];
 
         Id templateId    = req.Template_Id__c;
@@ -353,8 +370,9 @@ public with sharing class WeaveSignatureService {
         if (req == null || req.Signing_Mode__c != 'Sequential') return;
 
         Weave_Signer__c next = WeaveSignatureSystemAccess.nextPendingSigner(requestId);
-        // Runs as the guest user after the previous signer: never "as" a person.
-        if (next != null) generateAndSendPin(next, req, false);
+        // Runs as the guest user after the previous signer: never "as" a person. An In Person
+        // signer is only marked Sent here — the host mints their link from the Weave UI.
+        if (next != null) notifySigner(next, req, false);
     }
 
     // ─── Private helpers ──────────────────────────────────────────────────────
@@ -373,7 +391,38 @@ public with sharing class WeaveSignatureService {
         void updateSigner(Weave_Signer__c s) { update as system s; }
     }
 
-    private static void generateAndSendPin(Weave_Signer__c signer, Weave_Signature_Request__c req, Boolean asRunningUser) {
+    /**
+     * Routes a signer to their delivery method. In Person signers are marked Sent (so the request
+     * rolls forward and sequential ordering is unaffected) but are never emailed — the sender mints
+     * a link on demand with mintInPersonUrl and hands over their device.
+     */
+    private static void notifySigner(Weave_Signer__c signer, Weave_Signature_Request__c req, Boolean asRunningUser) {
+        if (signer.Delivery_Method__c == DELIVERY_IN_PERSON) {
+            markHandedOff(signer);
+            return;
+        }
+        generateAndSendPin(signer, req, asRunningUser);
+    }
+
+    private static void markHandedOff(Weave_Signer__c signer) {
+        signer.Status__c  = 'Sent';
+        signer.Sent_At__c = DateTime.now();
+        new GuestWriter().updateSigner(new Weave_Signer__c(
+            Id = signer.Id, Status__c = signer.Status__c, Sent_At__c = signer.Sent_At__c
+        ));
+    }
+
+    private class MintedLink {
+        String url;
+        String pin;
+        Id brandId;
+    }
+
+    /**
+     * Mints a fresh one-time PIN for a signer and returns their signing URL. Does not send anything.
+     * The PIN lives for 10 minutes and the token carries it, so the signing page needs no PIN entry.
+     */
+    private static MintedLink mintPinAndUrl(Weave_Signer__c signer, Weave_Signature_Request__c req) {
         String pin = String.valueOf(Math.abs(Math.mod(Crypto.getRandomInteger(), 1000000))).leftPad(6, '0');
         signer.PIN_Hash__c   = hashPin(pin, signer.Id);
         signer.PIN_Expiry__c = DateTime.now().addMinutes(10);
@@ -381,23 +430,84 @@ public with sharing class WeaveSignatureService {
         signer.Sent_At__c    = DateTime.now();
         new GuestWriter().updateSigner(new Weave_Signer__c(
             Id = signer.Id, PIN_Hash__c = signer.PIN_Hash__c, PIN_Expiry__c = signer.PIN_Expiry__c,
-            Status__c = signer.Status__c, Sent_At__c = signer.Sent_At__c
+            Status__c = signer.Status__c, Sent_At__c = signer.Sent_At__c, PIN_Attempts__c = 0
         ));
-
-        // Resolve brand from template
         Id brandId = null;
+        try {
+            brandId = WeaveSignatureSystemAccess.brandIdForRequest(req);
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'Brand lookup failed while minting signing link (non-blocking): ' + e.getMessage());
+        }
+        String token = EncodingUtil.base64Encode(Blob.valueOf(
+            signer.Id + ':' + pin + ':' + (brandId != null ? String.valueOf(brandId) : '')));
+        MintedLink link = new MintedLink();
+        link.url     = buildSigningUrl(token);
+        link.pin     = pin;
+        link.brandId = brandId;
+        return link;
+    }
+
+    /**
+     * Mints a signing URL for an In Person signer, on demand, from the sender's own session.
+     * Re-stamps Hosted_By__c to whoever is hosting right now, so a re-mint after the 10-minute PIN
+     * expiry (or a hand-off to a different colleague) records the person actually present.
+     */
+    public static String mintInPersonUrl(Id signerId) {
+        if (signerId == null) throw new AuraHandledException('Signer is required.');
+        List<Weave_Signer__c> rows = [
+            SELECT Id, Name, Status__c, Delivery_Method__c, Sign_Order__c,
+                   Signature_Request__c, Signature_Request__r.Status__c,
+                   Signature_Request__r.Signing_Mode__c, Signature_Request__r.Brand__c,
+                   Signature_Request__r.Template_Id__c
+            FROM Weave_Signer__c WHERE Id = :signerId WITH USER_MODE LIMIT 1
+        ];
+        if (rows.isEmpty()) throw new AuraHandledException('Signer not found.');
+        Weave_Signer__c signer = rows[0];
+
+        if (signer.Delivery_Method__c != DELIVERY_IN_PERSON) {
+            throw new AuraHandledException('This signer receives their document by email, not in person.');
+        }
+        if (signer.Status__c == 'Signed') {
+            throw new AuraHandledException('This signer has already signed.');
+        }
+        if (signer.Status__c == 'Declined' || signer.Status__c == 'Canceled') {
+            throw new AuraHandledException('This signing invitation is no longer active.');
+        }
+        String reqStatus = signer.Signature_Request__r.Status__c;
+        if (reqStatus == 'Completed' || reqStatus == 'Canceled' || reqStatus == 'Declined' || reqStatus == 'Expired') {
+            throw new AuraHandledException('This signature request is ' + reqStatus.toLowerCase() + ' and can no longer be signed.');
+        }
+        if (signer.Signature_Request__r.Signing_Mode__c == 'Sequential') {
+            Weave_Signer__c next = WeaveSignatureSystemAccess.nextActionableSigner(signer.Signature_Request__c);
+            if (next != null && next.Id != signer.Id) {
+                throw new AuraHandledException('Signers must sign in order. ' + next.Name + ' is up next.');
+            }
+        }
+
+        update as user new Weave_Signer__c(Id = signer.Id, Hosted_By__c = UserInfo.getUserId());
+
+        Weave_Signature_Request__c req = new Weave_Signature_Request__c(
+            Id          = signer.Signature_Request__c,
+            Brand__c    = signer.Signature_Request__r.Brand__c,
+            Template_Id__c = signer.Signature_Request__r.Template_Id__c
+        );
+        return mintPinAndUrl(signer, req).url;
+    }
+
+    private static void generateAndSendPin(Weave_Signer__c signer, Weave_Signature_Request__c req, Boolean asRunningUser) {
+        MintedLink link = mintPinAndUrl(signer, req);
+        String signingUrl = link.url;
+        String pin        = link.pin;
+        Id brandId        = link.brandId;
+
         String documentTitle = '';
         try {
             // System mode: also reached from the guest signing page (sequential advance).
             Weave_Template_Config__c tplCfg = WeaveSignatureSystemAccess.getTemplateBrandAndName(req.Template_Id__c);
             if (tplCfg != null) documentTitle = tplCfg.Name;
-            brandId = WeaveSignatureSystemAccess.brandIdForRequest(req);
         } catch (Exception e) {
-            System.debug(LoggingLevel.WARN, 'Brand/template lookup failed during notification send (non-blocking): ' + e.getMessage());
+            System.debug(LoggingLevel.WARN, 'Template lookup failed during notification send (non-blocking): ' + e.getMessage());
         }
-
-        String token      = EncodingUtil.base64Encode(Blob.valueOf(signer.Id + ':' + pin + ':' + (brandId != null ? String.valueOf(brandId) : '')));
-        String signingUrl = buildSigningUrl(token);
 
         String actionButton = '<p><a href="' + signingUrl + '" style="display:inline-block;background:#2261D5;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">Review &amp; Sign Document</a></p>';
         String securityNote = '<p style="color:#5b6270;font-size:12px;">Your one-time PIN: <strong style="letter-spacing:4px;">' + pin + '</strong>. This link is unique to you and expires in 10 minutes.</p>';
@@ -647,15 +757,43 @@ public with sharing class WeaveSignatureService {
     private static String buildCertificatePage(List<Weave_Signer__c> signers, Weave_Signature_Request__c req, String documentTitle) {
         String f = 'font-family:Arial,Helvetica,sans-serif;';
         String rows = '';
+        Boolean anyInPerson = false;
+        Boolean anyEmail    = false;
         for (Weave_Signer__c s : signers) {
+            Boolean inPerson = s.Delivery_Method__c == DELIVERY_IN_PERSON;
+            if (inPerson) anyInPerson = true; else anyEmail = true;
+            String method = inPerson
+                ? ('In Person' + (s.Hosted_By__r != null && String.isNotBlank(s.Hosted_By__r.Name)
+                    ? ' (hosted by ' + esc(s.Hosted_By__r.Name) + ')' : ''))
+                : 'Email';
             rows += '<tr>'
                 + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + esc(s.Name) + '</td>'
                 + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + esc(s.Email__c) + '</td>'
                 + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + esc(s.Role__c) + '</td>'
+                + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + method + '</td>'
                 + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + esc(s.Status__c) + '</td>'
                 + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + utc(s.Signed_At__c) + '</td>'
                 + '<td style="padding:6pt;border:1px solid #bdbdbd;">' + (String.isNotBlank(s.IP_Address__c) ? esc(s.IP_Address__c) : '&mdash;') + '</td>'
                 + '</tr>';
+        }
+        // Only claim what actually happened: email signers verified a PIN sent to them, in-person
+        // signers signed on a device presented by the named host.
+        String howSigned = '';
+        if (anyEmail) {
+            howSigned += 'Signers listed with method Email reviewed this document and applied an electronic signature after verifying a one-time PIN sent to their email address. ';
+        }
+        if (anyInPerson) {
+            howSigned += 'Signers listed with method In Person reviewed this document and applied an electronic signature in the presence of the named host, on a device the host provided and accessed through that host\'s authenticated Salesforce session. ';
+        }
+        // Quote the disclosure in-person signers were actually shown, so the certificate records
+        // what they consented to rather than only that they signed.
+        String consentBlock = '';
+        if (anyInPerson) {
+            String consent = inPersonConsentFor(req);
+            if (String.isNotBlank(consent)) {
+                consentBlock = '<p style="' + f + 'font-size:8pt;color:#555555;margin-top:12pt;line-height:1.5;">'
+                    + '<strong>Disclosure presented to in-person signers:</strong> ' + esc(consent) + '</p>';
+            }
         }
         DateTime done = req.Completed_Date__c != null ? req.Completed_Date__c : DateTime.now();
         String th = 'padding:6pt;border:1px solid #333333;background-color:#e5e5e5;color:#111111;text-align:left;';
@@ -668,12 +806,25 @@ public with sharing class WeaveSignatureService {
             + '<tr><td style="padding:4pt 0;color:#555555;border:none;">Completed</td><td style="padding:4pt 0;border:none;">' + utc(done) + '</td></tr>'
             + '</table>'
             + '<table style="width:100%;border-collapse:collapse;' + f + 'font-size:9pt;">'
-            + '<thead><tr><th style="' + th + '">Name</th><th style="' + th + '">Email</th><th style="' + th + '">Role</th><th style="' + th + '">Status</th><th style="' + th + '">Signed (UTC)</th><th style="' + th + '">IP Address</th></tr></thead>'
+            + '<thead><tr><th style="' + th + '">Name</th><th style="' + th + '">Email</th><th style="' + th + '">Role</th><th style="' + th + '">Method</th><th style="' + th + '">Status</th><th style="' + th + '">Signed (UTC)</th><th style="' + th + '">IP Address</th></tr></thead>'
             + '<tbody>' + rows + '</tbody></table>'
-            + '<p style="' + f + 'font-size:8pt;color:#555555;margin-top:16pt;line-height:1.5;">Each signer reviewed this document and applied an electronic signature after verifying a one-time PIN sent to their email address. '
+            + '<p style="' + f + 'font-size:8pt;color:#555555;margin-top:16pt;line-height:1.5;">' + howSigned
             + 'Electronic signatures are intended to be legally binding under the U.S. Electronic Signatures in Global and National Commerce Act (ESIGN Act) and applicable state enactments of the Uniform Electronic Transactions Act (UETA). '
             + 'This certificate is a record of the signing events and is not legal advice.</p>'
+            + consentBlock
             + '</div>';
+    }
+
+    // Brand wording where the brand sets it, otherwise Weave's built-in ESIGN/UETA text.
+    private static String inPersonConsentFor(Weave_Signature_Request__c req) {
+        try {
+            Id brandId = WeaveSignatureSystemAccess.brandIdForRequest(req);
+            WeaveBuilderDTOs.WeaveBrandDTO b = WeaveSignatureSystemAccess.loadBrandForRender(brandId);
+            if (b != null && String.isNotBlank(b.inPersonConsentText)) return b.inPersonConsentText.trim();
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'Consent text lookup failed (non-blocking): ' + e.getMessage());
+        }
+        return WeaveBrandDefaults.IN_PERSON_CONSENT;
     }
 
     private static String utc(DateTime dt) {

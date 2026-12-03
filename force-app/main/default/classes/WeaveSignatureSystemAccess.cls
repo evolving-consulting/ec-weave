@@ -24,9 +24,24 @@ public without sharing class WeaveSignatureSystemAccess {
 
     public static Weave_Signer__c nextPendingSigner(Id requestId) {
         List<Weave_Signer__c> rows = [
-            SELECT Id, Name, Email__c, Role__c, Sign_Order__c, Status__c
+            SELECT Id, Name, Email__c, Role__c, Sign_Order__c, Status__c, Delivery_Method__c
             FROM Weave_Signer__c
             WHERE Signature_Request__c = :requestId AND Status__c = 'Pending'
+            WITH SYSTEM_MODE ORDER BY Sign_Order__c ASC NULLS LAST LIMIT 1
+        ];
+        return rows.isEmpty() ? null : rows[0];
+    }
+
+    /**
+     * Lowest-order signer who still has something to do — Pending, Sent or Opened. Unlike
+     * nextPendingSigner this includes signers already handed their link, which is what sequential
+     * turn-taking has to compare against (an In Person signer sits at Sent while awaiting the host).
+     */
+    public static Weave_Signer__c nextActionableSigner(Id requestId) {
+        List<Weave_Signer__c> rows = [
+            SELECT Id, Name, Email__c, Role__c, Sign_Order__c, Status__c, Delivery_Method__c
+            FROM Weave_Signer__c
+            WHERE Signature_Request__c = :requestId AND Status__c IN ('Pending', 'Sent', 'Opened')
             WITH SYSTEM_MODE ORDER BY Sign_Order__c ASC NULLS LAST LIMIT 1
         ];
         return rows.isEmpty() ? null : rows[0];
@@ -241,7 +256,8 @@ public without sharing class WeaveSignatureSystemAccess {
         List<Weave_Brand__c> rows = [
             SELECT Id, Name, Display_Name__c, Primary_Color__c, Secondary_Color__c,
                    Logo_URL__c, Header_HTML__c, Footer_HTML__c, Return_URL__c,
-                   Physical_Address__c, Contact_Email__c, Contact_Phone__c
+                   Physical_Address__c, Contact_Email__c, Contact_Phone__c,
+                   In_Person_Consent_Text__c
             FROM Weave_Brand__c WHERE Id = :brandId WITH SYSTEM_MODE LIMIT 1
         ];
         if (rows.isEmpty()) return null;
@@ -256,6 +272,7 @@ public without sharing class WeaveSignatureSystemAccess {
         dto.headerHtml     = b.Header_HTML__c;
         dto.footerHtml     = b.Footer_HTML__c;
         dto.returnUrl      = b.Return_URL__c;
+        dto.inPersonConsentText = b.In_Person_Consent_Text__c;
         dto.physicalAddress = b.Physical_Address__c;
         dto.contactEmail   = b.Contact_Email__c;
         dto.contactPhone   = b.Contact_Phone__c;

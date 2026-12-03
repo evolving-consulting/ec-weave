@@ -1,8 +1,11 @@
 @SuppressWarnings('PMD.IfStmtsMustUseBraces,PMD.IfElseStmtsMustUseBraces,PMD.AvoidBooleanMethodParameters,PMD.ExcessiveParameterList,PMD.CyclomaticComplexity,PMD.CognitiveComplexity,PMD.ApexDoc')
 public with sharing class WeaveSignatureAuraController {
 
+    /**
+     * Returns the new request Id so the sender UI can offer in-person hand-off right after sending.
+     */
     @AuraEnabled
-    public static void createSignatureRequest(
+    public static String createSignatureRequest(
         String templateId,
         String sourceRecordId,
         String contentVersionId,
@@ -13,7 +16,7 @@ public with sharing class WeaveSignatureAuraController {
         try {
             WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_SIGNATURE);
             List<WeaveSignatureService.SignerInput> inputs = parseSignerInputs(signerInputsJson);
-            WeaveSignatureService.createRequest(
+            Weave_Signature_Request__c created = WeaveSignatureService.createRequest(
                 (Id) templateId,
                 (Id) sourceRecordId,
                 contentVersionId,
@@ -22,6 +25,25 @@ public with sharing class WeaveSignatureAuraController {
                 inputs,
                 WeaveSignatureSystemAccess.SEND_AS_RUNNING_USER
             );
+            return created != null ? String.valueOf(created.Id) : null;
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AuraHandledException(e.getMessage());
+        }
+    }
+
+    /**
+     * Mints a one-time signing URL for an In Person signer so the host can open it on their own
+     * device. Safe to call repeatedly: each call issues a fresh 10-minute PIN and re-records the
+     * host, which is how a session resumed after a pause stays accurate.
+     */
+    @AuraEnabled(cacheable=false)
+    public static String getInPersonSigningUrl(String signerId) {
+        try {
+            WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_SIGNATURE);
+            if (String.isBlank(signerId)) throw new AuraHandledException('Signer is required.');
+            return WeaveSignatureService.mintInPersonUrl((Id) signerId);
         } catch (AuraHandledException e) {
             throw e;
         } catch (Exception e) {
@@ -52,7 +74,8 @@ public with sharing class WeaveSignatureAuraController {
                     SELECT Id, Name, Status__c, Signing_Mode__c, Expiry_Date__c, Completed_Date__c,
                            Cancel_Reason__c,
                            (SELECT Id, Name, Email__c, Role__c, Status__c, Sign_Order__c,
-                                   Signed_At__c, Sent_At__c, Opened_At__c
+                                   Signed_At__c, Sent_At__c, Opened_At__c,
+                                   Delivery_Method__c, Hosted_By__r.Name
                             FROM Signers__r ORDER BY Sign_Order__c ASC NULLS LAST)
                     FROM Weave_Signature_Request__c
                     WHERE Id = :signatureRequestId
@@ -64,7 +87,8 @@ public with sharing class WeaveSignatureAuraController {
                     SELECT Id, Name, Status__c, Signing_Mode__c, Expiry_Date__c, Completed_Date__c,
                            Cancel_Reason__c,
                            (SELECT Id, Name, Email__c, Role__c, Status__c, Sign_Order__c,
-                                   Signed_At__c, Sent_At__c, Opened_At__c
+                                   Signed_At__c, Sent_At__c, Opened_At__c,
+                                   Delivery_Method__c, Hosted_By__r.Name
                             FROM Signers__r ORDER BY Sign_Order__c ASC NULLS LAST)
                     FROM Weave_Signature_Request__c
                     WHERE Source_Record_Id__c = :sourceRecordId
@@ -91,13 +115,17 @@ public with sharing class WeaveSignatureAuraController {
         if (String.isBlank(sourceRecordId)) return rows;
         try {
             for (Weave_Signature_Request__c r : [
-                SELECT Id, Name, Status__c, Template_Id__c, Template_Id__r.Name,
-                       Completed_Date__c, Expiry_Date__c, Canceled_Date__c, Cancel_Reason__c
+                SELECT Id, Name, Status__c, Template_Id__c, Template_Id__r.Name, Signing_Mode__c,
+                       Completed_Date__c, Expiry_Date__c, Canceled_Date__c, Cancel_Reason__c,
+                       (SELECT Id, Name, Email__c, Role__c, Status__c, Sign_Order__c,
+                               Delivery_Method__c, Hosted_By__r.Name, Signed_At__c
+                        FROM Signers__r ORDER BY Sign_Order__c ASC NULLS LAST)
                 FROM Weave_Signature_Request__c
                 WHERE Source_Record_Id__c = :sourceRecordId
                 WITH USER_MODE ORDER BY CreatedDate DESC LIMIT 50
             ]) {
                 Map<String,Object> row = new Map<String,Object>();
+                row.put('signers', buildSignerRows(r));
                 row.put('id',            r.Id);
                 row.put('name',          r.Name);
                 row.put('status',        r.Status__c);
@@ -189,6 +217,23 @@ public with sharing class WeaveSignatureAuraController {
         return rows.isEmpty() ? null : rows[0].Signer_Roles__c;
     }
 
+    /**
+     * Per-document default delivery, used to pre-fill the sender's per-signer Delivery picker.
+     * Template configuration, not a value user actions change, so cacheable is correct here.
+     */
+    @AuraEnabled(cacheable=true)
+    public static String getTemplateDefaultDelivery(String templateId) {
+        if (String.isBlank(templateId)) return WeaveSignatureService.DELIVERY_EMAIL;
+        List<Weave_Template_Config__c> rows = [
+            SELECT Default_Signing_Delivery__c FROM Weave_Template_Config__c
+            WHERE Id = :templateId WITH USER_MODE LIMIT 1
+        ];
+        String v = rows.isEmpty() ? null : rows[0].Default_Signing_Delivery__c;
+        return v == WeaveSignatureService.DELIVERY_IN_PERSON
+            ? WeaveSignatureService.DELIVERY_IN_PERSON
+            : WeaveSignatureService.DELIVERY_EMAIL;
+    }
+
     @AuraEnabled
     public static void deleteSignerFormField(String fieldId) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
@@ -199,6 +244,43 @@ public with sharing class WeaveSignatureAuraController {
         } catch (Exception e) {
             throw new AuraHandledException(e.getMessage());
         }
+    }
+
+    private static final Set<String> SIGNER_OPEN_STATUSES = new Set<String>{ 'Pending', 'Sent', 'Opened' };
+
+    /**
+     * Flattens a request's signers to un-namespaced maps for the status card, and works out which
+     * one the host may sign with in person right now (sequential requests allow only the first
+     * unfinished signer; parallel requests allow any).
+     */
+    private static List<Map<String,Object>> buildSignerRows(Weave_Signature_Request__c r) {
+        List<Map<String,Object>> out = new List<Map<String,Object>>();
+        if (r.Signers__r == null) return out;
+
+        Boolean requestLive = !TERMINAL_STATUSES.contains(r.Status__c);
+        Boolean sequential  = r.Signing_Mode__c == 'Sequential';
+        Boolean turnTaken   = false;
+
+        for (Weave_Signer__c s : r.Signers__r) {
+            Boolean open     = SIGNER_OPEN_STATUSES.contains(s.Status__c);
+            Boolean inPerson = s.Delivery_Method__c == WeaveSignatureService.DELIVERY_IN_PERSON;
+            Boolean isTurn   = open && (!sequential || !turnTaken);
+            if (open && sequential) turnTaken = true;
+
+            Map<String,Object> row = new Map<String,Object>();
+            row.put('signerId',        s.Id);
+            row.put('name',            s.Name);
+            row.put('email',           s.Email__c);
+            row.put('role',            s.Role__c);
+            row.put('status',          s.Status__c);
+            row.put('signOrder',       s.Sign_Order__c);
+            row.put('deliveryMethod',  inPerson ? WeaveSignatureService.DELIVERY_IN_PERSON : WeaveSignatureService.DELIVERY_EMAIL);
+            row.put('hostedByName',    s.Hosted_By__r?.Name);
+            row.put('signedAt',        s.Signed_At__c);
+            row.put('canSignInPerson', requestLive && inPerson && isTurn);
+            out.add(row);
+        }
+        return out;
     }
 
     private static List<WeaveSignatureService.SignerInput> parseSignerInputs(String jsonStr) {
@@ -212,6 +294,7 @@ public with sharing class WeaveSignatureAuraController {
             si.role      = (String) m.get('role');
             si.signOrder = m.containsKey('signOrder') && m.get('signOrder') != null
                 ? Integer.valueOf(String.valueOf(m.get('signOrder'))) : 1;
+            si.deliveryMethod = (String) m.get('deliveryMethod');
             inputs.add(si);
         }
         return inputs;

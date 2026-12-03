@@ -31,6 +31,14 @@ global without sharing class WeaveSignatureController {
     public String returnUrl     { get; private set; }
     public Boolean hasBrandLogo { get; private set; }
 
+    // ─── In-person session ───────────────────────────────────────────────────
+    // An in-person signer never received the emailed invitation that normally carries the
+    // ESIGN disclosure, so it is shown on screen instead.
+    public Boolean isInPerson   { get; private set; }
+    public String hostName      { get; private set; }
+    public String consentText   { get; private set; }
+    public Boolean hasHostName  { get { return String.isNotBlank(hostName); } }
+
     // Placements serialized to JSON for JS consumption
     public String placementsJson { get; private set; }
     // Form fields serialized to JSON
@@ -56,6 +64,9 @@ global without sharing class WeaveSignatureController {
         brandLogoUrl    = '';
         brandName       = WeaveBrandDefaults.NAME;
         hasBrandLogo    = false;
+        isInPerson      = false;
+        hostName        = '';
+        consentText     = WeaveBrandDefaults.IN_PERSON_CONSENT;
 
         String token = ApexPages.currentPage().getParameters().get('token');
         if (String.isBlank(token)) {
@@ -78,6 +89,7 @@ global without sharing class WeaveSignatureController {
 
             List<Weave_Signer__c> rows = [
                 SELECT Id, Name, Role__c, Status__c,
+                       Delivery_Method__c, Hosted_By__r.Name,
                        Signature_Request__c,
                        Signature_Request__r.Status__c,
                        Signature_Request__r.Template_Id__c,
@@ -103,6 +115,8 @@ global without sharing class WeaveSignatureController {
             applyBrand(brandId);
             signerName  = s.Name;
             signerRole  = s.Role__c;
+            isInPerson  = s.Delivery_Method__c == WeaveSignatureService.DELIVERY_IN_PERSON;
+            if (s.Hosted_By__r != null) hostName = s.Hosted_By__r.Name;
             documentTitle = s.Signature_Request__r.Template_Id__r != null
                 ? s.Signature_Request__r.Template_Id__r.Name
                 : 'Document';
@@ -170,6 +184,7 @@ global without sharing class WeaveSignatureController {
             if (String.isNotBlank(b.returnUrl) && b.returnUrl.trim().toLowerCase().startsWith('https://')) {
                 returnUrl = b.returnUrl.trim();
             }
+            if (String.isNotBlank(b.inPersonConsentText)) consentText = b.inPersonConsentText.trim();
         } catch (Exception ex) {
             System.debug(LoggingLevel.WARN, 'Brand load failed (non-blocking): ' + ex.getMessage());
         }
@@ -321,6 +336,8 @@ global without sharing class WeaveSignatureController {
             signer.Signed_At__c = DateTime.now();
             String ip = clientIp();
             if (String.isNotBlank(ip)) signer.IP_Address__c = ip;
+            String ua = clientUserAgent();
+            if (String.isNotBlank(ua)) signer.User_Agent__c = ua;
             update signer;
 
             checkAndFinalize(signer.Signature_Request__c, signer.Signature_Request__r.Signing_Mode__c);
@@ -328,6 +345,18 @@ global without sharing class WeaveSignatureController {
         } catch (Exception e) {
             return 'Error: ' + e.getMessage();
         }
+    }
+
+    // Best-effort device string. Matters most for in-person signing, where the device belongs to
+    // the host rather than the signer and the audit record should say so.
+    private static String clientUserAgent() {
+        try {
+            String v = ApexPages.currentPage().getHeaders().get('User-Agent');
+            return String.isNotBlank(v) ? v.left(255) : null;
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'User-Agent capture failed (non-blocking): ' + e.getMessage());
+        }
+        return null;
     }
 
     // Best-effort client IP from the proxy headers Salesforce sets on the page request.

@@ -588,6 +588,76 @@
     background: var(--weave-accent-hover);
 }
 
+/* ── Copy Queries button ────────────────────────────────────────────────── */
+
+.btn-copy-queries {
+    background: transparent;
+    border: 1.5px solid var(--weave-ink);
+    color: var(--weave-ink);
+    border-radius: 999px;
+    padding: 7px var(--slds-g-spacing-4, 16px);
+    font-family: var(--weave-font-body);
+    font-size: var(--slds-g-font-scale-base, 13px);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    white-space: nowrap;
+}
+
+.btn-copy-queries:hover {
+    background: var(--weave-ink);
+    color: #fff;
+}
+
+/* ── Query reference modal ──────────────────────────────────────────────── */
+
+.qref-card,
+.qref-global-card {
+    border: 1px solid var(--weave-line, #d9dedf);
+    border-radius: 14px;
+    background: var(--weave-card, #fbfcfc);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+}
+
+.qref-card-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+
+.qref-card-name {
+    font-family: var(--weave-font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--weave-ink, #0f1d2e);
+}
+
+.qref-card-badge {
+    background: var(--weave-paper-2, #e6e9ea);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--weave-muted, #5b6270);
+}
+
+.qref-soql {
+    background: var(--weave-paper, #f2f4f4);
+    border: 1px solid var(--weave-line, #d9dedf);
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin: 0 0 10px;
+    font-family: 'SFMono-Regular', Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--weave-ink-2, #33445a);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
 /* ── HTML Mode ──────────────────────────────────────────────────────────── */
 
 .html-editor-block {
@@ -710,6 +780,48 @@ lightning-input-rich-text {
 
 .col-header-input {
     flex: 1;
+}
+
+.col-agg-select {
+    width: 110px;
+    flex: 0 0 auto;
+}
+
+/* Inline "this control will do nothing yet" note. Not an error banner — uses the same
+   amber pair as the Draft status pill. */
+.field-warning {
+    margin: 6px 0 0;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.group-config-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.merge-group-select {
+    width: 220px;
+    flex: 0 0 auto;
+}
+
+.merge-group-show-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--weave-ink-2, #33445a);
+    cursor: pointer;
+}
+
+.merge-group-show-label input[disabled] + span {
+    color: var(--weave-muted, #5b6270);
+    cursor: not-allowed;
 }
 
 .col-order-btn {
@@ -1063,6 +1175,16 @@ lightning-input-rich-text {
 
 .ai-col-header-input {
     flex: 1;
+}
+
+.ai-col-agg-select {
+    width: 100px;
+    flex: 0 0 auto;
+}
+
+.ai-group-select {
+    width: 180px;
+    flex: 0 0 auto;
 }
 
 .ai-col-order-btns {
@@ -1802,3 +1924,26 @@ lightning-input-rich-text {
   color: #dc2626;
 }
 
+
+/* ── Global tag picker ───────────────────────────────────────────────────── */
+.global-tag-group {
+  margin-top: 12px;
+}
+.global-tag-group__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--weave-muted, #5b6270);
+  margin: 0 0 6px;
+}
+.global-tag-hint {
+  font-size: 11px;
+  color: var(--weave-muted, #5b6270);
+  margin: 4px 0 0;
+}
+.global-tag-hint code {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 11px;
+  color: var(--weave-ink-2, #33445a);
+}

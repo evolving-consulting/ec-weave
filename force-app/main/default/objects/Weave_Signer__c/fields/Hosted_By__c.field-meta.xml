@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Hosted_By__c</fullName>
+    <label>Hosted By</label>
+    <description>For an In Person signer, the Salesforce user who hosted the signing session on their device. Recorded on the Certificate of Completion.</description>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <referenceTo>User</referenceTo>
+    <relationshipLabel>Weave Signers Hosted</relationshipLabel>
+    <relationshipName>Weave_Signers_Hosted</relationshipName>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Lookup</type>
+</CustomField>

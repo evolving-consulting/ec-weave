@@ -37,6 +37,7 @@ import getSignerFormFields from '@salesforce/apex/WeaveSignatureAuraController.g
 import upsertSignerFormField from '@salesforce/apex/WeaveSignatureAuraController.upsertSignerFormField';
 import deleteSignerFormField from '@salesforce/apex/WeaveSignatureAuraController.deleteSignerFormField';
 import { stripNamespaceAll } from 'c/weaveRecordUtils';
+import { GLOBAL_TAGS, filterGlobalTags } from 'c/weaveGlobalTags';
 
 const STATUS_OPTIONS = [
   { label: 'Draft', value: 'Draft' },
@@ -221,6 +222,40 @@ function emptyTemplate() {
   };
 }
 
+// ── List pagination ────────────────────────────────────────────────────────
+// Both lists hold configuration records and are already filtered client-side,
+// so paging is a pure slice over the filtered array — no extra round trips.
+const DEFAULT_PAGE_SIZE = 25;
+const MIN_PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [
+  { label: '10 per page',  value: '10'  },
+  { label: '25 per page',  value: '25'  },
+  { label: '50 per page',  value: '50'  },
+  { label: '100 per page', value: '100' }
+];
+
+function pageCount(total, size) {
+  return total === 0 ? 1 : Math.ceil(total / size);
+}
+
+/** Keeps the page in range when filtering or a refresh shrinks the list under it. */
+function clampPage(page, count) {
+  return Math.min(Math.max(1, page), count);
+}
+
+function pageSlice(list, page, size) {
+  const start = (page - 1) * size;
+  return list.slice(start, start + size);
+}
+
+function rangeLabel(total, page, size, noun) {
+  if (total === 0) return 'No ' + noun + 's';
+  const first = (page - 1) * size + 1;
+  const last = Math.min(total, page * size);
+  return 'Showing ' + first + '–' + last + ' of ' + total + ' ' + noun + (total === 1 ? '' : 's');
+}
+
+
 function emptyBrand() {
   return {
     id: null, name: '', apiName: '', displayName: '', status: 'Active',
@@ -230,7 +265,10 @@ function emptyBrand() {
     unsubscribeUrl: '', unsubscribeLabel: 'Unsubscribe',
     headerHtml: '', headerEditorMode: 'Visual',
     footerHtml: '', footerEditorMode: 'Visual',
-    description: '', returnUrl: ''
+    pageNumberEnabled: false,
+    pageNumberFormat: 'Page {{Page.Number}} of {{Page.Count}}',
+    pageNumberPosition: 'Center',
+    description: '', returnUrl: '', inPersonConsentText: ''
   };
 }
 
@@ -330,8 +368,12 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track brandActiveTab = 'identity';
   @track copiedTag = null;
   @track insertedTag = null;
-  @track headerRteKey = 1;
-  @track footerRteKey = 1;
+  @track brandPage = 1;
+  @track brandPageSize = DEFAULT_PAGE_SIZE;
+  @track templatePage = 1;
+  @track templatePageSize = DEFAULT_PAGE_SIZE;
+  // Which brand editor the user last interacted with — decides where an image chip inserts.
+  _lastBrandEditor = 'header';
   @track availableSegments = [];
   @track showCloneModal = false;
   @track cloneSourceId = null;
@@ -469,6 +511,22 @@ export default class WeaveTemplateBuilder extends LightningElement {
   }
   get hasBrands() { return this.filteredBrands.length > 0; }
 
+  get brandPageCount() { return pageCount(this.filteredBrands.length, this.brandPageSize); }
+  get brandPageSafe() { return clampPage(this.brandPage, this.brandPageCount); }
+  get pagedBrands() { return pageSlice(this.filteredBrands, this.brandPageSafe, this.brandPageSize); }
+  get brandRangeLabel() { return rangeLabel(this.filteredBrands.length, this.brandPageSafe, this.brandPageSize, 'brand'); }
+  get brandHasPrevDisabled() { return this.brandPageSafe <= 1; }
+  get brandHasNextDisabled() { return this.brandPageSafe >= this.brandPageCount; }
+  get brandPagerHidden() { return this.filteredBrands.length <= MIN_PAGE_SIZE; }
+  get brandPageSizeStr() { return String(this.brandPageSize); }
+
+  handleBrandPrevPage() { this.brandPage = Math.max(1, this.brandPageSafe - 1); }
+  handleBrandNextPage() { this.brandPage = Math.min(this.brandPageCount, this.brandPageSafe + 1); }
+  handleBrandPageSize(event) {
+    this.brandPageSize = parseInt(event.detail.value, 10) || DEFAULT_PAGE_SIZE;
+    this.brandPage = 1;
+  }
+
   get brandOptions() {
     const opts = [{ label: '-- No Brand --', value: '' }];
     (this.brands || []).filter(b => b.status === 'Active').forEach(b => {
@@ -507,6 +565,21 @@ export default class WeaveTemplateBuilder extends LightningElement {
   get hasBrandImages() { return (this.brandImages || []).length > 0; }
   get brandImagesWithUrls() { return (this.brandImages || []).filter(img => img.publicUrl); }
   get hasBrandImagesWithUrls() { return this.brandImagesWithUrls.length > 0; }
+
+  get pageSizeOptions() { return PAGE_SIZE_OPTIONS; }
+
+  get pageNumberPositionOptions() {
+    return [
+      { label: 'Left',   value: 'Left'   },
+      { label: 'Center', value: 'Center' },
+      { label: 'Right',  value: 'Right'  }
+    ];
+  }
+
+  /** Tags that resolve the same way on every template, with no parent record needed. */
+  get globalStaticTags() {
+    return GLOBAL_TAGS;
+  }
 
   get brandStaticTags() {
     return [
@@ -718,6 +791,22 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   }
 
   get hasTemplates() { return this.filteredTemplates.length > 0; }
+
+  get templatePageCount() { return pageCount(this.filteredTemplates.length, this.templatePageSize); }
+  get templatePageSafe() { return clampPage(this.templatePage, this.templatePageCount); }
+  get pagedTemplates() { return pageSlice(this.filteredTemplates, this.templatePageSafe, this.templatePageSize); }
+  get templateRangeLabel() { return rangeLabel(this.filteredTemplates.length, this.templatePageSafe, this.templatePageSize, 'template'); }
+  get templateHasPrevDisabled() { return this.templatePageSafe <= 1; }
+  get templateHasNextDisabled() { return this.templatePageSafe >= this.templatePageCount; }
+  get templatePagerHidden() { return this.filteredTemplates.length <= MIN_PAGE_SIZE; }
+  get templatePageSizeStr() { return String(this.templatePageSize); }
+
+  handleTemplatePrevPage() { this.templatePage = Math.max(1, this.templatePageSafe - 1); }
+  handleTemplateNextPage() { this.templatePage = Math.min(this.templatePageCount, this.templatePageSafe + 1); }
+  handleTemplatePageSize(event) {
+    this.templatePageSize = parseInt(event.detail.value, 10) || DEFAULT_PAGE_SIZE;
+    this.templatePage = 1;
+  }
   get hasId() { return !!this.draftTemplate.id; }
   get hasQueries() { return (this.draftTemplate.queries || []).length > 0; }
 
@@ -817,6 +906,19 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get mergeTagGroups() {
     const term = (this.mergeTagSearch || '').toLowerCase();
     const groups = [];
+
+    // Global tags — same on every template, no parent record needed.
+    const globalFields = filterGlobalTags(term)
+      .map(g => ({ apiName: g.label, label: g.label, tag: g.tag }));
+    if (globalFields.length > 0) {
+      groups.push({
+        key: 'global',
+        label: 'Global',
+        prefix: '',
+        fields: globalFields,
+        hasFields: true
+      });
+    }
 
     // Parent fields
     const parentFields = this.parentFieldsForMergeTags.filter(f =>
@@ -1029,8 +1131,8 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
 
   // ── Library handlers ────────────────────────────────────────────────────────
 
-  handleStatusFilter(event) { this.libraryFilter = event.currentTarget.dataset.filter; }
-  handleSearch(event) { this.searchTerm = event.detail.value; }
+  handleStatusFilter(event) { this.libraryFilter = event.currentTarget.dataset.filter; this.templatePage = 1; }
+  handleSearch(event) { this.searchTerm = event.detail.value; this.templatePage = 1; }
   dismissInfoBanner() { this.showInfoBanner = false; }
 
   backToLibrary() {
@@ -1704,6 +1806,20 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     // HTML mode or fallback: append at end
     const current = this.editingComponent.htmlOutput || '';
     this.editingComponent = { ...this.editingComponent, htmlOutput: current + tag };
+  }
+
+  /** Inserts the marker WeavePdfService renders as `page-break-before:always`. */
+  handleInsertPageBreak() {
+    const marker = '<div class="weave-page-break"></div>';
+    if (this.componentEditorMode === 'rich') {
+      const rt = this.template.querySelector('c-weave-rich-text-editor');
+      if (rt) {
+        rt.insertHtmlAtCursor(marker);
+        return;
+      }
+    }
+    const current = this.editingComponent.htmlOutput || '';
+    this.editingComponent = { ...this.editingComponent, htmlOutput: current + marker };
   }
 
   handleCopyMergeTag(event) {
@@ -2606,6 +2722,17 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     this.draftBrand = { ...this.draftBrand, [field]: value };
   }
 
+  handleBrandCheckboxChange(event) {
+    const field = event.currentTarget.dataset.field;
+    this.draftBrand = { ...this.draftBrand, [field]: event.target.checked };
+  }
+
+  /** Remembers which brand editor the user last clicked into, for image-chip insertion. */
+  handleBrandEditorFocus(event) {
+    const which = event.currentTarget.dataset.editor;
+    if (which) this._lastBrandEditor = which;
+  }
+
   handleBrandHeaderModeToggle() {
     this.brandHeaderEditorMode = this.brandHeaderEditorMode === 'Visual' ? 'HTML Source' : 'Visual';
     this.draftBrand = { ...this.draftBrand, headerEditorMode: this.brandHeaderEditorMode };
@@ -2729,8 +2856,8 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const field = event.currentTarget.dataset.field;
     this.draftBrand = { ...this.draftBrand, [field]: event.target.value };
   }
-  handleBrandFilterChange(event) { this.brandFilter = event.currentTarget.dataset.filter; }
-  handleBrandSearch(event) { this.brandSearchTerm = event.detail.value; }
+  handleBrandFilterChange(event) { this.brandFilter = event.currentTarget.dataset.filter; this.brandPage = 1; }
+  handleBrandSearch(event) { this.brandSearchTerm = event.detail.value; this.brandPage = 1; }
 
   handleSignerTagCopy(event) {
     const tag = event.currentTarget.dataset.tag;
@@ -2748,25 +2875,19 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const tag = event.currentTarget.dataset.tag;
     if (!tag) return;
 
-    // For <img> tags on the header/footer tab in Visual mode, insert directly into the editor
-    if (tag.startsWith('<img') && (this.brandActiveTab === 'header' || this.brandActiveTab === 'footer')) {
-      const isHeader = this.brandActiveTab === 'header';
-      const editorMode = isHeader
-        ? (this.draftBrand.headerEditorMode || 'Visual')
-        : (this.draftBrand.footerEditorMode || 'Visual');
-      if (editorMode === 'Visual') {
-        if (isHeader) {
-          this.draftBrand = { ...this.draftBrand, headerHtml: (this.draftBrand.headerHtml || '') + tag };
-          this.headerRteKey += 1;
-        } else {
-          this.draftBrand = { ...this.draftBrand, footerHtml: (this.draftBrand.footerHtml || '') + tag };
-          this.footerRteKey += 1;
-        }
-        this.insertedTag = tag;
-        // eslint-disable-next-line @lwc/lwc/no-async-operation
-        setTimeout(() => { this.insertedTag = null; }, 1800);
-        return;
+    // On the Header & Footer tab, <img> chips append straight into the editor the user
+    // last touched instead of going to the clipboard.
+    if (tag.startsWith('<img') && this.brandActiveTab === 'content') {
+      const isHeader = this._lastBrandEditor !== 'footer';
+      if (isHeader) {
+        this.draftBrand = { ...this.draftBrand, headerHtml: (this.draftBrand.headerHtml || '') + tag };
+      } else {
+        this.draftBrand = { ...this.draftBrand, footerHtml: (this.draftBrand.footerHtml || '') + tag };
       }
+      this.insertedTag = tag;
+      // eslint-disable-next-line @lwc/lwc/no-async-operation
+      setTimeout(() => { this.insertedTag = null; }, 1800);
+      return;
     }
 
     navigator.clipboard.writeText(tag).then(() => {

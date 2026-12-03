@@ -295,6 +295,16 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
+        <field>Weave_Signer__c.Delivery_Method__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Weave_Signer__c.Hosted_By__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Weave_Signer__c.IP_Address__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -351,6 +361,11 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Weave_Brand__c.Return_URL__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Brand__c.In_Person_Consent_Text__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
@@ -426,6 +441,21 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Weave_Brand__c.Unsubscribe_Label__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Brand__c.Page_Number_Enabled__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Brand__c.Page_Number_Format__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Brand__c.Page_Number_Position__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
@@ -798,6 +828,11 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Weave_Template_Config__c.Signer_Roles__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Weave_Template_Config__c.Default_Signing_Delivery__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

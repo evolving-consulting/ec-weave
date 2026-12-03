@@ -15,7 +15,35 @@
                 <button onclick={clearError} class="dismiss-btn">&#x2715;</button>
             </div>
 
-            <div class="modal-body">
+            <!-- In-person hand-off: shown after the request is created -->
+            <template if:true={hasHandoff}>
+                <div class="modal-body">
+                    <div class="edit-panel">
+                        <div class="edit-panel-header">
+                            <p class="edit-panel-title">SIGN IN PERSON</p>
+                        </div>
+                        <p class="field-hint">No email was sent to these signers. Open the signing page here and hand your device over. Each link carries a one-time PIN valid for 10 minutes — reopen it if it expires.</p>
+                        <template for:each={handoffSigners} for:item="h">
+                            <div key={h.signerId} class="handoff-row">
+                                <div class="handoff-who">
+                                    <span class="handoff-name">{h.name}</span>
+                                    <span class="handoff-role">{h.role}</span>
+                                </div>
+                                <button
+                                    class={h.buttonClass}
+                                    data-signer-id={h.signerId}
+                                    disabled={h.disabled}
+                                    onclick={handleSignInPerson}>{h.buttonLabel}</button>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-primary" onclick={handleHandoffDone} disabled={isLoading}>Done</button>
+                </div>
+            </template>
+
+            <div class="modal-body" if:false={hasHandoff}>
                 <!-- Signing mode -->
                 <div class="field-group">
                     <lightning-combobox
@@ -24,7 +52,7 @@
                         options={signingModeOptions}
                         onchange={handleModeChange}>
                     </lightning-combobox>
-                    <p class="field-hint">Parallel: all signers receive invites at once. Sequential: each signer is notified only after the previous one signs.</p>
+                    <p class="field-hint">Parallel: all signers receive invites at once. Sequential: each signer is notified only after the previous one signs. In Person signers are never emailed — you open their signing page yourself, in order.</p>
                 </div>
 
                 <div class="field-group">
@@ -67,6 +95,7 @@
                                 data-field="email"
                                 onchange={handleSignerChange}>
                             </lightning-input>
+                            <p class="field-hint">Required even for In Person signers — it identifies them on the Certificate of Completion and receives the signed copy.</p>
                             <lightning-input
                                 label="Role (matches template tag)"
                                 value={signer.role}
@@ -75,6 +104,14 @@
                                 data-field="role"
                                 onchange={handleSignerChange}>
                             </lightning-input>
+                            <lightning-combobox
+                                label="Delivery"
+                                value={signer.deliveryMethod}
+                                options={deliveryOptions}
+                                data-index={index}
+                                data-field="deliveryMethod"
+                                onchange={handleSignerChange}>
+                            </lightning-combobox>
                             <template if:true={isSequential}>
                                 <lightning-input
                                     type="number"

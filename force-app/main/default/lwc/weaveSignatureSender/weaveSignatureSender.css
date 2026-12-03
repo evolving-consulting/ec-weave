@@ -97,3 +97,88 @@
   color: #fff;
 }
 
+
+/* ── In-person hand-off panel ─────────────────────────────────────────── */
+.edit-panel {
+  background: var(--weave-accent-bg);
+  border: 1px solid var(--weave-accent-border);
+  border-radius: 8px;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.edit-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.edit-panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--weave-accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0;
+}
+
+.handoff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--weave-accent-border);
+}
+
+.handoff-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.handoff-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--weave-ink);
+}
+
+.handoff-role {
+  font-size: 11px;
+  color: var(--weave-muted);
+}
+
+.btn-dark,
+.btn-ghost {
+  border-radius: 999px;
+  font-family: var(--weave-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 18px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.btn-dark {
+  background: var(--weave-ink);
+  border: 1.5px solid var(--weave-ink);
+  color: #fff;
+}
+
+.btn-dark:hover:not(:disabled) {
+  background: var(--weave-ink-2);
+  border-color: var(--weave-ink-2);
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1.5px solid var(--weave-ink);
+  color: var(--weave-ink);
+}
+
+.btn-dark:disabled,
+.btn-ghost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

@@ -176,6 +176,8 @@ public with sharing class WeaveSignatureEmailTemplateService {
         r = r.replace('{{Brand.ContactEmail}}',    b.contactEmail    != null ? b.contactEmail    : '');
         r = r.replace('{{Brand.ContactPhone}}',    b.contactPhone    != null ? b.contactPhone    : '');
         r = r.replace('{{Brand.UnsubscribeLink}}', '');
+        // This pass bypasses GenericMergeFieldResolver, so global tags resolve here too.
+        r = WeaveGlobalMergeTags.resolve(r);
         return r;
     }
 

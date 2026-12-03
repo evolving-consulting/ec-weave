@@ -97,6 +97,38 @@ export default class WeaveRichTextEditor extends LightningElement {
         this.insertTextAtCursor(text);
     }
 
+    /**
+     * Inserts markup (not text) at the caret — insertTextAtCursor creates a text node, so it
+     * cannot produce an element such as a page-break div. Sanitized on the way in.
+     */
+    @api
+    insertHtmlAtCursor(html) {
+        const el = this.editorEl;
+        if (!el || this.disabled || !html) return;
+        el.focus();
+        const selection = window.getSelection ? window.getSelection() : null;
+        let range = this._savedRange;
+        if (!range || !el.contains(range.commonAncestorContainer)) {
+            range = document.createRange();
+            range.selectNodeContents(el);
+            range.collapse(false);
+        }
+        range.deleteContents();
+        const fragment = range.createContextualFragment(sanitize(html));
+        const lastNode = fragment.lastChild;
+        range.insertNode(fragment);
+        if (lastNode) {
+            range.setStartAfter(lastNode);
+            range.collapse(true);
+        }
+        if (selection) {
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+        this._savedRange = range.cloneRange();
+        this.emitChange();
+    }
+
     preventBlur(event) {
         // Keep the editor's selection when a toolbar button is pressed
         event.preventDefault();

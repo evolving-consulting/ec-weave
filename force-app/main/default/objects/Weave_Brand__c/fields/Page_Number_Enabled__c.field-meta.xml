@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Page_Number_Enabled__c</fullName>
+    <label>Page Numbering Enabled</label>
+    <defaultValue>false</defaultValue>
+    <inlineHelpText>Adds a page number to every page of PDFs and documents generated with this brand. Email output is unaffected.</inlineHelpText>
+    <trackHistory>false</trackHistory>
+    <type>Checkbox</type>
+</CustomField>
