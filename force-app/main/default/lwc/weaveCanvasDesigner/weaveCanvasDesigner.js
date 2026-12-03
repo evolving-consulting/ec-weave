@@ -366,6 +366,90 @@ export default class WeaveCanvasDesigner extends LightningElement {
 
     // ── AI prompt computed ────────────────────────────────────────────────────
 
+    /**
+     * Plain-text reference of every query on this template: object, relationship,
+     * the stored SOQL, and the exact merge tags the renderer expects for each field.
+     * This is what the Copy Queries button puts on the clipboard.
+     */
+    get queryReferenceText() {
+        const t = this._draftTemplate || {};
+        const parentObj = t.parentObjectApiName || '';
+        const queries = t.queries || [];
+        const out = [];
+
+        out.push(`WEAVE QUERY REFERENCE \u2014 ${t.name || 'Untitled template'}`);
+        out.push(`Parent object: ${parentObj || '(not set)'}`);
+        out.push('');
+        out.push('PARENT RECORD FIELDS \u2014 usable anywhere in the body:');
+        const pFields = this.parentFields || [];
+        if (pFields.length) {
+            pFields.forEach(f => out.push(`  {{Parent.${f.value}}}${f.label && f.label !== f.value ? '   // ' + f.label : ''}`));
+        } else {
+            out.push('  (no parent fields loaded)');
+        }
+
+        if (!queries.length) {
+            out.push('');
+            out.push('QUERIES: none configured on this template.');
+            return out.join('\n');
+        }
+
+        queries.forEach(q => {
+            const apiName = q.queryApiName || q.name;
+            const isParentRec = q.relationshipType === 'self'
+                || apiName === 'ParentRecord'
+                || (parentObj && q.soqlObject === parentObj);
+            const isSingle = isParentRec || q.relationshipType === 'up';
+            const prefix = isParentRec ? 'Parent' : apiName;
+            const fields = extractSoqlFields(q.soqlQuery || '');
+
+            out.push('');
+            out.push('\u2500'.repeat(60));
+            out.push(`QUERY: ${q.name}`);
+            out.push(`  API name:     ${apiName}`);
+            out.push(`  Object:       ${q.soqlObject || '(not set)'}`);
+            out.push(`  Relationship: ${q.relationshipType || '(not set)'}${isSingle ? '  (single record)' : '  (child list \u2014 repeats)'}`);
+            if (q.parentLookupField) out.push(`  Parent lookup field: ${q.parentLookupField}`);
+            if (q.parentQueryLocalKey) out.push(`  Nested under query: ${q.parentQueryLocalKey}`);
+            out.push(`  SOQL: ${q.soqlQuery || '(not set)'}`);
+            out.push('');
+
+            if (!fields.length) {
+                out.push('  (no fields found in this query\u2019s SELECT clause)');
+                return;
+            }
+
+            if (isSingle) {
+                out.push('  Field tags \u2014 use directly anywhere in the body:');
+                fields.forEach(f => out.push(`    {{${prefix}.${f}}}`));
+            } else {
+                out.push(`  Section tag: {{Section.${apiName}}}`);
+                out.push('    Place it immediately before the repeating <tr>\u2026</tr> (or block).');
+                out.push('    The renderer repeats that markup once per row and removes the tag.');
+                out.push('');
+                out.push('  Field tags INSIDE the repeating row \u2014 no prefix:');
+                fields.forEach(f => out.push(`    {{${f}}}`));
+                out.push('');
+                out.push('  Totals \u2014 use OUTSIDE the repeating row (e.g. in <tfoot>):');
+                fields.forEach(f => out.push(`    {{Agg.${apiName}.SUM.${f}}}    // also AVG / MIN / MAX`));
+                out.push(`    {{Agg.${apiName}.COUNT}}    // row count`);
+                out.push('');
+                out.push(`  Grouping: add data-weave-group="FieldApiName" to the repeating <tr>, or to a`);
+                out.push(`    header <tr> placed directly after {{Section.${apiName}}} to print the group value.`);
+            }
+        });
+
+        const galleries = (t.imageSources || []).filter(g => g.imageApiName);
+        if (galleries.length) {
+            out.push('');
+            out.push('\u2500'.repeat(60));
+            out.push('RECORD IMAGE GALLERIES \u2014 put the tag on its own line:');
+            galleries.forEach(g => out.push(`  {{Images.${g.imageApiName}}}   // ${g.imageSource || ''} ${g.imageLayout || ''}`.trimEnd()));
+        }
+
+        return out.join('\n');
+    }
+
     get aiCopyBtnClass() {
         return this.promptCopied ? 'ai-copy-btn ai-copy-btn_success' : 'ai-copy-btn';
     }
@@ -1155,6 +1239,35 @@ Generate the complete HTML template now.`;
 
     handleToggleSfRules() {
         this.sfRulesExpanded = !this.sfRulesExpanded;
+    }
+
+    handleCopyQueries() {
+        const text = this.queryReferenceText;
+        const done = () => {
+            this.dispatchEvent(new ShowToastEvent({
+                title: 'Copied',
+                message: 'Query reference copied to your clipboard.',
+                variant: 'success'
+            }));
+        };
+        try {
+            navigator.clipboard.writeText(text)
+                .then(done)
+                .catch(() => { this._fallbackCopyText(text, done); });
+        } catch {
+            this._fallbackCopyText(text, done);
+        }
+    }
+
+    _fallbackCopyText(text, done) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;opacity:0;';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch { /* silent */ }
+        document.body.removeChild(ta);
     }
 
     handleCopyPrompt() {
