@@ -333,6 +333,48 @@
                     </template>
                   </div>
                 </template>
+                <!-- Reply-To (email + eSignature emails for document templates) -->
+                <div class="form-row-2">
+                  <lightning-combobox
+                    label="Reply-To"
+                    value={replyToMode}
+                    options={replyToModeOptions}
+                    onchange={handleReplyToModeChange}
+                  ></lightning-combobox>
+                  <template if:true={isReplyToSpecific}>
+                    <lightning-input
+                      type="email"
+                      label="Reply-To Email Address"
+                      value={replyToSpecificValue}
+                      onchange={handleReplyToSpecificChange}
+                      placeholder="support@example.com"
+                    ></lightning-input>
+                  </template>
+                  <template if:true={isReplyToOwner}>
+                    <div class="from-email-hint">
+                      <lightning-icon icon-name="utility:user" size="x-small"></lightning-icon>
+                      <span>Replies go to the record owner (or the queue email if a queue owns it).</span>
+                    </div>
+                  </template>
+                  <template if:true={isReplyToField}>
+                    <template if:true={hasReplyToEmailFields}>
+                      <lightning-combobox
+                        label="Email Field"
+                        value={replyToFieldValue}
+                        options={replyToEmailFieldOptions}
+                        onchange={handleReplyToFieldChange}
+                        placeholder="Select an email field…"
+                      ></lightning-combobox>
+                    </template>
+                    <template if:false={hasReplyToEmailFields}>
+                      <div class="from-email-hint">
+                        <lightning-icon icon-name="utility:info" size="x-small"></lightning-icon>
+                        <span>No Email fields found on the parent object.</span>
+                      </div>
+                    </template>
+                  </template>
+                </div>
+                <p class="field-hint">{replyToHint}</p>
                 <!-- Output type row (always shown) -->
                 <div class="form-row-2">
                   <lightning-combobox
@@ -1293,16 +1335,16 @@
               <div class="tab-panel-header">
                 <h3 class="tab-section-title">Contact &amp; Compliance</h3>
               </div>
-              <p class="tab-panel-desc">From-email fallback and CAN-SPAM / unsubscribe settings for this brand.</p>
+              <p class="tab-panel-desc">From-email for emails &amp; eSignature, and CAN-SPAM / unsubscribe settings for this brand.</p>
               <div class="form-section">
                 <lightning-combobox
-                  label="Org Wide Email Address (from-email fallback)"
+                  label="Org Wide Email Address (from-email for emails &amp; eSignature)"
                   value={draftBrand.orgWideEmailAddress}
                   options={orgWideEmailOptions}
                   data-field="orgWideEmailAddress"
                   onchange={handleBrandFieldChange}
                   placeholder="-- Org Default --"></lightning-combobox>
-                <p class="field-hint">Used when the template's own From Email is blank. Must match an Org-Wide Email Address in Setup.</p>
+                <p class="field-hint">Sends Weave emails when the template's own From Email is blank, and all eSignature emails (request, reminder, completion) for documents using this brand. If blank, eSignature uses Signature Settings › Send Emails From. Must match an Org-Wide Email Address in Setup.</p>
 
                 <lightning-textarea
                   label="Physical Address (CAN-SPAM — &#123;&#123;Brand.PhysicalAddress&#125;&#125;)"

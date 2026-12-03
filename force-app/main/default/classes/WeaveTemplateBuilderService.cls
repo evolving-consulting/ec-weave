@@ -177,7 +177,7 @@ public with sharing class WeaveTemplateBuilderService {
         }
         List<Weave_Template_Config__c> templates = [
             SELECT Id, Name, API_Name__c, Status__c, Parent_Object_API_Name__c, Subject_Template__c, Subject_Variant_B__c,
-                Default_From_Email__c, Description__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c,
+                Default_From_Email__c, Reply_To__c, Description__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c,
                 Brand__c, Brand__r.Name, Template_Output_Type__c, Document_Format__c, Canvas_Page_Size__c, Canvas_Orientation__c,
                 Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c, Signer_Roles__c
             FROM Weave_Template_Config__c
@@ -204,6 +204,10 @@ public with sharing class WeaveTemplateBuilderService {
             throw new AuraHandledException('Select a parent object before saving.');
         }
         assertReadableObject(dto.parentObjectApiName);
+        String replyToError = WeaveReplyToResolver.validate(dto.replyTo);
+        if (replyToError != null) {
+            throw new AuraHandledException(replyToError);
+        }
 
         Savepoint sp = Database.setSavepoint();
         try {
@@ -218,6 +222,7 @@ public with sharing class WeaveTemplateBuilderService {
                 Subject_Template__c = dto.subjectTemplate,
                 Subject_Variant_B__c = dto.subjectVariantB,
                 Default_From_Email__c = dto.defaultFromEmail,
+                Reply_To__c = String.isBlank(dto.replyTo) ? null : dto.replyTo.trim(),
                 Description__c = dto.description,
                 Allow_User_Edit_Before_Send__c = dto.allowUserEditBeforeSend == true,
                 Store_Email_History__c = dto.storeEmailHistory == true,
@@ -278,7 +283,7 @@ public with sharing class WeaveTemplateBuilderService {
 
         List<Weave_Template_Config__c> sources = [
             SELECT Id, Name, API_Name__c, Status__c, Parent_Object_API_Name__c,
-                Subject_Template__c, Subject_Variant_B__c, Default_From_Email__c,
+                Subject_Template__c, Subject_Variant_B__c, Default_From_Email__c, Reply_To__c,
                 Description__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c,
                 Brand__c, Template_Output_Type__c, Document_Format__c, Canvas_Page_Size__c, Canvas_Orientation__c,
                 Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c
@@ -299,6 +304,7 @@ public with sharing class WeaveTemplateBuilderService {
                 Subject_Template__c = isDocument ? null : src.Subject_Template__c,
                 Subject_Variant_B__c = isDocument ? null : src.Subject_Variant_B__c,
                 Default_From_Email__c = isDocument ? null : src.Default_From_Email__c,
+                Reply_To__c = src.Reply_To__c,
                 Description__c = src.Description__c,
                 Allow_User_Edit_Before_Send__c = isDocument ? false : src.Allow_User_Edit_Before_Send__c,
                 Store_Email_History__c = isDocument ? false : src.Store_Email_History__c,
@@ -748,6 +754,7 @@ public with sharing class WeaveTemplateBuilderService {
         dto.parentObjectApiName = template.Parent_Object_API_Name__c;
         dto.parentObjectLabel = getObjectLabel(template.Parent_Object_API_Name__c);
         dto.defaultFromEmail = template.Default_From_Email__c;
+        dto.replyTo = template.Reply_To__c;
         dto.description = template.Description__c;
         dto.allowUserEditBeforeSend = template.Allow_User_Edit_Before_Send__c;
         dto.storeEmailHistory = template.Store_Email_History__c;

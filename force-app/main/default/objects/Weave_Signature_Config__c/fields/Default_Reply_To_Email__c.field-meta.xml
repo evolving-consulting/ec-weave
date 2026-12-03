@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Default_Reply_To_Email__c</fullName>
+    <description>Reply-To for eSignature emails when the document's template has no Reply-To of its own.</description>
+    <inlineHelpText>Used when the document's template has no Reply-To. Blank = replies go to the sender.</inlineHelpText>
+    <label>Default Reply-To Email</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>Email</type>
+    <unique>false</unique>
+</CustomField>

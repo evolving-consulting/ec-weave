@@ -11,7 +11,7 @@ public with sharing class WeaveSignatureConfigService {
     public static WeaveBuilderDTOs.WeaveSignatureConfigDTO getConfig() {
         try {
             List<Weave_Signature_Config__c> rows = [
-                SELECT Id, Name, Signature_Site_URL__c, Default_From_Email__c,
+                SELECT Id, Name, Signature_Site_URL__c, Default_From_Email__c, Default_Reply_To_Email__c,
                        Link_Expiration_Days__c, Reminders_Enabled__c, Reminder_Hours__c,
                        Require_Email_Verification__c, Prefill_Signer_Email__c, Default_Brand__c
                 FROM Weave_Signature_Config__c
@@ -47,6 +47,10 @@ public with sharing class WeaveSignatureConfigService {
 
             rec.Signature_Site_URL__c         = dto.signatureSiteUrl;
             rec.Default_From_Email__c          = dto.defaultFromEmail;
+            if (String.isNotBlank(dto.defaultReplyToEmail) && !WeaveReplyToResolver.isValidEmail(dto.defaultReplyToEmail)) {
+                throw new AuraHandledException('Reply-To must be a valid email address.');
+            }
+            rec.Default_Reply_To_Email__c      = String.isBlank(dto.defaultReplyToEmail) ? null : dto.defaultReplyToEmail.trim();
             rec.Link_Expiration_Days__c        = dto.linkExpirationDays;
             rec.Reminders_Enabled__c           = dto.remindersEnabled == true;
             rec.Reminder_Hours__c              = dto.reminderHours;
@@ -223,6 +227,7 @@ public with sharing class WeaveSignatureConfigService {
         dto.id                      = rec.Id;
         dto.signatureSiteUrl        = rec.Signature_Site_URL__c;
         dto.defaultFromEmail        = rec.Default_From_Email__c;
+        dto.defaultReplyToEmail     = rec.Default_Reply_To_Email__c;
         dto.linkExpirationDays      = rec.Link_Expiration_Days__c != null ? rec.Link_Expiration_Days__c.intValue() : 2;
         dto.remindersEnabled        = rec.Reminders_Enabled__c;
         dto.reminderHours           = rec.Reminder_Hours__c;

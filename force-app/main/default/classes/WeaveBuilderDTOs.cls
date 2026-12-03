@@ -9,6 +9,7 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String parentObjectApiName { get; set; }
         @AuraEnabled public String parentObjectLabel { get; set; }
         @AuraEnabled public String defaultFromEmail { get; set; }
+        @AuraEnabled public String replyTo { get; set; }
         @AuraEnabled public String description { get; set; }
         @AuraEnabled public Boolean allowUserEditBeforeSend { get; set; }
         @AuraEnabled public Boolean storeEmailHistory { get; set; }
@@ -326,6 +327,7 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public Id id { get; set; }
         @AuraEnabled public String signatureSiteUrl { get; set; }
         @AuraEnabled public String defaultFromEmail { get; set; }
+        @AuraEnabled public String defaultReplyToEmail { get; set; }
         @AuraEnabled public Integer linkExpirationDays { get; set; }
         @AuraEnabled public Boolean remindersEnabled { get; set; }
         @AuraEnabled public String reminderHours { get; set; }

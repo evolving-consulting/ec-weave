@@ -88,8 +88,19 @@
                   options={orgWideEmailOptions}
                   data-field="defaultFromEmail"
                   onchange={handleConfigChange}
-                  field-level-help="The org-wide email address used as the sender for all signature emails."
+                  field-level-help="Sender for signature emails when the document's brand has no Org-Wide Email Address. A brand's address always wins."
                 ></lightning-combobox>
+              </div>
+              <div class="form-row">
+                <lightning-input
+                  label="Reply-To Email"
+                  type="email"
+                  value={config.defaultReplyToEmail}
+                  data-field="defaultReplyToEmail"
+                  onchange={handleConfigChange}
+                  placeholder="Blank = replies go to the sender"
+                  field-level-help="Where signers' replies go when the document's template has no Reply-To of its own."
+                ></lightning-input>
               </div>
             </div>
           </template>

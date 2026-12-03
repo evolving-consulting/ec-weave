@@ -54,6 +54,8 @@ public with sharing class WeaveSignatureReminderBatch implements Database.Batcha
             reqToTitle.put(r.Id, tpl != null ? tpl.Name : '');
         }
 
+        Map<Id, WeaveSignatureSystemAccess.SenderInfo> senders = WeaveSignatureSystemAccess.sendersForRequests(allReqs);
+
         List<Messaging.SingleEmailMessage> emails = new List<Messaging.SingleEmailMessage>();
         for (Weave_Signer__c s : signers) {
             Id brandId = reqToBrand.get(s.Signature_Request__c);
@@ -71,6 +73,7 @@ public with sharing class WeaveSignatureReminderBatch implements Database.Batcha
             m.setSubject(WeaveSignatureEmailTemplateService.renderSubject(tpl, tokenCtx));
             m.setHtmlBody(WeaveSignatureEmailTemplateService.renderBody(tpl, tokenCtx, brandId));
             m.setSaveAsActivity(false);
+            WeaveSignatureSystemAccess.applySender(m, senders.get(s.Signature_Request__c));
             emails.add(m);
         }
         if (!emails.isEmpty()) Messaging.sendEmail(emails);

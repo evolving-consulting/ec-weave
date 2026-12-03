@@ -108,6 +108,23 @@ const FROM_EMAIL_TYPE_OPTIONS = [
   { label: 'Current User', value: 'CurrentUser' },
   { label: 'Org Wide Email', value: 'OrgWide' }
 ];
+const REPLY_TO_MODE_OPTIONS = [
+  { label: 'Default (reply to sender)', value: 'None' },
+  { label: 'Specific email address', value: 'Specific' },
+  { label: 'Record owner', value: 'Owner' },
+  { label: 'Email field on record', value: 'Field' }
+];
+const OWNER_REPLY_TO_TAG = '{{Parent.Owner.Email}}';
+const PARENT_TAG_RE = /^\{\{\s*Parent\.([A-Za-z0-9_.]+)\s*\}\}$/;
+
+// Reply_To__c holds a literal address or a single {{Parent.X}} tag; derive the UI mode from it.
+function replyToModeOf(value) {
+  const v = (value || '').trim();
+  if (!v) return 'None';
+  const m = v.match(PARENT_TAG_RE);
+  if (m) return m[1] === 'Owner.Email' ? 'Owner' : 'Field';
+  return 'Specific';
+}
 const OUTPUT_TYPE_OPTIONS = [
   { label: 'Email', value: 'Email' },
   { label: 'Document', value: 'Document' }
@@ -190,7 +207,7 @@ function withRecipientQueryLink(recipient, queries) {
 function emptyTemplate() {
   return {
     id: null, name: '', apiName: '', status: 'Draft',
-    parentObjectApiName: '', defaultFromEmail: '', description: '',
+    parentObjectApiName: '', defaultFromEmail: '', replyTo: '', description: '',
     allowUserEditBeforeSend: true, storeEmailHistory: true,
     subjectTemplate: '', subjectVariantB: '',
     brandId: null, brandName: null,
@@ -277,6 +294,8 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track showInfoBanner = true;
   @track isDirty = false;
   @track _fromEmailType = null;
+  @track _replyToMode = null;
+  replyToModeOptions = REPLY_TO_MODE_OPTIONS;
   @track showRecipientModal = false;
   @track editingRecipient = {};
   @track editingRecipientKey = null;
@@ -737,6 +756,32 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   }
   get isFromCurrentUser() { return this.fromEmailType === 'CurrentUser'; }
   get isFromOrgWide() { return this.fromEmailType === 'OrgWide'; }
+
+  get replyToMode() {
+    if (this._replyToMode !== null) return this._replyToMode;
+    return replyToModeOf(this.draftTemplate.replyTo);
+  }
+  get isReplyToSpecific() { return this.replyToMode === 'Specific'; }
+  get isReplyToOwner() { return this.replyToMode === 'Owner'; }
+  get isReplyToField() { return this.replyToMode === 'Field'; }
+  get replyToSpecificValue() {
+    return replyToModeOf(this.draftTemplate.replyTo) === 'Specific' ? this.draftTemplate.replyTo : '';
+  }
+  get replyToFieldValue() {
+    const m = (this.draftTemplate.replyTo || '').trim().match(PARENT_TAG_RE);
+    return m && m[1] !== 'Owner.Email' ? m[1] : '';
+  }
+  get replyToEmailFieldOptions() {
+    return (this.parentFieldsForMergeTags || [])
+      .filter(f => (f.dataType || '').toUpperCase() === 'EMAIL')
+      .map(f => ({ label: f.label + ' (' + f.apiName + ')', value: f.apiName }));
+  }
+  get hasReplyToEmailFields() { return this.replyToEmailFieldOptions.length > 0; }
+  get replyToHint() {
+    return this.isDocumentTemplate
+      ? 'Where signers\' replies go for this document\'s eSignature emails. Default falls back to Signature Settings › Reply-To.'
+      : 'Where recipients\' replies go when they click Reply. Default replies to the From address.';
+  }
   get showDocumentFormat() { return this.draftTemplate.templateOutputType === 'Document'; }
   get showCustomPdfSize() { return this.draftTemplate.pdfPageSize === 'Custom'; }
   get isDocumentTemplate() { return this.draftTemplate.templateOutputType === 'Document'; }
@@ -1002,6 +1047,8 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     this.previewHtml = '';
     this.isDirty = false;
     this._fromEmailType = null;
+    this._replyToMode = null;
+    this.parentFieldsForMergeTags = [];
     this.isEditing = true;
   }
 
@@ -1058,8 +1105,11 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
         this.activeTab = 'settings';
         this.isDirty = false;
         this._fromEmailType = null;
+        this._replyToMode = null;
+        this.parentFieldsForMergeTags = [];
         this.isEditing = true;
         this._parseSignerRoles();
+        if (replyToModeOf(dto.replyTo) === 'Field') this.loadParentFieldsForMergeTags();
         if (dto.parentObjectApiName) {
           this.loadRelatedObjects(dto.parentObjectApiName);
           this.loadSegmentsForObject();
@@ -1282,6 +1332,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const value = event.detail.value;
     this.draftTemplate = { ...this.draftTemplate, [field]: value };
     this.isDirty = true;
+    if (field === 'parentObjectApiName') this.parentFieldsForMergeTags = [];
     if (field === 'parentObjectApiName' && value) {
       this.loadRelatedObjects(value);
       this.loadSegmentsForObject();
@@ -1322,6 +1373,30 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       // Switch to OrgWide — keep existing address if any
       this.draftTemplate = { ...this.draftTemplate, defaultFromEmail: this.draftTemplate.defaultFromEmail || '' };
     }
+    this.isDirty = true;
+  }
+
+  handleReplyToModeChange(event) {
+    const mode = event.detail.value;
+    const current = this.draftTemplate.replyTo || '';
+    const currentMode = replyToModeOf(current);
+    this._replyToMode = mode;
+    let replyTo = '';
+    if (mode === 'Owner') replyTo = OWNER_REPLY_TO_TAG;
+    else if (mode === currentMode) replyTo = current;
+    if (mode === 'Field') this.loadParentFieldsForMergeTags();
+    this.draftTemplate = { ...this.draftTemplate, replyTo };
+    this.isDirty = true;
+  }
+
+  handleReplyToSpecificChange(event) {
+    this.draftTemplate = { ...this.draftTemplate, replyTo: (event.detail.value || '').trim() };
+    this.isDirty = true;
+  }
+
+  handleReplyToFieldChange(event) {
+    const apiName = event.detail.value;
+    this.draftTemplate = { ...this.draftTemplate, replyTo: apiName ? '{{Parent.' + apiName + '}}' : '' };
     this.isDirty = true;
   }
 

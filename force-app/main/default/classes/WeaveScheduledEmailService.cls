@@ -36,6 +36,8 @@ public with sharing class WeaveScheduledEmailService {
         payload.bccAddresses = bccAddresses;
         payload.attachmentVersionIds = attachmentVersionIds;
         payload.orgWideEmailAddressId = orgWideEmailAddressId;
+        payload.replyTo = template == null ? null
+            : WeaveReplyToResolver.resolve(template.Reply_To__c, request.recordId, AccessLevel.USER_MODE);
         payload.storeHistory = template == null
             ? (request.storeHistory == true)
             : (template.Store_Email_History__c == true);
@@ -72,7 +74,7 @@ public with sharing class WeaveScheduledEmailService {
     private static Weave_Template_Config__c loadTemplate(Id templateId) {
         List<Weave_Template_Config__c> templates = [
             SELECT Id, Name, Status__c, Store_Email_History__c, Allow_User_Edit_Before_Send__c,
-                Default_From_Email__c, Parent_Object_API_Name__c,
+                Default_From_Email__c, Reply_To__c, Parent_Object_API_Name__c,
                 Brand__c, Brand__r.Org_Wide_Email_Address__c,
                 Brand__r.Unsubscribe_URL__c, Brand__r.Unsubscribe_Label__c
             FROM Weave_Template_Config__c
@@ -159,5 +161,86 @@ public with sharing class WeaveScheduledEmailService {
     private static String truncate(String value, Integer maxLength) {
         if (value == null || value.length() <= maxLength) return value;
         return value.substring(0, maxLength);
+    }
+
+    // ─── Record-page list + cancel (runtime; Weave_User) ─────────────────────
+
+    /** A one-off send can be cancelled while Pending; a recurring send any time until cancelled/failed. */
+    public static Boolean canCancel(String status, String sendType) {
+        if (status == 'Pending') return true;
+        return sendType == 'Recurring' && status != 'Cancelled' && status != 'Failed';
+    }
+
+    /**
+     * Scheduled sends for one record, newest first. USER_MODE: Weave_User sees only the sends
+     * they scheduled; users with View All see everyone's.
+     */
+    public static List<Map<String, Object>> getScheduledSendRows(String recordId) {
+        List<Map<String, Object>> rows = new List<Map<String, Object>>();
+        if (String.isBlank(recordId)) return rows;
+        for (Weave_Scheduled_Send__c s : [
+            SELECT Id, Name, Status__c, Send_Type__c, Scheduled_At__c, Job_Name__c,
+                   Send_Request_Payload__c, Error_Detail__c, Template__c, Template__r.Name,
+                   CreatedBy.Name, LastModifiedDate
+            FROM Weave_Scheduled_Send__c
+            WHERE Record_Id__c = :recordId
+            WITH USER_MODE ORDER BY Scheduled_At__c DESC NULLS LAST LIMIT 50
+        ]) {
+            String subject = null;
+            String recipients = null;
+            try {
+                if (String.isNotBlank(s.Send_Request_Payload__c)) {
+                    WeaveScheduledSendPayload p = (WeaveScheduledSendPayload) JSON.deserialize(
+                        s.Send_Request_Payload__c, WeaveScheduledSendPayload.class);
+                    subject = p.subject;
+                    if (p.toAddresses != null) recipients = String.join(p.toAddresses, ', ');
+                }
+            } catch (Exception e) {
+                subject = null; // recurring payloads use a different shape; fall back to the job name
+            }
+            if (String.isBlank(subject) && String.isNotBlank(s.Job_Name__c)) {
+                subject = s.Job_Name__c.removeStart('Scheduled: ');
+            }
+            Map<String, Object> row = new Map<String, Object>();
+            row.put('id',           s.Id);
+            row.put('name',         s.Name);
+            row.put('subject',      subject);
+            row.put('recipients',   recipients);
+            row.put('status',       s.Status__c);
+            row.put('sendType',     s.Send_Type__c);
+            row.put('scheduledAt',  s.Scheduled_At__c);
+            row.put('templateId',   s.Template__c);
+            row.put('templateName', s.Template__r?.Name);
+            row.put('scheduledBy',  s.CreatedBy?.Name);
+            row.put('canceledDate', s.Status__c == 'Cancelled' ? s.LastModifiedDate : null);
+            row.put('errorDetail',  s.Error_Detail__c);
+            row.put('canCancel',    canCancel(s.Status__c, s.Send_Type__c));
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    /** Cancels a scheduled send the user can edit. The jobs skip Cancelled rows, so aborting the cron is best-effort. */
+    public static void cancelScheduledSend(Id scheduledSendId) {
+        if (scheduledSendId == null) throw new AuraHandledException('Scheduled send ID is required.');
+        List<Weave_Scheduled_Send__c> rows = [
+            SELECT Id, Job_Name__c, Status__c, Send_Type__c FROM Weave_Scheduled_Send__c
+            WHERE Id = :scheduledSendId WITH USER_MODE LIMIT 1
+        ];
+        if (rows.isEmpty()) throw new AuraHandledException('Scheduled send not found.');
+        Weave_Scheduled_Send__c rec = rows[0];
+        if (!canCancel(rec.Status__c, rec.Send_Type__c)) {
+            throw new AuraHandledException('This send is ' + String.valueOf(rec.Status__c).toLowerCase() + ' and can no longer be cancelled.');
+        }
+        update as user new Weave_Scheduled_Send__c(Id = rec.Id, Status__c = 'Cancelled');
+        if (String.isNotBlank(rec.Job_Name__c)) {
+            try {
+                for (CronTrigger ct : [SELECT Id FROM CronTrigger WHERE CronJobDetail.Name = :rec.Job_Name__c LIMIT 1]) {
+                    System.abortJob(ct.Id);
+                }
+            } catch (Exception e) {
+                System.debug(LoggingLevel.WARN, 'Cron abort skipped (job will no-op on Cancelled): ' + e.getMessage());
+            }
+        }
     }
 }

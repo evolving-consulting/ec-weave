@@ -50,6 +50,10 @@ public with sharing class WeaveEmailSendService {
             Id orgWideEmailAddressId = findOrgWideEmailAddressId(resolvedFromEmail);
             if (orgWideEmailAddressId != null) msg.setOrgWideEmailAddressId(orgWideEmailAddressId);
 
+            String replyTo = template == null ? null
+                : WeaveReplyToResolver.resolve(template.Reply_To__c, request.recordId, AccessLevel.USER_MODE);
+            if (String.isNotBlank(replyTo)) msg.setReplyTo(replyTo);
+
             Messaging.SendEmailResult[] results = Messaging.sendEmail(new Messaging.SingleEmailMessage[] { msg });
             if (results == null || results.isEmpty() || !results[0].isSuccess()) {
                 throw WeaveErrors.fail('Email failed to send: ' + getSendEmailErrorMessage(results));
@@ -81,7 +85,7 @@ public with sharing class WeaveEmailSendService {
     private static Weave_Template_Config__c loadTemplate(Id templateId) {
         List<Weave_Template_Config__c> templates = [
             SELECT Id, Name, Status__c, Store_Email_History__c,
-                Allow_User_Edit_Before_Send__c, Default_From_Email__c, Parent_Object_API_Name__c,
+                Allow_User_Edit_Before_Send__c, Default_From_Email__c, Reply_To__c, Parent_Object_API_Name__c,
                 Brand__c, Brand__r.Org_Wide_Email_Address__c,
                 Brand__r.Unsubscribe_URL__c, Brand__r.Unsubscribe_Label__c
             FROM Weave_Template_Config__c

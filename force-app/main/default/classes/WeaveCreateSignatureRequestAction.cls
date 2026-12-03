@@ -28,6 +28,9 @@ public with sharing class WeaveCreateSignatureRequestAction {
 
         @InvocableVariable(label='Expiry Days' required=false description='Days until the request expires. Default 30.')
         public Integer expiryDays;
+
+        @InvocableVariable(label='Send As' required=false description='"Running User" sends the signing email from the person running the flow. "Brand Default" sends from the brand Org-Wide Email Address, else Signature Settings. Blank: Running User for a real person, Brand Default for scheduled/platform-event flows.')
+        public String sendAs;
     }
 
     public class ActionResult {
@@ -86,7 +89,7 @@ public with sharing class WeaveCreateSignatureRequestAction {
 
             Weave_Signature_Request__c created = WeaveSignatureService.createRequest(
                 req.templateId, req.sourceRecordId, cvId, 'Parallel', req.expiryDays,
-                new List<WeaveSignatureService.SignerInput>{ si }
+                new List<WeaveSignatureService.SignerInput>{ si }, req.sendAs
             );
             res.success = true;
             res.signatureRequestId = created.Id;

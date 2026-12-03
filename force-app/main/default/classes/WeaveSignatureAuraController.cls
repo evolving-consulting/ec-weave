@@ -19,7 +19,8 @@ public with sharing class WeaveSignatureAuraController {
                 contentVersionId,
                 signingMode,
                 expiryDays,
-                inputs
+                inputs,
+                WeaveSignatureSystemAccess.SEND_AS_RUNNING_USER
             );
         } catch (AuraHandledException e) {
             throw e;
