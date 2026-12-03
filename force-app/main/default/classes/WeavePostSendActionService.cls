@@ -101,6 +101,7 @@ public with sharing class WeavePostSendActionService {
             ctx.parentRecord = sourceRecord;
             ctx.parentObjectApiName = parentObjectApiName;
             ctx.escapeHtml = false;
+            WeaveGlobalMergeTags.applyTo(ctx);
             return GenericMergeFieldResolver.resolveTemplate(action.Value__c, ctx);
         }
         return action.Value__c;
@@ -111,6 +112,7 @@ public with sharing class WeavePostSendActionService {
         ctx.parentRecord = sourceRecord;
         ctx.parentObjectApiName = parentObjectApiName;
         ctx.escapeHtml = false;
+        WeaveGlobalMergeTags.applyTo(ctx);
 
         Task t = new Task();
         String subjectTemplate = String.isBlank(action.Task_Subject__c) ? 'Email Sent' : action.Task_Subject__c;

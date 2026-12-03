@@ -394,12 +394,20 @@ public with sharing class WeaveEmailTemplateRenderer {
                 Street, City, State, PostalCode, Country
             FROM User WHERE Id = :currentUserId WITH USER_MODE LIMIT 1
         ];
-        if (!currentUsers.isEmpty()) standardMergeAliases.put('Sender', currentUsers[0]);
+        if (!currentUsers.isEmpty()) {
+            standardMergeAliases.put('Sender', currentUsers[0]);
+            // 'User' is a friendlier synonym for the same record, so {{User.FirstName}} works
+            // through the existing alias machinery rather than as a hardcoded value.
+            standardMergeAliases.put('User', currentUsers[0]);
+        }
         List<Organization> orgs = [
             SELECT Id, Name, Street, City, State, PostalCode, Country
             FROM Organization WITH USER_MODE LIMIT 1
         ];
-        if (!orgs.isEmpty()) standardMergeAliases.put('Organization', orgs[0]);
+        if (!orgs.isEmpty()) {
+            standardMergeAliases.put('Organization', orgs[0]);
+            standardMergeAliases.put('Org', orgs[0]);
+        }
         return standardMergeAliases;
     }
 
@@ -410,6 +418,10 @@ public with sharing class WeaveEmailTemplateRenderer {
         SObject org = standardMergeAliases != null ? standardMergeAliases.get('Organization') : null;
         values.put('Sender.Address', formatAddress(sender));
         values.put('Organization.Address', formatAddress(org));
+        values.put('User.Address', formatAddress(sender));
+        values.put('Org.Address', formatAddress(org));
+        // Dates, running user, org and page-number tags — see WeaveGlobalMergeTags.
+        values.putAll(WeaveGlobalMergeTags.values());
         return values;
     }
 
@@ -1313,6 +1325,9 @@ public with sharing class WeaveEmailTemplateRenderer {
             unsubLink = '<a href="' + brand.Unsubscribe_URL__c + '">' + label + '</a>';
         }
         result = result.replace('{{Brand.UnsubscribeLink}}', unsubLink);
+        // Brand header/footer are concatenated into the output after region assembly and never
+        // reach GenericMergeFieldResolver, so global tags have to be resolved here.
+        result = WeaveGlobalMergeTags.resolve(result);
         return result;
     }
 

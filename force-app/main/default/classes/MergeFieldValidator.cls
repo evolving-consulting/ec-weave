@@ -12,7 +12,8 @@ public with sharing class MergeFieldValidator {
 
     private static final Set<String> VALID_BRAND_ATTRS = new Set<String>{
         'PrimaryColor', 'SecondaryColor', 'LogoUrl',
-        'DisplayName', 'PhysicalAddress', 'UnsubscribeLink'
+        'DisplayName', 'PhysicalAddress', 'UnsubscribeLink',
+        'ContactEmail', 'ContactPhone'
     };
 
     private static final Set<String> AGG_FUNCTIONS = new Set<String>{
@@ -20,7 +21,7 @@ public with sharing class MergeFieldValidator {
     };
 
     private static final Set<String> STANDARD_ALIASES = new Set<String>{
-        'Sender', 'Organization'
+        'Sender', 'Organization', 'User', 'Org'
     };
 
     // ── Public DTOs ───────────────────────────────────────────────────────────
@@ -124,6 +125,11 @@ public with sharing class MergeFieldValidator {
                     prefix
                 ));
             }
+            return;
+        }
+
+        // Global tags (dates, running user, org, page numbers) need no parent record.
+        if (WeaveGlobalMergeTags.isGlobalTag(tag)) {
             return;
         }
 

@@ -48,6 +48,10 @@ public with sharing class WeaveUnifiedMergeFieldResolver {
 
         Map<String, String> aliasValues = new Map<String, String>();
 
+        // Global tags (dates, running user, org) first — Flow and Data Cloud values below
+        // intentionally override them if an admin reuses a key.
+        aliasValues.putAll(WeaveGlobalMergeTags.values());
+
         // Inject Flow variables — stored as "Flow.varName" so {{Flow.varName}} resolves
         FlowVariableResolver.FlowResolutionResult flowResult =
             FlowVariableResolver.resolveVariables(flowVariables);

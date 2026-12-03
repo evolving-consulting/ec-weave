@@ -15,9 +15,10 @@ public with sharing class WeavePdfService {
             : WeaveEmailTemplateRenderer.renderEmail(templateId, recordId);
 
         String pageSizeProp = resolvePageSizeProperty(templateId);
+        String pageNumberBox = resolvePageNumberBox(templateId);
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(rendered.htmlBody, rendered.subject, isCanvas, pageSizeProp));
+            : Blob.toPdf(wrapForPdf(rendered.htmlBody, rendered.subject, isCanvas, pageSizeProp, pageNumberBox));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = sanitizeTitle(rendered.subject);
@@ -47,9 +48,10 @@ public with sharing class WeavePdfService {
         }
 
         String pageSizeProp = templateIds.isEmpty() ? '' : resolvePageSizeProperty(templateIds[0]);
+        String pageNumberBox = templateIds.isEmpty() ? '' : resolvePageNumberBox(templateIds[0]);
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp));
+            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp, pageNumberBox));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = sanitizeTitle(title);
@@ -85,6 +87,7 @@ public with sharing class WeavePdfService {
             if (src != null) {
                 GenericMergeFieldResolver.MergeContext ctx = new GenericMergeFieldResolver.MergeContext();
                 ctx.parentRecord = src;
+                WeaveGlobalMergeTags.applyTo(ctx);
                 title = GenericMergeFieldResolver.resolveTemplate(title, ctx);
             }
         }
@@ -108,9 +111,10 @@ public with sharing class WeavePdfService {
 
         Id firstTemplateId = packet.Packet_Items__r.isEmpty() ? null : packet.Packet_Items__r[0].Template__c;
         String pageSizeProp = firstTemplateId != null ? resolvePageSizeProperty(firstTemplateId) : '';
+        String pageNumberBox = firstTemplateId != null ? resolvePageNumberBox(firstTemplateId) : '';
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp));
+            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp, pageNumberBox));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = sanitizeTitle(title);
@@ -215,6 +219,63 @@ public with sharing class WeavePdfService {
         } catch (Exception e) { return ''; }
     }
 
+    /**
+     * Builds the CSS paged-media margin box that prints the brand's page number on every page,
+     * e.g. '@bottom-center{content:"Page " counter(page) " of " counter(pages);...}'.
+     * Returns '' when the template has no brand or the brand has page numbering switched off.
+     *
+     * {{Page.Number}} / {{Page.Count}} are the only merge tags understood here — they become
+     * CSS counters rather than text, which is why WeaveGlobalMergeTags blanks them elsewhere.
+     */
+    @TestVisible
+    private static String resolvePageNumberBox(Id templateId) {
+        if (templateId == null) return '';
+        try {
+            List<Weave_Template_Config__c> rows = [
+                SELECT Brand__c, Brand__r.Page_Number_Enabled__c, Brand__r.Page_Number_Format__c,
+                       Brand__r.Page_Number_Position__c
+                FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
+            ];
+            if (rows.isEmpty() || rows[0].Brand__c == null) return '';
+            Weave_Brand__c brand = rows[0].Brand__r;
+            if (brand == null || brand.Page_Number_Enabled__c != true) return '';
+            return buildPageNumberBox(brand.Page_Number_Format__c, brand.Page_Number_Position__c);
+        } catch (Exception e) { return ''; }
+    }
+
+    @TestVisible
+    private static String buildPageNumberBox(String formatTemplate, String position) {
+        String fmt = String.isBlank(formatTemplate) ? 'Page {{Page.Number}} of {{Page.Count}}' : formatTemplate;
+        String content = toCssContent(fmt);
+        if (String.isBlank(content)) return '';
+        String box = 'bottom-center';
+        if ('Left'.equalsIgnoreCase(position)) box = 'bottom-left';
+        else if ('Right'.equalsIgnoreCase(position)) box = 'bottom-right';
+        return '@' + box + '{content:' + content
+            + ';font-family:Arial,Helvetica,sans-serif;font-size:9pt;color:#666;}';
+    }
+
+    /**
+     * Turns 'Page {{Page.Number}} of {{Page.Count}}' into
+     * '"Page " counter(page) " of " counter(pages)'. Literal runs become quoted CSS strings.
+     */
+    private static String toCssContent(String fmt) {
+        Matcher m = Pattern.compile('(?i)\\{\\{\\s*Page\\.(Number|Count)\\s*\\}\\}').matcher(fmt);
+        List<String> parts = new List<String>();
+        Integer cursor = 0;
+        while (m.find()) {
+            if (m.start() > cursor) parts.add(cssString(fmt.substring(cursor, m.start())));
+            parts.add('Count'.equalsIgnoreCase(m.group(1)) ? 'counter(pages)' : 'counter(page)');
+            cursor = m.end();
+        }
+        if (cursor < fmt.length()) parts.add(cssString(fmt.substring(cursor)));
+        return parts.isEmpty() ? '' : String.join(parts, ' ');
+    }
+
+    private static String cssString(String raw) {
+        return '"' + raw.replace('\\', '\\\\').replace('"', '\\"') + '"';
+    }
+
     private static Boolean isDocumentTemplate(Id templateId) {
         try {
             List<Weave_Template_Config__c> t = [
@@ -226,24 +287,33 @@ public with sharing class WeavePdfService {
     }
 
     private static String wrapForPdf(String htmlBody, String title) {
-        return wrapForPdf(htmlBody, title, false, '');
+        return wrapForPdf(htmlBody, title, false, '', '');
     }
 
     private static String wrapForPdf(String htmlBody, String title, Boolean isCanvas) {
-        return wrapForPdf(htmlBody, title, isCanvas, '');
+        return wrapForPdf(htmlBody, title, isCanvas, '', '');
+    }
+
+    private static String wrapForPdf(String htmlBody, String title, Boolean isCanvas, String pageSizeProp) {
+        return wrapForPdf(htmlBody, title, isCanvas, pageSizeProp, '');
     }
 
     // pageSizeProp: CSS property string like "size:8.5in 14.0in;" or "" for default (Letter)
-    private static String wrapForPdf(String htmlBody, String title, Boolean isCanvas, String pageSizeProp) {
+    // pageNumberBox: CSS paged-media margin box from resolvePageNumberBox(), or "" for none
+    @TestVisible
+    private static String wrapForPdf(String htmlBody, String title, Boolean isCanvas, String pageSizeProp, String pageNumberBox) {
         String safeTitle = title != null ? title.escapeHtml4() : 'Document';
         String safeBody = htmlBody != null ? htmlBody : '';
         String sizeProp = String.isBlank(pageSizeProp) ? '' : pageSizeProp;
+        String numberBox = String.isBlank(pageNumberBox) ? '' : pageNumberBox;
 
         String baseFonts = 'font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#222;';
 
         String css;
         if (isCanvas == true) {
-            css = '@page{margin:0;' + sizeProp + '}'
+            // Canvas pages are edge-to-edge, so the number box needs its own bottom margin to sit in.
+            String canvasMargin = String.isBlank(numberBox) ? 'margin:0;' : 'margin:0 0 0.4in 0;';
+            css = '@page{' + canvasMargin + sizeProp + numberBox + '}'
                 + 'html,body{margin:0;padding:0;' + baseFonts + '}'
                 // Brand header/footer are fixed so they overlay every PDF page
                 + '.weave-pdf-header{position:fixed;top:0;left:0;right:0;z-index:9999;}'
@@ -254,7 +324,11 @@ public with sharing class WeavePdfService {
                 + 'img{max-width:100%;height:auto;}'
                 + 'a{color:#0070d2;text-decoration:none;}';
         } else {
-            String pageRule = String.isBlank(sizeProp) ? '' : '@page{' + sizeProp + '}';
+            // Emit @page whenever either the size or the page-number box needs it. The size is
+            // blank for Letter portrait (the renderer default), which must not suppress the box.
+            String pageRule = (String.isBlank(sizeProp) && String.isBlank(numberBox))
+                ? ''
+                : '@page{' + sizeProp + numberBox + '}';
             css = pageRule
                 + 'body{' + baseFonts + 'margin:0;padding:16pt;}'
                 // width:100% prevents fixed-pixel tables (e.g. width="756") from overflowing the page
@@ -268,7 +342,11 @@ public with sharing class WeavePdfService {
                 + 'td,th{border-color:inherit;}'
                 + 'img{max-width:100%;height:auto;}'
                 + 'a{color:#0070d2;text-decoration:none;}'
-                + '.weave-page-break{page-break-before:always;break-before:page;}';
+                + '.weave-page-break{page-break-before:always;break-before:page;}'
+                // A related-list table that spans pages repeats its header row instead of
+                // splitting a row in half across the page boundary.
+                + 'thead{display:table-header-group;}'
+                + 'tr{page-break-inside:avoid;}';
         }
 
         // Salesforce's PDF renderer doesn't cascade bgcolor attributes from <tr> to child <th>/<td>.
