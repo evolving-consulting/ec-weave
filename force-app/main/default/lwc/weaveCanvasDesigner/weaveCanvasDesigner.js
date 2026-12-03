@@ -36,12 +36,48 @@ function buildMergeColumns(fields) {
     }));
 }
 
+const NO_GROUP = '';
+
+/**
+ * Builds the group-header <tr> the renderer repeats once per distinct value of
+ * group.field. With showName off no header is emitted — the marker attribute goes on the
+ * data row instead, so the rows are still grouped but the value is not printed.
+ */
+function buildGroupHeaderHtml(group, colCount) {
+    if (!group || !group.field || !group.showName) return '';
+    return `<tr data-weave-group="${group.field}">` +
+           `<td colspan="${colCount}" style="background:#f2f4f4;padding:8px;` +
+           `border-bottom:1px solid #d9dedf;font-family:Arial,sans-serif;font-size:13px;` +
+           `font-weight:700;color:#0f1d2e;">{{${group.field}}}</td></tr>`;
+}
+
+/**
+ * Builds the per-group subtotal <tr>: the same per-column functions as the grand total,
+ * but scoped to each group's own rows. Returns '' when nothing is aggregated.
+ */
+function buildGroupSubtotalHtml(queryApiName, cols, group) {
+    if (!group || !group.field || !group.subtotal) return '';
+    if (!cols.some(c => c.agg && c.agg !== 'none')) return '';
+    const cells = cols
+        .map(c => {
+            const tag = (c.agg && c.agg !== 'none')
+                ? `{{GroupAgg.${queryApiName}.${c.agg}.${c.field}}}`
+                : '';
+            return `<td style="border-top:1px solid #d9dedf;padding:8px;` +
+                   `font-family:Arial,sans-serif;font-size:13px;font-weight:600;` +
+                   `color:#33445a;">${tag}</td>`;
+        })
+        .join('');
+    return `<tr data-weave-group-total>${cells}</tr>`;
+}
+
 /**
  * Builds the markup the renderer expects for a related-list table: a {{Section.X}} tag
  * immediately followed by the <tr> row template it repeats, plus a <tfoot> totals row
- * carrying {{Agg.X.FN.Field}} tags for any column with an aggregate selected.
+ * carrying {{Agg.X.FN.Field}} tags for any column with an aggregate selected. When a
+ * group field is set, a <tr data-weave-group="Field"> header row sits between the two.
  */
-function buildSectionTableHtml(queryApiName, cols) {
+function buildSectionTableHtml(queryApiName, cols, group) {
     const th = cols
         .map(c => `<th style="border-bottom:2px solid #d9dedf;padding:8px;text-align:left;` +
                   `font-family:Arial,sans-serif;font-size:12px;color:#5b6270;">` +
@@ -52,6 +88,11 @@ function buildSectionTableHtml(queryApiName, cols) {
                   `font-family:Arial,sans-serif;font-size:13px;color:#0f1d2e;">` +
                   `{{${c.field}}}</td>`)
         .join('');
+
+    const groupField = group && group.field ? group.field : NO_GROUP;
+    const groupHeader = buildGroupHeaderHtml(group, cols.length);
+    // Grouping with the name hidden: the marker rides on the data row itself.
+    const rowAttr = groupField && !groupHeader ? ` data-weave-group="${groupField}"` : '';
 
     let tfoot = '';
     if (cols.some(c => c.agg && c.agg !== 'none')) {
@@ -70,8 +111,16 @@ function buildSectionTableHtml(queryApiName, cols) {
 
     return `<table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:16px 0;">` +
            `<thead><tr>${th}</tr></thead>` +
-           `<tbody>{{Section.${queryApiName}}}<tr>${td}</tr></tbody>` +
+           `<tbody>{{Section.${queryApiName}}}${groupHeader}<tr${rowAttr}>${td}</tr>` +
+           `${buildGroupSubtotalHtml(queryApiName, cols, group)}</tbody>` +
            `${tfoot}</table>`;
+}
+
+/** "No grouping" plus every field the query actually selects. */
+function buildGroupFieldOptions(cols) {
+    return [{ label: 'No grouping', value: NO_GROUP }].concat(
+        (cols || []).map(c => ({ label: c.field, value: c.field }))
+    );
 }
 
 function recomputeFirstLast(cols) {
@@ -137,6 +186,9 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @track selectedMergeQueryId = '';
     @track mergeAsTable = false;
     @track mergeColumns = [];
+    @track mergeGroupField = '';
+    @track mergeGroupShowName = true;
+    @track mergeGroupSubtotal = false;
 
     // AI Modal
     @track showAiModal = false;
@@ -195,6 +247,8 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get hasTemplateImages() { return this.templateImages.length > 0; }
     get hasMergeColumns() { return this.mergeColumns.length > 0; }
     get aggOptions() { return AGG_OPTIONS; }
+    get noMergeGroupField() { return !this.mergeGroupField; }
+    get mergeGroupFieldOptions() { return buildGroupFieldOptions(this.mergeColumns); }
     get hasAiCtas() { return this.aiCtas.length > 0; }
     get hasAiGalleries() { return this.aiGalleries.length > 0; }
     get hasBrandConfig() {
@@ -490,6 +544,28 @@ export default class WeaveCanvasDesigner extends LightningElement {
                             }
                         }
                     }
+                    if (qc.groupField) {
+                        querySection += `\n  Group the rows by ${qc.groupField}: ` +
+                            (qc.groupShowName
+                                ? `immediately after {{Section.${qc.queryId}}} put ` +
+                                  `<tr data-weave-group="${qc.groupField}"> with a single ` +
+                                  `full-width <td> containing {{${qc.groupField}}}, then the ` +
+                                  'normal data <tr>.'
+                                : `put data-weave-group="${qc.groupField}" on the repeating ` +
+                                  '<tr> itself and emit no heading row.');
+                        const subCols = selectedCols.filter(c => c.agg && c.agg !== 'none');
+                        if (qc.groupSubtotal && subCols.length > 0) {
+                            querySection += '\n  After the repeating <tr>, add one ' +
+                                '<tr data-weave-group-total> subtotal row (one <td> per ' +
+                                'column, empty where no subtotal is listed):';
+                            for (const col of subCols) {
+                                const header = col.header && col.header !== col.field
+                                    ? col.header : col.field;
+                                querySection += `\n    - Column "${header}" → ` +
+                                    `{{GroupAgg.${qc.queryId}.${col.agg}.${col.field}}}`;
+                            }
+                        }
+                    }
                 } else {
                     querySection += '\n  Include records (not as a full table).';
                 }
@@ -634,6 +710,13 @@ WEAVE MERGE TAG SYNTAX:
 • Related-list totals: {{Agg.QueryApiName.SUM|AVG|MIN|MAX|COUNT.FieldApiName}} — computed over
   that section's rows. Use only in a <tfoot> row of that section's table, never inside the
   repeating <tr>. {{Agg.QueryApiName.COUNT}} (no field) is the row count.
+• Related-list grouping: a <tr data-weave-group="FieldApiName"> placed between
+  {{Section.QueryApiName}} and the repeating <tr> is a group heading, repeated once per
+  distinct value of that field; put the attribute on the repeating <tr> instead to group
+  the rows without printing a heading. Emit it only when asked for above.
+• Per-group subtotals: {{GroupAgg.QueryApiName.SUM|AVG|MIN|MAX|COUNT.FieldApiName}} — same
+  functions as {{Agg.*}}, but totalling only the group block it sits in. Use it exclusively
+  inside a <tr data-weave-group-total> placed after that section's repeating <tr>.
 • Keep merge tags verbatim — do not replace them with sample values
 
 CONDITIONAL SYNTAX (use to show or hide content based on field values):
@@ -892,6 +975,9 @@ Generate the complete HTML template now.`;
             this.selectedMergeQueryId = '';
             this.mergeAsTable = false;
             this.mergeColumns = [];
+            this.mergeGroupField = '';
+            this.mergeGroupShowName = true;
+            this.mergeGroupSubtotal = false;
         }
     }
 
@@ -901,12 +987,18 @@ Generate the complete HTML template now.`;
         this.selectedMergeQueryId = '';
         this.mergeAsTable = false;
         this.mergeColumns = [];
+        this.mergeGroupField = '';
+        this.mergeGroupShowName = true;
+        this.mergeGroupSubtotal = false;
     }
 
     handleMergeQueryChange(event) {
         this.selectedMergeQueryId = event.detail.value;
         this.mergeAsTable = false;
         this.mergeColumns = [];
+        this.mergeGroupField = '';
+        this.mergeGroupShowName = true;
+        this.mergeGroupSubtotal = false;
         this.selectedInsertMergeField = '';
         const query = (this._draftTemplate.queries || []).find(
             q => (q.queryApiName || q.name) === this.selectedMergeQueryId
@@ -940,6 +1032,18 @@ Generate the complete HTML template now.`;
         );
     }
 
+    handleMergeGroupFieldChange(event) {
+        this.mergeGroupField = event.detail.value || '';
+    }
+
+    handleMergeGroupShowChange(event) {
+        this.mergeGroupShowName = event.target.checked;
+    }
+
+    handleMergeGroupSubtotalChange(event) {
+        this.mergeGroupSubtotal = event.target.checked;
+    }
+
     handleColumnAggChange(event) {
         const field = event.target.dataset.field;
         const val = event.detail.value;
@@ -969,7 +1073,11 @@ Generate the complete HTML template now.`;
         // Section / table insert
         const selectedCols = this.mergeColumns.filter(c => c.selected);
         if (this.mergeAsTable && selectedCols.length > 0) {
-            this._appendHtml(buildSectionTableHtml(this.selectedMergeQueryId, selectedCols));
+            this._appendHtml(buildSectionTableHtml(this.selectedMergeQueryId, selectedCols, {
+                field: this.mergeGroupField,
+                showName: this.mergeGroupShowName,
+                subtotal: this.mergeGroupSubtotal
+            }));
         } else {
             this._appendHtml(`{{Section.${this.selectedMergeQueryId}}}`);
         }
@@ -1051,7 +1159,12 @@ Generate the complete HTML template now.`;
                     include: false,
                     asTable: false,
                     canBeTable: q.relationshipType === 'down',
-                    columns: buildMergeColumns(fields)
+                    columns: buildMergeColumns(fields),
+                    groupField: NO_GROUP,
+                    groupShowName: true,
+                    groupSubtotal: false,
+                    noGroupField: true,
+                    groupFieldOptions: buildGroupFieldOptions(buildMergeColumns(fields))
                 };
             });
 
@@ -1139,6 +1252,30 @@ Generate the complete HTML template now.`;
                 return c.field === field ? { ...c, agg: val } : c;
             });
             return { ...qc, columns };
+        });
+    }
+
+    handleAiGroupFieldChange(event) {
+        const qid = event.target.dataset.qid;
+        const val = event.detail.value || NO_GROUP;
+        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
+            return qc.queryId === qid ? { ...qc, groupField: val, noGroupField: !val } : qc;
+        });
+    }
+
+    handleAiGroupShowChange(event) {
+        const qid = event.target.dataset.qid;
+        const checked = event.target.checked;
+        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
+            return qc.queryId === qid ? { ...qc, groupShowName: checked } : qc;
+        });
+    }
+
+    handleAiGroupSubtotalChange(event) {
+        const qid = event.target.dataset.qid;
+        const checked = event.target.checked;
+        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
+            return qc.queryId === qid ? { ...qc, groupSubtotal: checked } : qc;
         });
     }
 
@@ -1428,6 +1565,9 @@ Generate the complete HTML template now.`;
         this.selectedMergeQueryId = '';
         this.mergeAsTable = false;
         this.mergeColumns = [];
+        this.mergeGroupField = '';
+        this.mergeGroupShowName = true;
+        this.mergeGroupSubtotal = false;
         this.ctaLabel = 'Click Here';
         this.ctaHref = '#';
         this.showCtaTagPicker = false;

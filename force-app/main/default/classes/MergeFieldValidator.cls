@@ -107,8 +107,9 @@ public with sharing class MergeFieldValidator {
             return;
         }
 
-        if (prefix == 'Agg') {
-            // {{Agg.queryApiName.FUNCTION.fieldApiName}} — or {{Agg.queryApiName.COUNT}}
+        if (prefix == 'Agg' || prefix == 'GroupAgg') {
+            // {{Agg.queryApiName.FUNCTION.fieldApiName}} — or {{Agg.queryApiName.COUNT}}.
+            // GroupAgg has the same shape but totals only the group block it sits in.
             String fn = segments.size() >= 3 ? segments[2].toUpperCase() : null;
             // COUNT may stand alone (row count) or take a field (non-null count);
             // every other function requires a field.
@@ -117,10 +118,10 @@ public with sharing class MergeFieldValidator {
             if (fn == null || !AGG_FUNCTIONS.contains(fn) || !shapeOk) {
                 result.errors.add(new ValidationMessage(
                     '{{' + tag + '}}',
-                    'Aggregate tags must follow the format {{Agg.queryApiName.' +
+                    'Aggregate tags must follow the format {{' + prefix + '.queryApiName.' +
                     String.join(new List<String>(AGG_FUNCTIONS), '|') +
                     '.fieldApiName}} (field optional for COUNT).',
-                    'Agg'
+                    prefix
                 ));
             }
             return;

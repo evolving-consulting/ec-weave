@@ -193,6 +193,43 @@
 
             <template if:true={mergeAsTable}>
               <div class="column-config-section">
+                <p class="column-config-label">Group Rows</p>
+                <p class="field-hint">Group the rows by a field, and optionally print that
+                  value as a heading above each block.</p>
+                <div class="group-config-row">
+                  <lightning-combobox
+                    label=""
+                    value={mergeGroupField}
+                    options={mergeGroupFieldOptions}
+                    onchange={handleMergeGroupFieldChange}
+                    variant="label-hidden"
+                    class="merge-group-select"
+                  ></lightning-combobox>
+                  <label class="merge-group-show-label">
+                    <input
+                      type="checkbox"
+                      checked={mergeGroupShowName}
+                      disabled={noMergeGroupField}
+                      onchange={handleMergeGroupShowChange}
+                      class="merge-group-show-input"
+                    />
+                    <span>Show group name</span>
+                  </label>
+                  <label class="merge-group-show-label">
+                    <input
+                      type="checkbox"
+                      checked={mergeGroupSubtotal}
+                      disabled={noMergeGroupField}
+                      onchange={handleMergeGroupSubtotalChange}
+                      class="merge-group-subtotal-input"
+                    />
+                    <span>Subtotal each group</span>
+                  </label>
+                </div>
+                <p class="field-hint">Subtotals use the same per-column totals you pick
+                  below, computed over each group's own rows.</p>
+              </div>
+              <div class="column-config-section">
                 <p class="column-config-label">Configure Columns</p>
                 <p class="field-hint">Pick a total to add a footer row with that column's
                   Sum, Average, Min, Max or Count.</p>
@@ -438,6 +475,32 @@
                               </template>
                               <template if:true={qc.asTable}>
                                 <div class="ai-column-configs">
+                                  <p class="ai-col-config-label">Group rows by</p>
+                                  <div class="group-config-row">
+                                    <lightning-combobox
+                                      label=""
+                                      value={qc.groupField}
+                                      options={qc.groupFieldOptions}
+                                      data-qid={qc.queryId}
+                                      onchange={handleAiGroupFieldChange}
+                                      variant="label-hidden"
+                                      class="ai-group-select"
+                                    ></lightning-combobox>
+                                    <label class="merge-group-show-label">
+                                      <input type="checkbox" checked={qc.groupShowName}
+                                        disabled={qc.noGroupField} data-qid={qc.queryId}
+                                        onchange={handleAiGroupShowChange}
+                                        class="ai-group-show-input" />
+                                      <span>Show group name</span>
+                                    </label>
+                                    <label class="merge-group-show-label">
+                                      <input type="checkbox" checked={qc.groupSubtotal}
+                                        disabled={qc.noGroupField} data-qid={qc.queryId}
+                                        onchange={handleAiGroupSubtotalChange}
+                                        class="ai-group-subtotal-input" />
+                                      <span>Subtotal each group</span>
+                                    </label>
+                                  </div>
                                   <p class="ai-col-config-label">Columns (check to include, edit header, pick a total)</p>
                                   <template for:each={qc.columns} for:item="col" for:index="colidx">
                                     <div key={col.field} class="ai-col-row">

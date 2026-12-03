@@ -738,6 +738,31 @@ lightning-input-rich-text {
     flex: 0 0 auto;
 }
 
+.group-config-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.merge-group-select {
+    width: 220px;
+    flex: 0 0 auto;
+}
+
+.merge-group-show-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--weave-ink-2, #33445a);
+    cursor: pointer;
+}
+
+.merge-group-show-label input[disabled] + span {
+    color: var(--weave-muted, #5b6270);
+    cursor: not-allowed;
+}
+
 .col-order-btn {
     background: white;
     border: var(--slds-g-sizing-border-1, 1px) solid #d9dedf;
@@ -1093,6 +1118,11 @@ lightning-input-rich-text {
 
 .ai-col-agg-select {
     width: 100px;
+    flex: 0 0 auto;
+}
+
+.ai-group-select {
+    width: 180px;
     flex: 0 0 auto;
 }
 

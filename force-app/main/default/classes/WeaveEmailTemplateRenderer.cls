@@ -18,6 +18,9 @@ public with sharing class WeaveEmailTemplateRenderer {
     private static Map<String, String> aggStyles = new Map<String, String>();
     /** Aggregates the current component asks for, keyed by lower-cased query API name. */
     private static Map<String, List<AggSpec>> aggRequests = new Map<String, List<AggSpec>>();
+    /** Per-group subtotals ({{GroupAgg.*}}) the current component asks for, same keying.
+        Computed once per group rather than once per query, so each block totals itself. */
+    private static Map<String, List<AggSpec>> groupAggRequests = new Map<String, List<AggSpec>>();
 
     public static RenderedEmailDTO renderEmail(Id templateId, Id recordId) {
         return renderEmail(templateId, recordId, true);
@@ -248,10 +251,12 @@ public with sharing class WeaveEmailTemplateRenderer {
             }
         }
 
-        String tableHtml = tablePrefix;
+        // Pre-build one merge context per child row, carrying any grand-child section HTML
+        // resolved by {{Section.queryApiName}} tags, so grouping can reuse them in order.
+        Map<Id, GenericMergeFieldResolver.MergeContext> contextByRowId =
+            new Map<Id, GenericMergeFieldResolver.MergeContext>();
         for (SObject childRecord : childRecords) {
             GenericMergeFieldResolver.MergeContext childContext = buildContext(childRecord, parentObjectApiName);
-            // Populate section HTML for child queries resolved by {{Section.queryApiName}} tags
             if (!childQueries.isEmpty()) {
                 for (Weave_Template_Query__c childQ : childQueries) {
                     Map<Id, List<SObject>> rowsByParent = childRowsByQueryId.get(childQ.Id);
@@ -264,9 +269,19 @@ public with sharing class WeaveEmailTemplateRenderer {
                     }
                 }
             }
-            String resolvedRow = GenericMergeFieldResolver.resolveConditionals(rowTemplate, childContext);
-            tableHtml += GenericMergeFieldResolver.resolveTemplate(resolvedRow, childContext);
+            if (childRecord.Id != null) contextByRowId.put(childRecord.Id, childContext);
         }
+
+        // Grouping: the body template may hold a <tr data-weave-group="Field"> header row
+        // ahead of the data row. { groupField, headerTemplate, rowTemplate }
+        List<String> groupParts = splitGroupTemplate(rowTemplate, childObjectApiName);
+
+        String tableHtml = tablePrefix
+            + renderGroupedRows(
+                childRecords, groupParts[1], groupParts[2], groupParts[3], groupParts[0],
+                c.Linked_Query__r.Query_API_Name__c, childObjectApiName,
+                parentObjectApiName, contextByRowId
+            );
         tableHtml += tableSuffix;
         // Totals rows live in tableSuffix (</tbody><tfoot>…), so resolve after assembly
         return processAggTags(tableHtml);
@@ -425,6 +440,11 @@ public with sharing class WeaveEmailTemplateRenderer {
         '(?i)\\{\\{\\s*Agg\\.([A-Za-z0-9_]+)\\.(SUM|AVG|MIN|MAX|COUNT)(?:\\.([A-Za-z0-9_]+))?\\s*\\}\\}'
     );
 
+    /** Same shape as AGG_PATTERN, but scoped to the group block it sits in. */
+    private static final Pattern GROUP_AGG_PATTERN = Pattern.compile(
+        '(?i)\\{\\{\\s*GroupAgg\\.([A-Za-z0-9_]+)\\.(SUM|AVG|MIN|MAX|COUNT)(?:\\.([A-Za-z0-9_]+))?\\s*\\}\\}'
+    );
+
     private class AggSpec {
         String queryApiName;
         String fn;
@@ -449,9 +469,23 @@ public with sharing class WeaveEmailTemplateRenderer {
      * name, so each query's rows can be aggregated while they are still in hand.
      */
     private static Map<String, List<AggSpec>> collectAggRequests(String html) {
+        if (String.isBlank(html) || !html.containsIgnoreCase('{{Agg.')) {
+            return new Map<String, List<AggSpec>>();
+        }
+        return collectSpecs(html, AGG_PATTERN);
+    }
+
+    /** Same, for the {{GroupAgg.*}} family. */
+    private static Map<String, List<AggSpec>> collectGroupAggRequests(String html) {
+        if (String.isBlank(html) || !html.containsIgnoreCase('{{GroupAgg.')) {
+            return new Map<String, List<AggSpec>>();
+        }
+        return collectSpecs(html, GROUP_AGG_PATTERN);
+    }
+
+    private static Map<String, List<AggSpec>> collectSpecs(String html, Pattern tagPattern) {
         Map<String, List<AggSpec>> byQuery = new Map<String, List<AggSpec>>();
-        if (String.isBlank(html) || !html.containsIgnoreCase('{{Agg.')) return byQuery;
-        Matcher m = AGG_PATTERN.matcher(html);
+        Matcher m = tagPattern.matcher(html);
         while (m.find()) {
             String fn = m.group(2).toUpperCase();
             String field = m.group(3);
@@ -467,6 +501,7 @@ public with sharing class WeaveEmailTemplateRenderer {
     /** Resets the aggregate state for a component about to be rendered. */
     private static void beginAggScope(String html) {
         aggRequests = collectAggRequests(html);
+        groupAggRequests = collectGroupAggRequests(html);
         aggValues = new Map<String, Object>();
         aggStyles = new Map<String, String>();
     }
@@ -479,13 +514,29 @@ public with sharing class WeaveEmailTemplateRenderer {
         if (String.isBlank(queryApiName) || aggRequests == null || aggRequests.isEmpty()) return;
         List<AggSpec> specs = aggRequests.get(queryApiName.toLowerCase());
         if (specs == null || specs.isEmpty()) return;
+        aggregateRows(specs, childObjectApiName, rows, aggValues, aggStyles);
+    }
+
+    /**
+     * Runs one pass over rows for each spec, writing the result and its display style into
+     * the supplied maps. Shared by the whole-query totals ({{Agg.*}}) and the per-group
+     * subtotals ({{GroupAgg.*}}), so the two can never disagree about how a value is
+     * computed or formatted.
+     */
+    private static void aggregateRows(
+        List<AggSpec> specs,
+        String childObjectApiName,
+        List<SObject> rows,
+        Map<String, Object> outValues,
+        Map<String, String> outStyles
+    ) {
         List<SObject> safeRows = rows == null ? new List<SObject>() : rows;
 
         for (AggSpec spec : specs) {
             if (spec.field == null) {
-                // {{Agg.Query.COUNT}} — plain row count
-                aggValues.put(spec.key, safeRows.size());
-                aggStyles.put(spec.key, 'Count');
+                // COUNT with no field — plain row count
+                outValues.put(spec.key, safeRows.size());
+                outStyles.put(spec.key, 'Count');
                 continue;
             }
             Schema.DisplayType fieldType = describeFieldType(childObjectApiName, spec.field);
@@ -522,9 +573,52 @@ public with sharing class WeaveEmailTemplateRenderer {
             } else {
                 result = maxVal;
             }
-            aggValues.put(spec.key, result);
-            aggStyles.put(spec.key, style);
+            outValues.put(spec.key, result);
+            outStyles.put(spec.key, style);
         }
+    }
+
+    /**
+     * Resolves every {{GroupAgg.*}} tag in one group's subtotal row against that group's
+     * rows alone. Tags whose query or field could not be resolved are stripped.
+     */
+    private static String processGroupAggTags(
+        String html,
+        String queryApiName,
+        String childObjectApiName,
+        List<SObject> rowsInGroup
+    ) {
+        if (String.isBlank(html) || !html.containsIgnoreCase('{{GroupAgg.')) return html;
+
+        Map<String, Object> values = new Map<String, Object>();
+        Map<String, String> styles = new Map<String, String>();
+        if (!String.isBlank(queryApiName) && groupAggRequests != null) {
+            List<AggSpec> specs = groupAggRequests.get(queryApiName.toLowerCase());
+            if (specs != null && !specs.isEmpty()) {
+                aggregateRows(specs, childObjectApiName, rowsInGroup, values, styles);
+            }
+        }
+
+        Matcher m = GROUP_AGG_PATTERN.matcher(html);
+        String out = '';
+        Integer last = 0;
+        while (m.find()) {
+            out += html.substring(last, m.start());
+            String key = aggKey(m.group(1), m.group(2), m.group(3));
+            if (values.containsKey(key)) {
+                Object val = values.get(key);
+                String style = styles.get(key);
+                if (val != null) {
+                    out += (style == 'Count')
+                        ? String.valueOf(val)
+                        : GenericMergeFieldResolver.formatValue(val, style);
+                }
+            }
+            last = m.end();
+        }
+        out += html.substring(last);
+        // Strip any malformed {{GroupAgg.*}} tag the pattern above did not match
+        return out.replaceAll('(?i)\\{\\{\\s*GroupAgg\\.[^}]*\\}\\}', '');
     }
 
     /**
@@ -532,7 +626,14 @@ public with sharing class WeaveEmailTemplateRenderer {
      * or field could not be resolved are stripped, so they never leak into an email or PDF.
      */
     private static String processAggTags(String html) {
-        if (String.isBlank(html) || !html.containsIgnoreCase('{{Agg.')) return html;
+        if (String.isBlank(html)) return html;
+        if (!html.containsIgnoreCase('{{Agg.')) {
+            // No whole-query totals, but a {{GroupAgg.*}} may still be sitting outside a
+            // group block, where it has nothing to total — strip it rather than leak it.
+            return html.containsIgnoreCase('{{GroupAgg.')
+                ? html.replaceAll('(?i)\\{\\{\\s*GroupAgg\\.[^}]*\\}\\}', '')
+                : html;
+        }
         Matcher m = AGG_PATTERN.matcher(html);
         String out = '';
         Integer last = 0;
@@ -551,8 +652,11 @@ public with sharing class WeaveEmailTemplateRenderer {
             last = m.end();
         }
         out += html.substring(last);
-        // Strip any malformed {{Agg.*}} tag the pattern above did not match
-        return out.replaceAll('(?i)\\{\\{\\s*Agg\\.[^}]*\\}\\}', '');
+        // Strip any malformed {{Agg.*}} tag the pattern above did not match, plus any
+        // {{GroupAgg.*}} left outside a group block (where it has nothing to total).
+        return out
+            .replaceAll('(?i)\\{\\{\\s*Agg\\.[^}]*\\}\\}', '')
+            .replaceAll('(?i)\\{\\{\\s*GroupAgg\\.[^}]*\\}\\}', '');
     }
 
     private static String aggStyleFor(Schema.DisplayType fieldType) {
@@ -599,6 +703,263 @@ public with sharing class WeaveEmailTemplateRenderer {
         } catch (Exception ignored) {
             return null;
         }
+    }
+
+    // ── Related-list grouping: <tr data-weave-group="FieldPath"> ──────────────
+
+    private static final Pattern GROUP_ATTR_PATTERN = Pattern.compile(
+        '(?i)\\s*data-weave-group\\s*=\\s*"([^"]*)"'
+    );
+    private static final Pattern SAFE_FIELD_PATH = Pattern.compile(
+        '^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*$'
+    );
+
+    /**
+     * Reads the data-weave-group field path off a <tr> template. Returns null when the
+     * attribute is absent or does not hold a safe field path, so a malformed marker
+     * degrades to an ungrouped render instead of throwing.
+     */
+    private static String extractGroupField(String trHtml) {
+        if (String.isBlank(trHtml)) return null;
+        Matcher m = GROUP_ATTR_PATTERN.matcher(trHtml);
+        if (!m.find()) return null;
+        String path = m.group(1).trim();
+        if (String.isBlank(path)) return null;
+        return SAFE_FIELD_PATH.matcher(path).matches() ? path : null;
+    }
+
+    private static final Pattern GROUP_TOTAL_ATTR_PATTERN = Pattern.compile(
+        '(?i)\\s*data-weave-group-total(\\s*=\\s*"[^"]*")?'
+    );
+
+    /** True when this <tr> is the per-group subtotal template. */
+    private static Boolean isGroupTotalRow(String trHtml) {
+        return !String.isBlank(trHtml) && GROUP_TOTAL_ATTR_PATTERN.matcher(trHtml).find();
+    }
+
+    /** Drops whole <tr data-weave-group-total> rows — a subtotal needs a group to total. */
+    private static String removeGroupTotalRows(String html) {
+        if (String.isBlank(html) || !html.containsIgnoreCase('data-weave-group-total')) return html;
+        return html.replaceAll('(?is)<tr[^>]*data-weave-group-total[^>]*>.*?</tr>', '');
+    }
+
+    private static String stripGroupTotalAttr(String trHtml) {
+        if (String.isBlank(trHtml)) return trHtml;
+        return GROUP_TOTAL_ATTR_PATTERN.matcher(trHtml).replaceAll('');
+    }
+
+    /** Removes the marker attribute so it never reaches the rendered email or PDF. */
+    private static String stripGroupAttr(String trHtml) {
+        if (String.isBlank(trHtml)) return trHtml;
+        return GROUP_ATTR_PATTERN.matcher(trHtml).replaceAll('');
+    }
+
+    /**
+     * A single-segment group field must exist and be readable on the child object; dotted
+     * paths are left to the row-level traversal, which already degrades to null safely.
+     */
+    private static Boolean isGroupFieldUsable(String childObjectApiName, String fieldPath) {
+        if (String.isBlank(fieldPath)) return false;
+        if (fieldPath.contains('.') || String.isBlank(childObjectApiName)) return true;
+        try {
+            GenericDynamicQueryService.assertValidField(childObjectApiName, fieldPath);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Resolves a (possibly dotted) field path against one row without building a merge
+     * context — used only to decide which group a row belongs to.
+     */
+    private static Object groupValueOf(SObject row, String fieldPath) {
+        if (row == null || String.isBlank(fieldPath)) return null;
+        List<String> segments = fieldPath.split('\\.');
+        SObject current = row;
+        for (Integer i = 0; i < segments.size(); i++) {
+            try {
+                if (i == segments.size() - 1) return current.get(segments[i]);
+                current = current.getSObject(segments[i]);
+                if (current == null) return null;
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Splits rows into contiguous groups by fieldPath, preserving the query's order of
+     * first appearance and the order of rows inside each group. Rows whose group value is
+     * null are collected into a single block rendered last.
+     */
+    private static List<List<SObject>> groupRows(List<SObject> rows, String fieldPath) {
+        List<List<SObject>> groups = new List<List<SObject>>();
+        if (rows == null || rows.isEmpty()) return groups;
+
+        Map<String, List<SObject>> byKey = new Map<String, List<SObject>>();
+        List<String> keyOrder = new List<String>();
+        List<SObject> nullGroup = new List<SObject>();
+
+        for (SObject row : rows) {
+            Object val = groupValueOf(row, fieldPath);
+            if (val == null) {
+                nullGroup.add(row);
+                continue;
+            }
+            String key = String.valueOf(val);
+            if (!byKey.containsKey(key)) {
+                byKey.put(key, new List<SObject>());
+                keyOrder.add(key);
+            }
+            byKey.get(key).add(row);
+        }
+
+        for (String key : keyOrder) groups.add(byKey.get(key));
+        if (!nullGroup.isEmpty()) groups.add(nullGroup);
+        return groups;
+    }
+
+    /**
+     * Renders rows grouped by groupField: one copy of headerTemplate per group (resolved
+     * against the group's first row) followed by one copy of rowTemplate per row. With a
+     * null groupField this is exactly the ungrouped loop, so existing templates are
+     * unaffected.
+     */
+    private static String renderGroupedRows(
+        List<SObject> rows,
+        String headerTemplate,
+        String rowTemplate,
+        String subtotalTemplate,
+        String groupField,
+        String queryApiName,
+        String childObjectApiName,
+        String parentObjectApiName,
+        Map<Id, GenericMergeFieldResolver.MergeContext> contextByRowId
+    ) {
+        String outHtml = '';
+        if (rows == null || rows.isEmpty()) return outHtml;
+
+        Boolean grouped = !String.isBlank(groupField);
+        List<List<SObject>> groups = grouped
+            ? groupRows(rows, groupField)
+            : new List<List<SObject>>{ rows };
+
+        for (List<SObject> rowGroup : groups) {
+            if (rowGroup.isEmpty()) continue;
+            if (grouped && !String.isBlank(headerTemplate)) {
+                GenericMergeFieldResolver.MergeContext headerCtx =
+                    rowContext(rowGroup[0], parentObjectApiName, contextByRowId);
+                outHtml += GenericMergeFieldResolver.resolveTemplate(
+                    GenericMergeFieldResolver.resolveConditionals(headerTemplate, headerCtx),
+                    headerCtx
+                );
+            }
+            for (SObject row : rowGroup) {
+                GenericMergeFieldResolver.MergeContext rowCtx =
+                    rowContext(row, parentObjectApiName, contextByRowId);
+                outHtml += GenericMergeFieldResolver.resolveTemplate(
+                    GenericMergeFieldResolver.resolveConditionals(rowTemplate, rowCtx),
+                    rowCtx
+                );
+            }
+            if (!String.isBlank(subtotalTemplate)) {
+                // Totals for this block only, then the group's own merge tags (the heading
+                // value, say) resolved against its first row.
+                GenericMergeFieldResolver.MergeContext subCtx =
+                    rowContext(rowGroup[0], parentObjectApiName, contextByRowId);
+                String subtotal = processGroupAggTags(
+                    subtotalTemplate, queryApiName, childObjectApiName, rowGroup
+                );
+                outHtml += GenericMergeFieldResolver.resolveTemplate(
+                    GenericMergeFieldResolver.resolveConditionals(subtotal, subCtx),
+                    subCtx
+                );
+            }
+        }
+        return outHtml;
+    }
+
+    /**
+     * With no grouping, a following <tr data-weave-group-total> has nothing to total, so it
+     * is swallowed with the row template. Returns the end of the block to replace.
+     */
+    private static Integer consumeUngroupedSubtotalRow(String lowerHtml, Integer trEnd) {
+        Integer nextStart = lowerHtml.indexOf('<tr', trEnd);
+        Integer bodyClose = lowerHtml.indexOf('</tbody', trEnd);
+        Boolean inBody = nextStart >= 0 && (bodyClose < 0 || nextStart < bodyClose);
+        if (!inBody) return trEnd;
+        Integer nextEnd = findMatchingTrEnd(lowerHtml, nextStart);
+        if (nextEnd < 0) return trEnd;
+        return isGroupTotalRow(lowerHtml.substring(nextStart, nextEnd)) ? nextEnd : trEnd;
+    }
+
+    /** Pre-built context for a row (multi-level sections), else a fresh one. */
+    private static GenericMergeFieldResolver.MergeContext rowContext(
+        SObject row,
+        String parentObjectApiName,
+        Map<Id, GenericMergeFieldResolver.MergeContext> contextByRowId
+    ) {
+        if (contextByRowId != null && row.Id != null && contextByRowId.containsKey(row.Id)) {
+            return contextByRowId.get(row.Id);
+        }
+        return buildContext(row, parentObjectApiName);
+    }
+
+    /**
+     * Splits a <tbody> template into { groupField, headerTemplate, rowTemplate,
+     * subtotalTemplate }. The heading <tr> carries data-weave-group, the subtotal <tr>
+     * carries data-weave-group-total; either may be absent. A marker on the only <tr>
+     * means "group the rows but print no heading".
+     */
+    private static List<String> splitGroupTemplate(String bodyTemplate, String childObjectApiName) {
+        List<String> parts = new List<String>{
+            null, null, removeGroupTotalRows(stripGroupAttr(bodyTemplate)), null
+        };
+        if (String.isBlank(bodyTemplate)) return parts;
+
+        String lower = bodyTemplate.toLowerCase();
+        Integer firstStart = lower.indexOf('<tr');
+        if (firstStart < 0) return parts;
+        Integer firstEnd = findMatchingTrEnd(lower, firstStart);
+        if (firstEnd < 0) return parts;
+
+        String firstTr = bodyTemplate.substring(firstStart, firstEnd);
+        String marker = extractGroupField(firstTr);
+        if (marker == null) return parts;
+
+        // A marker makes the first <tr> structural even when the field turns out to be
+        // unusable — the heading is then dropped rather than repeated once per row.
+        String groupField = isGroupFieldUsable(childObjectApiName, marker) ? marker : null;
+
+        Integer secondStart = lower.indexOf('<tr', firstEnd);
+        Integer secondEnd = secondStart < 0 ? -1 : findMatchingTrEnd(lower, secondStart);
+        if (secondStart < 0 || secondEnd < 0) {
+            // Marker on the only row: group the rows, print no heading.
+            return new List<String>{
+                groupField, null, removeGroupTotalRows(stripGroupAttr(bodyTemplate)), null
+            };
+        }
+
+        String dataRow = bodyTemplate.substring(secondStart, secondEnd);
+        String subtotal = null;
+        Integer thirdStart = lower.indexOf('<tr', secondEnd);
+        Integer thirdEnd = thirdStart < 0 ? -1 : findMatchingTrEnd(lower, thirdStart);
+        if (thirdEnd > 0) {
+            String thirdTr = bodyTemplate.substring(thirdStart, thirdEnd);
+            // A subtotal row only makes sense inside a group; drop it otherwise.
+            if (isGroupTotalRow(thirdTr)) {
+                subtotal = groupField == null ? null : stripGroupTotalAttr(thirdTr);
+            }
+        }
+
+        return new List<String>{
+            groupField,
+            groupField == null ? null : stripGroupAttr(firstTr),
+            dataRow,
+            subtotal
+        };
     }
 
     // ── Utilities ─────────────────────────────────────────────────────────────
@@ -671,6 +1032,52 @@ public with sharing class WeaveEmailTemplateRenderer {
             }
 
             String rowTemplate = html.substring(trStart, trEnd);
+            String groupField = null;
+            String groupHeaderTemplate = null;
+            String groupSubtotalTemplate = null;
+            Integer blockEnd = trEnd;
+
+            // Grouping: a <tr data-weave-group="Field"> is the group-header template and the
+            // next <tr> in the same <tbody> is the data row. The marker on a lone <tr> means
+            // "group the rows but print no header".
+            String markerField = extractGroupField(rowTemplate);
+            if (markerField != null) {
+                // Structural either way: a marked <tr> is the heading template, dropped when
+                // the field is unusable rather than repeated once per row.
+                groupField = isGroupFieldUsable(extractObjectName(q.SOQL_Query__c), markerField)
+                    ? markerField : null;
+                Integer secondStart = lowerHtml.indexOf('<tr', trEnd);
+                Integer bodyClose = lowerHtml.indexOf('</tbody', trEnd);
+                Boolean sameBody = secondStart >= 0 && (bodyClose < 0 || secondStart < bodyClose);
+                Integer secondEnd = sameBody ? findMatchingTrEnd(lowerHtml, secondStart) : -1;
+                if (secondEnd > 0) {
+                    groupHeaderTemplate = groupField == null ? null : stripGroupAttr(rowTemplate);
+                    rowTemplate = html.substring(secondStart, secondEnd);
+                    blockEnd = secondEnd;
+
+                    // Optional third <tr data-weave-group-total> — one subtotal per group.
+                    Integer thirdStart = lowerHtml.indexOf('<tr', secondEnd);
+                    Integer thirdBodyClose = lowerHtml.indexOf('</tbody', secondEnd);
+                    Boolean thirdInBody = thirdStart >= 0
+                        && (thirdBodyClose < 0 || thirdStart < thirdBodyClose);
+                    Integer thirdEnd = thirdInBody ? findMatchingTrEnd(lowerHtml, thirdStart) : -1;
+                    if (thirdEnd > 0) {
+                        String thirdTr = html.substring(thirdStart, thirdEnd);
+                        if (isGroupTotalRow(thirdTr)) {
+                            // Consumed either way, so an unusable group field drops it
+                            // instead of leaking a stray totals row.
+                            groupSubtotalTemplate = groupField == null
+                                ? null : stripGroupTotalAttr(thirdTr);
+                            blockEnd = thirdEnd;
+                        }
+                    }
+                } else {
+                    rowTemplate = stripGroupAttr(rowTemplate);
+                }
+            } else {
+                rowTemplate = stripGroupAttr(rowTemplate);
+                blockEnd = consumeUngroupedSubtotalRow(lowerHtml, trEnd);
+            }
 
             // Execute query filtered to this record and render one copy of rowTemplate per row
             String renderedRows = '';
@@ -682,16 +1089,17 @@ public with sharing class WeaveEmailTemplateRenderer {
                     List<SObject> rows = Database.query(finalSoql);
                     computeAggs(q.Query_API_Name__c, childObjectApiName, rows);
                     if (rows != null && !rows.isEmpty()) {
-                        for (SObject row : rows) {
-                            GenericMergeFieldResolver.MergeContext rowCtx = buildContext(row, parentObjectApiName);
-                            renderedRows += GenericMergeFieldResolver.resolveTemplate(rowTemplate, rowCtx);
-                        }
+                        renderedRows = renderGroupedRows(
+                            rows, groupHeaderTemplate, rowTemplate, groupSubtotalTemplate,
+                            groupField, q.Query_API_Name__c, childObjectApiName,
+                            parentObjectApiName, null
+                        );
                     }
                 } catch (Exception ignored) {}
             }
 
             // Replace {{Section.xxx}} + row template with N rendered rows (or nothing if no data)
-            html = html.substring(0, sectionStart) + renderedRows + html.substring(trEnd);
+            html = html.substring(0, sectionStart) + renderedRows + html.substring(blockEnd);
             changed = true;
         }
         return html;

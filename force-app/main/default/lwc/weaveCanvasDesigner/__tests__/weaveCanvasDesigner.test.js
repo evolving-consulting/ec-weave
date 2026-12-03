@@ -58,6 +58,15 @@ async function enableTableMode(el) {
     await Promise.resolve();
 }
 
+/** Clicks the panel's Insert button and lets the emitted event settle. */
+async function clickInsert(el) {
+    const insertBtn = [...el.shadowRoot.querySelectorAll('button')].find(
+        (b) => b.textContent.trim() === 'Insert'
+    );
+    insertBtn.click();
+    await Promise.resolve();
+}
+
 function lastEmittedHtml(handler) {
     const components = handler.mock.calls.at(-1)[0].detail.components;
     return components.find((c) => c.componentType === 'HTML Block').htmlOutput;
@@ -115,5 +124,108 @@ describe('c-weave-canvas-designer table insert', () => {
         expect(html).toContain('{{Agg.Order.SUM.Total__c}}');
         // Only the aggregated column gets a tag; the others keep an empty cell
         expect(html).not.toContain('{{Agg.Order.SUM.OrderNumber}}');
+    });
+
+    it('inserts no grouping markup by default', async () => {
+        const el = build();
+        const handler = jest.fn();
+        el.addEventListener('componentschanged', handler);
+
+        await openMergePanel(el);
+        await enableTableMode(el);
+        await clickInsert(el);
+
+        expect(lastEmittedHtml(handler)).not.toContain('data-weave-group');
+    });
+
+    it('inserts a group heading row ahead of the data row when a group field is chosen', async () => {
+        const el = build();
+        const handler = jest.fn();
+        el.addEventListener('componentschanged', handler);
+
+        await openMergePanel(el);
+        await enableTableMode(el);
+        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'Total__c');
+        await Promise.resolve();
+        await clickInsert(el);
+
+        const html = lastEmittedHtml(handler);
+        // Heading row sits between the Section tag and the repeating data row
+        expect(html).toContain('{{Section.Order}}<tr data-weave-group="Total__c">');
+        expect(html).toContain('colspan="3"');
+        expect(html).toContain('</tr><tr>');
+        // The heading prints the group value through an ordinary child merge tag
+        expect(html).toContain('{{Total__c}}');
+    });
+
+    it('adds a per-group subtotal row carrying GroupAgg tags for aggregated columns', async () => {
+        const el = build();
+        const handler = jest.fn();
+        el.addEventListener('componentschanged', handler);
+
+        await openMergePanel(el);
+        await enableTableMode(el);
+        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
+        await Promise.resolve();
+        fireChange(el.shadowRoot.querySelector('.col-agg-select[data-field="Total__c"]'), 'SUM');
+        await Promise.resolve();
+
+        const subtotal = el.shadowRoot.querySelector('.merge-group-subtotal-input');
+        subtotal.checked = true;
+        subtotal.dispatchEvent(new CustomEvent('change'));
+        await Promise.resolve();
+        await clickInsert(el);
+
+        const html = lastEmittedHtml(handler);
+        expect(html).toContain('<tr data-weave-group-total>');
+        expect(html).toContain('{{GroupAgg.Order.SUM.Total__c}}');
+        // Only the aggregated column gets a subtotal tag
+        expect(html).not.toContain('{{GroupAgg.Order.SUM.OrderNumber}}');
+        // The grand total is unaffected
+        expect(html).toContain('{{Agg.Order.SUM.Total__c}}');
+    });
+
+    it('omits the subtotal row when no column is aggregated', async () => {
+        const el = build();
+        const handler = jest.fn();
+        el.addEventListener('componentschanged', handler);
+
+        await openMergePanel(el);
+        await enableTableMode(el);
+        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
+        await Promise.resolve();
+
+        const subtotal = el.shadowRoot.querySelector('.merge-group-subtotal-input');
+        subtotal.checked = true;
+        subtotal.dispatchEvent(new CustomEvent('change'));
+        await Promise.resolve();
+        await clickInsert(el);
+
+        const html = lastEmittedHtml(handler);
+        expect(html).not.toContain('data-weave-group-total');
+        expect(html).not.toContain('{{GroupAgg.');
+    });
+
+    it('moves the marker onto the data row when the group name is hidden', async () => {
+        const el = build();
+        const handler = jest.fn();
+        el.addEventListener('componentschanged', handler);
+
+        await openMergePanel(el);
+        await enableTableMode(el);
+        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'Total__c');
+        await Promise.resolve();
+
+        const showToggle = el.shadowRoot.querySelector('.merge-group-show-input');
+        showToggle.checked = false;
+        showToggle.dispatchEvent(new CustomEvent('change'));
+        await Promise.resolve();
+        await clickInsert(el);
+
+        const html = lastEmittedHtml(handler);
+        expect(html).toContain('{{Section.Order}}<tr data-weave-group="Total__c">');
+        // No heading row: the marked <tr> is the data row itself
+        expect(html).toContain('{{OrderNumber}}');
+        expect(html).not.toContain('colspan="3"');
     });
 });
