@@ -253,6 +253,7 @@
             <button class={tabClass_recipients} data-tab="recipients" onclick={handleTabClick}>Recipients</button>
             <button class={tabClass_actions} data-tab="actions" onclick={handleTabClick}>Actions</button>
             <button class={tabClass_brandRules} data-tab="brandRules" onclick={handleTabClick}>Brand Rules</button>
+            <button class={tabClass_sections} data-tab="sections" onclick={handleTabClick}>Sections</button>
             <button class={tabClass_preview} data-tab="preview" onclick={handleTabClick}>Preview</button>
           </div>
 
@@ -679,6 +680,48 @@
               </template>
               <template if:false={hasBrandRules}>
                 <p class="tab-empty">No brand rules configured. This template always uses the Default Brand.</p>
+              </template>
+            </div>
+          </template>
+
+          <!-- Sections: read-only summary of dynamic content in this template -->
+          <template if:true={isTab_sections}>
+            <div class="tab-panel">
+              <div class="tab-panel-header">
+                <h3 class="tab-section-title">Sections</h3>
+              </div>
+              <p class="tab-panel-desc">Every query-linked component in this template, across Header/Body/Footer — so you can see what this template's dynamic content is without opening the canvas. A query already in this template can be reused from any region when adding a new Related Table component.</p>
+              <template if:true={isLoadingSections}>
+                <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+              </template>
+              <template if:true={hasSectionsSummary}>
+                <table class="slds-table slds-table_cell-buffer slds-table_bordered">
+                  <thead>
+                    <tr class="slds-line-height_reset">
+                      <th scope="col"><span class="slds-truncate">COMPONENT</span></th>
+                      <th scope="col"><span class="slds-truncate">TYPE</span></th>
+                      <th scope="col"><span class="slds-truncate">REGION</span></th>
+                      <th scope="col"><span class="slds-truncate">LINKED QUERY</span></th>
+                      <th scope="col"><span class="slds-truncate">GROUPING</span></th>
+                      <th scope="col"><span class="slds-truncate">AGGREGATES</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template for:each={sectionsSummary} for:item="s">
+                      <tr key={s.componentId} class="slds-hint-parent">
+                        <td>{s.componentName}</td>
+                        <td>{s.componentType}</td>
+                        <td>{s.region}</td>
+                        <td>{s.linkedQueryApiName}</td>
+                        <td>{s.groupingLabel}</td>
+                        <td>{s.aggregatesLabel}</td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </template>
+              <template if:false={hasSectionsSummary}>
+                <p class="tab-empty">No dynamic (query-linked) components in this template yet.</p>
               </template>
             </div>
           </template>

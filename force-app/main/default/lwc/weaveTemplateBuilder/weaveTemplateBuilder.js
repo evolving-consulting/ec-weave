@@ -28,6 +28,7 @@ import deleteBrand from '@salesforce/apex/WeaveTemplateBuilderController.deleteB
 import getBrandFiles from '@salesforce/apex/WeaveTemplateBuilderController.getBrandFiles';
 import createBrandPublicImageLink from '@salesforce/apex/WeaveTemplateBuilderController.createBrandPublicImageLink';
 import deleteBrandFile from '@salesforce/apex/WeaveTemplateBuilderController.deleteBrandFile';
+import getSectionsSummary from '@salesforce/apex/WeaveTemplateBuilderController.getSectionsSummary';
 import getAssets from '@salesforce/apex/WeaveTemplateBuilderController.getAssets';
 import saveAsset from '@salesforce/apex/WeaveTemplateBuilderController.saveAsset';
 import deleteAsset from '@salesforce/apex/WeaveTemplateBuilderController.deleteAsset';
@@ -412,6 +413,8 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track assetPage = 1;
   @track assetPageSize = DEFAULT_PAGE_SIZE;
   @track marginEntryMode = 'in';
+  @track sectionsSummary = [];
+  @track isLoadingSections = false;
   // Which brand editor the user last interacted with — decides where an image chip inserts.
   _lastBrandEditor = 'header';
   @track availableSegments = [];
@@ -1095,6 +1098,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get isTab_recipients() { return this.activeTab === 'recipients'; }
   get isTab_actions()    { return this.activeTab === 'actions'; }
   get isTab_brandRules() { return this.activeTab === 'brandRules'; }
+  get isTab_sections()   { return this.activeTab === 'sections'; }
   get isTab_preview()    { return this.activeTab === 'preview'; }
 
   get tabClass_settings()   { return 'editor-tab' + (this.activeTab === 'settings'   ? ' editor-tab_active' : ''); }
@@ -1103,7 +1107,10 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get tabClass_recipients() { return 'editor-tab' + (this.activeTab === 'recipients' ? ' editor-tab_active' : ''); }
   get tabClass_actions()    { return 'editor-tab' + (this.activeTab === 'actions'    ? ' editor-tab_active' : ''); }
   get tabClass_brandRules() { return 'editor-tab' + (this.activeTab === 'brandRules' ? ' editor-tab_active' : ''); }
+  get tabClass_sections()   { return 'editor-tab' + (this.activeTab === 'sections'   ? ' editor-tab_active' : ''); }
   get tabClass_preview()    { return 'editor-tab' + (this.activeTab === 'preview'    ? ' editor-tab_active' : ''); }
+
+  get hasSectionsSummary() { return (this.sectionsSummary || []).length > 0; }
 
   get hasBrandRules() { return (this.draftTemplate.brandRules || []).length > 0; }
 
@@ -1449,6 +1456,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     if (this.activeTab === 'files') this.loadTemplateFiles();
     if (this.activeTab === 'schedules') this.loadScheduledSends();
     if (this.activeTab === 'body') this.loadParentFieldsForMergeTags();
+    if (this.activeTab === 'sections') this.loadSectionsSummary();
     if (this.activeTab === 'signer') {
       this._parseSignerRoles();
     }
@@ -1461,6 +1469,21 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
           .catch(() => { this.updateableFields = []; });
       }
     }
+  }
+
+  loadSectionsSummary() {
+    if (!this.draftTemplate.id) { this.sectionsSummary = []; return; }
+    this.isLoadingSections = true;
+    getSectionsSummary({ templateId: this.draftTemplate.id })
+      .then(rows => {
+        this.sectionsSummary = (rows || []).map(r => ({
+          ...r,
+          groupingLabel: r.hasGrouping ? 'Yes' : '—',
+          aggregatesLabel: r.hasAggregates ? 'Yes' : '—'
+        }));
+      })
+      .catch(err => { this.showToast('Error', this.extractError(err), 'error'); })
+      .finally(() => { this.isLoadingSections = false; });
   }
 
   loadSignerFormFields() {
