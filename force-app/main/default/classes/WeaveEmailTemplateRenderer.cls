@@ -16,6 +16,8 @@ public with sharing class WeaveEmailTemplateRenderer {
     private static Map<String, Object> aggValues = new Map<String, Object>();
     /** Display style for each computed aggregate; same keys as aggValues. */
     private static Map<String, String> aggStyles = new Map<String, String>();
+    /** CurrencyIsoCode to format each aggregate in (Currency style only); same keys as aggValues. */
+    private static Map<String, String> aggCurrencies = new Map<String, String>();
     /** Aggregates the current component asks for, keyed by lower-cased query API name. */
     private static Map<String, List<AggSpec>> aggRequests = new Map<String, List<AggSpec>>();
     /** Per-group subtotals ({{GroupAgg.*}}) the current component asks for, same keying.
@@ -210,6 +212,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         GenericDynamicQueryService.assertValidField(childObjectApiName, parentLookupField);
 
         // Build final SOQL: inject WHERE + WITH USER_MODE before any ORDER BY / LIMIT
+        storedSoql = injectSelectField(storedSoql, childObjectApiName, 'CurrencyIsoCode');
         String finalSoql = injectParentFilter(storedSoql, parentLookupField);
 
         List<SObject> childRecords;
@@ -311,6 +314,10 @@ public with sharing class WeaveEmailTemplateRenderer {
     ) {
         Set<String> fieldPaths = collectParentFieldPaths(components, template);
         fieldPaths.add('Id');
+        // Multi-currency orgs only: lets currency merge tags format in the record's own currency.
+        if (GenericDynamicQueryService.isReadableField(template.Parent_Object_API_Name__c, 'CurrencyIsoCode')) {
+            fieldPaths.add('CurrencyIsoCode');
+        }
         // Record-name field is schema-defined (Name, CaseNumber, WorkOrderNumber, Subject, ...) or absent.
         String nameField = GenericDynamicQueryService.getNameFieldApiName(template.Parent_Object_API_Name__c);
         if (nameField != null) fieldPaths.add(nameField);
@@ -528,6 +535,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         groupAggRequests = collectGroupAggRequests(html);
         aggValues = new Map<String, Object>();
         aggStyles = new Map<String, String>();
+        aggCurrencies = new Map<String, String>();
     }
 
     /**
@@ -538,7 +546,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         if (String.isBlank(queryApiName) || aggRequests == null || aggRequests.isEmpty()) return;
         List<AggSpec> specs = aggRequests.get(queryApiName.toLowerCase());
         if (specs == null || specs.isEmpty()) return;
-        aggregateRows(specs, childObjectApiName, rows, aggValues, aggStyles);
+        aggregateRows(specs, childObjectApiName, rows, aggValues, aggStyles, aggCurrencies);
     }
 
     /**
@@ -552,7 +560,8 @@ public with sharing class WeaveEmailTemplateRenderer {
         String childObjectApiName,
         List<SObject> rows,
         Map<String, Object> outValues,
-        Map<String, String> outStyles
+        Map<String, String> outStyles,
+        Map<String, String> outCurrencies
     ) {
         List<SObject> safeRows = rows == null ? new List<SObject>() : rows;
 
@@ -565,6 +574,9 @@ public with sharing class WeaveEmailTemplateRenderer {
             }
             Schema.DisplayType fieldType = describeFieldType(childObjectApiName, spec.field);
             if (fieldType == null) continue; // unknown/unreadable field — tag is stripped later
+            if (fieldType == Schema.DisplayType.Currency) {
+                outCurrencies.put(spec.key, firstRowCurrencyIsoCode(safeRows));
+            }
 
             Integer nonNullCount = 0;
             Decimal total = null;
@@ -616,10 +628,11 @@ public with sharing class WeaveEmailTemplateRenderer {
 
         Map<String, Object> values = new Map<String, Object>();
         Map<String, String> styles = new Map<String, String>();
+        Map<String, String> currencies = new Map<String, String>();
         if (!String.isBlank(queryApiName) && groupAggRequests != null) {
             List<AggSpec> specs = groupAggRequests.get(queryApiName.toLowerCase());
             if (specs != null && !specs.isEmpty()) {
-                aggregateRows(specs, childObjectApiName, rowsInGroup, values, styles);
+                aggregateRows(specs, childObjectApiName, rowsInGroup, values, styles, currencies);
             }
         }
 
@@ -635,7 +648,7 @@ public with sharing class WeaveEmailTemplateRenderer {
                 if (val != null) {
                     out += (style == 'Count')
                         ? String.valueOf(val)
-                        : GenericMergeFieldResolver.formatValue(val, style);
+                        : GenericMergeFieldResolver.formatValue(val, style, currencies.get(key));
                 }
             }
             last = m.end();
@@ -670,7 +683,7 @@ public with sharing class WeaveEmailTemplateRenderer {
                 if (val != null) {
                     out += (style == 'Count')
                         ? String.valueOf(val)
-                        : GenericMergeFieldResolver.formatValue(val, style);
+                        : GenericMergeFieldResolver.formatValue(val, style, aggCurrencies.get(key));
                 }
             }
             last = m.end();
@@ -681,6 +694,20 @@ public with sharing class WeaveEmailTemplateRenderer {
         return out
             .replaceAll('(?i)\\{\\{\\s*Agg\\.[^}]*\\}\\}', '')
             .replaceAll('(?i)\\{\\{\\s*GroupAgg\\.[^}]*\\}\\}', '');
+    }
+
+    /**
+     * CurrencyIsoCode of the first row that has one — best-effort for a related list that
+     * mixes currencies under one total; null (→ org default) when none is found.
+     */
+    private static String firstRowCurrencyIsoCode(List<SObject> rows) {
+        for (SObject row : rows) {
+            try {
+                String isoCode = (String) row.get('CurrencyIsoCode');
+                if (String.isNotBlank(isoCode)) return isoCode;
+            } catch (Exception ignored) {}
+        }
+        return null;
     }
 
     private static String aggStyleFor(Schema.DisplayType fieldType) {
@@ -1327,7 +1354,8 @@ public with sharing class WeaveEmailTemplateRenderer {
             if (!String.isBlank(childObjectApiName)) {
                 try {
                     GenericDynamicQueryService.assertValidField(childObjectApiName, q.Parent_Lookup_Field__c);
-                    String finalSoql = injectParentFilter(q.SOQL_Query__c, q.Parent_Lookup_Field__c);
+                    String soqlWithCurrency = injectSelectField(q.SOQL_Query__c, childObjectApiName, 'CurrencyIsoCode');
+                    String finalSoql = injectParentFilter(soqlWithCurrency, q.Parent_Lookup_Field__c);
                     List<SObject> rows = Database.query(finalSoql);
                     computeAggs(q.Query_API_Name__c, childObjectApiName, rows);
                     if (rows != null && !rows.isEmpty()) {
@@ -1463,6 +1491,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         if (String.isBlank(childObjectApiName)) return result;
         try {
             GenericDynamicQueryService.assertValidField(childObjectApiName, parentLookupField);
+            storedSoql = injectSelectField(storedSoql, childObjectApiName, 'CurrencyIsoCode');
             String finalSoql = injectParentFilterIN(storedSoql, parentLookupField);
             List<SObject> allRows = Database.query(finalSoql);
             for (SObject row : allRows) {
@@ -1509,6 +1538,25 @@ public with sharing class WeaveEmailTemplateRenderer {
         if (String.isBlank(soql)) return null;
         Matcher m = Pattern.compile('(?i)\\bFROM\\s+(\\w+)').matcher(soql);
         return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * Adds fieldApiName to an admin-authored SOQL's SELECT list when the object exposes it
+     * and it isn't already selected — used to pull in CurrencyIsoCode (multi-currency orgs
+     * only; isReadableField is false everywhere else) so child rows can format their own
+     * currency fields in their own currency.
+     */
+    private static String injectSelectField(String soql, String objectApiName, String fieldApiName) {
+        if (String.isBlank(soql) || !GenericDynamicQueryService.isReadableField(objectApiName, fieldApiName)) {
+            return soql;
+        }
+        Matcher m = Pattern.compile('(?i)SELECT\\s+(.+?)\\s+FROM').matcher(soql);
+        if (!m.find()) return soql;
+        String selectList = m.group(1);
+        for (String f : selectList.split(',')) {
+            if (f.trim().equalsIgnoreCase(fieldApiName)) return soql;
+        }
+        return soql.substring(0, m.end(1)) + ', ' + fieldApiName + soql.substring(m.end(1));
     }
 
     private static String stripHtml(String input) {

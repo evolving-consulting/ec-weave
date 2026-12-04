@@ -7,6 +7,17 @@ public with sharing class GenericMergeFieldResolver {
   private static final String PLACEHOLDER_REGEX = '\\{\\{\\s*([A-Za-z_][A-Za-z0-9_]*(__(c|r))?(\\.[A-Za-z_][A-Za-z0-9_]*(__(c|r))?){0,3})\\s*\\}\\}';
   private static final String FIELD_PATH_REGEX = '^[A-Za-z_][A-Za-z0-9_]*(__(c|r))?(\\.[A-Za-z_][A-Za-z0-9_]*(__(c|r))?){0,3}$';
 
+  /** ISO 4217 code → display symbol. Unmapped codes fall back to "<ISO> " (see formatCurrency). */
+  private static final Map<String, String> CURRENCY_SYMBOLS = new Map<String, String>{
+    'USD' => 'US$', 'EUR' => '€', 'GBP' => '£', 'JPY' => '¥', 'CNY' => 'CN¥',
+    'CAD' => 'CA$', 'AUD' => 'AU$', 'NZD' => 'NZ$', 'CHF' => 'CHF ', 'HKD' => 'HK$',
+    'SGD' => 'SG$', 'INR' => '₹', 'BRL' => 'R$', 'MXN' => 'MX$', 'ZAR' => 'R',
+    'SEK' => 'SEK ', 'NOK' => 'NOK ', 'DKK' => 'DKK ', 'PLN' => 'zł', 'CZK' => 'Kč',
+    'RUB' => '₽', 'KRW' => '₩', 'TRY' => '₺', 'ILS' => '₪', 'AED' => 'AED ',
+    'SAR' => 'SAR ', 'THB' => '฿', 'PHP' => '₱', 'IDR' => 'Rp', 'MYR' => 'RM',
+    'VND' => '₫', 'ARS' => 'AR$', 'CLP' => 'CL$', 'COP' => 'CO$', 'PEN' => 'S/'
+  };
+
   public class MergeContext {
     public SObject parentRecord;
     public String parentObjectApiName;
@@ -154,7 +165,8 @@ public with sharing class GenericMergeFieldResolver {
       );
       String resolvedValue = formatValue(
         resolvedMergeValue.value,
-        resolvedMergeValue.fieldDescribe
+        resolvedMergeValue.fieldDescribe,
+        resolvedMergeValue.currencyIsoCode
       );
       resolvedValue = prepareResolvedValueForOutput(
         resolvedValue,
@@ -350,6 +362,14 @@ public with sharing class GenericMergeFieldResolver {
   }
 
   public static String formatValue(Object value, String displayStyle) {
+    return formatValue(value, displayStyle, null);
+  }
+
+  public static String formatValue(
+    Object value,
+    String displayStyle,
+    String currencyIsoCode
+  ) {
     if (value == null) {
       return '';
     }
@@ -360,7 +380,7 @@ public with sharing class GenericMergeFieldResolver {
     String formattedValue;
 
     if (normalizedStyle == 'Currency') {
-      formattedValue = formatCurrency(value);
+      formattedValue = formatCurrency(value, currencyIsoCode);
     } else if (normalizedStyle == 'Percent') {
       formattedValue = formatPercent(value);
     } else if (normalizedStyle == 'Date') {
@@ -412,9 +432,15 @@ public with sharing class GenericMergeFieldResolver {
             currentRecord,
             segment
           );
+          String currencyIsoCode =
+            fieldDescribe != null &&
+            fieldDescribe.getType() == Schema.DisplayType.Currency
+              ? getRecordCurrencyIsoCode(currentRecord)
+              : null;
           return new ResolvedMergeValue(
             currentRecord.get(segment),
-            fieldDescribe
+            fieldDescribe,
+            currencyIsoCode
           );
         }
 
@@ -468,9 +494,22 @@ public with sharing class GenericMergeFieldResolver {
     return fields.get(fieldApiName).getDescribe();
   }
 
+  /** CurrencyIsoCode of the record, or null in a non-multi-currency org (field doesn't exist). */
+  private static String getRecordCurrencyIsoCode(SObject record) {
+    if (record == null) {
+      return null;
+    }
+    try {
+      return (String) record.get('CurrencyIsoCode');
+    } catch (Exception ignoredException) {
+      return null;
+    }
+  }
+
   private static String formatValue(
     Object value,
-    Schema.DescribeFieldResult fieldDescribe
+    Schema.DescribeFieldResult fieldDescribe,
+    String currencyIsoCode
   ) {
     if (value == null) {
       return '';
@@ -487,7 +526,7 @@ public with sharing class GenericMergeFieldResolver {
       return formatDateTime(value);
     }
     if (fieldType == Schema.DisplayType.Currency) {
-      return formatCurrency(value);
+      return formatCurrency(value, currencyIsoCode);
     }
     if (fieldType == Schema.DisplayType.Percent) {
       return formatPercent(value);
@@ -508,12 +547,38 @@ public with sharing class GenericMergeFieldResolver {
     return String.valueOf(value);
   }
 
-  private static String formatCurrency(Object value) {
+  private static String formatCurrency(Object value, String currencyIsoCode) {
     Decimal decimalValue = toDecimal(value);
     if (decimalValue == null) {
       return String.valueOf(value);
     }
-    return 'US$' + formatDecimalWithScale(decimalValue, 2);
+    return currencySymbol(currencyIsoCode) + formatDecimalWithScale(decimalValue, 2);
+  }
+
+  /** Symbol for a known ISO code, "<ISO> " for an unknown one, or the org's own currency when blank. */
+  private static String currencySymbol(String currencyIsoCode) {
+    String isoCode = isBlank(currencyIsoCode)
+      ? resolveOrgDefaultCurrency()
+      : currencyIsoCode.trim().toUpperCase();
+    if (isBlank(isoCode)) {
+      return '';
+    }
+    if (CURRENCY_SYMBOLS.containsKey(isoCode)) {
+      return CURRENCY_SYMBOLS.get(isoCode);
+    }
+    return isoCode + ' ';
+  }
+
+  /**
+   * The org's own currency — in a non-multi-currency org every user's default currency
+   * is the org's corporate currency, so this is a safe fallback with no SOQL needed.
+   */
+  private static String resolveOrgDefaultCurrency() {
+    try {
+      return UserInfo.getDefaultCurrency();
+    } catch (Exception ignoredException) {
+      return null;
+    }
   }
 
   private static String formatPercent(Object value) {
@@ -840,13 +905,23 @@ public with sharing class GenericMergeFieldResolver {
   private class ResolvedMergeValue {
     private Object value;
     private Schema.DescribeFieldResult fieldDescribe;
+    private String currencyIsoCode;
 
     private ResolvedMergeValue(
       Object value,
       Schema.DescribeFieldResult fieldDescribe
     ) {
+      this(value, fieldDescribe, null);
+    }
+
+    private ResolvedMergeValue(
+      Object value,
+      Schema.DescribeFieldResult fieldDescribe,
+      String currencyIsoCode
+    ) {
       this.value = value;
       this.fieldDescribe = fieldDescribe;
+      this.currencyIsoCode = currencyIsoCode;
     }
   }
 }
