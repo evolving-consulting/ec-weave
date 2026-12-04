@@ -98,7 +98,7 @@ public with sharing class WeaveTemplateBuilderController {
                 ? WeaveEmailTemplateRenderer.renderCanvas(templateId, recordId, false)
                 : WeaveEmailTemplateRenderer.renderEmail(templateId, recordId, false);
             String title = String.isNotBlank(rendered.subject) ? rendered.subject : 'Preview';
-            ContentVersion cv = WeavePdfService.previewPdf(rendered.htmlBody, title);
+            ContentVersion cv = WeavePdfService.previewPdf(rendered.htmlBody, title, templateId);
             return cv.ContentDocumentId;
         } catch (AuraHandledException e) {
             throw e;

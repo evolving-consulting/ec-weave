@@ -177,13 +177,30 @@ public with sharing class WeavePdfService {
     }
 
     public static ContentVersion previewPdf(String htmlBody, String title) {
+        return previewPdf(htmlBody, title, null);
+    }
+
+    /**
+     * Same as the two-arg overload, but when templateId is supplied it resolves that
+     * template's page size, page-number box, and brand furniture heights — the same
+     * lookups generatePdf() does — so a Builder preview matches what a real send would
+     * produce instead of silently falling back to the page-furniture defaults.
+     */
+    public static ContentVersion previewPdf(String htmlBody, String title, Id templateId) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_PDF);
         if (String.isBlank(htmlBody)) throw WeaveErrors.fail('HTML content is required.');
         if (String.isBlank(title)) title = 'Preview';
 
+        Boolean isCanvas = templateId != null && isDocumentTemplate(templateId);
+        String pageSizeProp = templateId != null ? resolvePageSizeProperty(templateId) : '';
+        String pageNumberBox = templateId != null ? resolvePageNumberBox(templateId) : '';
+        Decimal[] furniture = templateId != null
+            ? resolveFurnitureHeights(templateId)
+            : new Decimal[]{ WeavePageFurniture.DEFAULT_HEADER_HEIGHT_IN, WeavePageFurniture.DEFAULT_FOOTER_HEIGHT_IN };
+
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(htmlBody, title));
+            : Blob.toPdf(wrapForPdf(htmlBody, title, isCanvas, pageSizeProp, pageNumberBox, furniture[0], furniture[1]));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = '[PREVIEW] ' + sanitizeTitle(title);
