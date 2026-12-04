@@ -49,11 +49,13 @@ public with sharing class WeaveBulkEmailBatch
 
         if (!WeaveLicenseGate.isAllowed(WeaveLicenseGate.FEATURE_BULK)) {
             failed += scope.size();
+            if (errorDetail == null) errorDetail = 'Bulk send is not allowed by the current license.';
             return;
         }
 
         if ((outputType == 'Email' || outputType == 'Both') && dailyEmailLimitExceeded(scope.size())) {
             failed += scope.size();
+            if (errorDetail == null) errorDetail = 'Daily single-email limit would be exceeded for this batch.';
             return;
         }
 
@@ -98,6 +100,12 @@ public with sharing class WeaveBulkEmailBatch
                 sent++;
             } catch (Exception e) {
                 failed++;
+                String msg = record.Id + ': ' + e.getMessage();
+                if (errorDetail == null) {
+                    errorDetail = msg;
+                } else if (errorDetail.length() < 3000) {
+                    errorDetail += ' | ' + msg;
+                }
             }
         }
     }

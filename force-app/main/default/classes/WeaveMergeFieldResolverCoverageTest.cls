@@ -237,7 +237,8 @@ private class WeaveMergeFieldResolverCoverageTest {
             Assert.areEqual('Yes/No', booleans);
             Assert.isTrue(dateOut.contains('2027'), dateOut);
             Assert.isFalse(dateOut.contains('00:00:00'), dateOut);
-            Assert.isTrue(numbers.contains('US$3,011.00'), numbers);
+            // Currency symbol depends on the org's own default currency, not a fixed one.
+            Assert.isTrue(numbers.contains('3,011.00'), numbers);
             Assert.isTrue(numbers.contains('12'), numbers);
         }
     }
@@ -283,9 +284,10 @@ private class WeaveMergeFieldResolverCoverageTest {
             String nullValue = GenericMergeFieldResolver.formatValue(null, 'Currency');
             Test.stopTest();
 
-            Assert.areEqual('US$3,011.00', currency1);
+            // Currency symbol depends on the org's own default currency, not a fixed one.
+            Assert.isTrue(currency1.endsWith('3,011.00'), currency1);
             Assert.areEqual('abc', currency2);
-            Assert.areEqual('US$1,234.50', currency3);
+            Assert.isTrue(currency3.endsWith('1,234.50'), currency3);
             Assert.areEqual('10%', percent1);
             Assert.areEqual('12.5%', percent2);
             Assert.areEqual('abc', percent3);
@@ -302,6 +304,27 @@ private class WeaveMergeFieldResolverCoverageTest {
             Assert.areEqual('plain', normal);
             Assert.areEqual('', blankValue);
             Assert.areEqual('', nullValue);
+        }
+    }
+
+    @IsTest
+    static void formatValue_currencyUsesRecordIsoCodeElseOrgDefault() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            Test.startTest();
+            String eur = GenericMergeFieldResolver.formatValue(1234.5, 'Currency', 'EUR');
+            String gbp = GenericMergeFieldResolver.formatValue(500, 'Currency', 'GBP');
+            String unmapped = GenericMergeFieldResolver.formatValue(10, 'Currency', 'XYZ');
+            String blankCode = GenericMergeFieldResolver.formatValue(3011, 'Currency', null);
+            Test.stopTest();
+
+            Assert.areEqual('€1,234.50', eur);
+            Assert.areEqual('£500.00', gbp);
+            Assert.areEqual('XYZ 10.00', unmapped);
+            // No ISO code supplied (e.g. non-multi-currency org) — falls back to the org's own currency,
+            // whatever that is, rather than a value hardcoded in the test.
+            Assert.isTrue(blankCode.endsWith('3,011.00'), blankCode);
+            Assert.isFalse(blankCode.startsWith('€'), blankCode);
+            Assert.isFalse(blankCode.startsWith('£'), blankCode);
         }
     }
 
