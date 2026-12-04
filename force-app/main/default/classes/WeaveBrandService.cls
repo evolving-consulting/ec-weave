@@ -124,6 +124,121 @@ public with sharing class WeaveBrandService {
         }
     }
 
+    // ── Conditional brand resolution (Weave_Template_Brand_Rule__c) ──────────
+
+    /**
+     * The brand to use for one record being rendered: the first Weave_Template_Brand_Rule__c
+     * (ordered by Display_Order__c) whose Condition__c evaluates true against parentRecord, or
+     * the template's configured default brand when no rule matches (or none exist). This is the
+     * single place brand resolution happens — WeaveEmailTemplateRenderer's email and canvas
+     * paths, and WeavePdfService (via the resolved brand id on RenderedEmailDTO), all go through
+     * it, so the same record always resolves to the same brand everywhere.
+     */
+    public static Id resolveBrandForRecord(Id templateId, SObject parentRecord) {
+        return resolveBrandForRecord(templateId, resolveDefaultBrandId(templateId), parentRecord);
+    }
+
+    /** Same, when the caller already has the template's configured default brand in hand. */
+    public static Id resolveBrandForRecord(Id templateId, Id defaultBrandId, SObject parentRecord) {
+        if (templateId == null || parentRecord == null) return defaultBrandId;
+        List<Weave_Template_Brand_Rule__c> rules;
+        try {
+            rules = [
+                SELECT Brand__c, Condition__c
+                FROM Weave_Template_Brand_Rule__c
+                WHERE Weave_Template_Config__c = :templateId
+                WITH USER_MODE
+                ORDER BY Display_Order__c ASC NULLS LAST
+            ];
+        } catch (Exception e) {
+            // Weave_Template_Brand_Rule__c not yet deployed to this org — behave exactly as
+            // before Brand Rules existed.
+            return defaultBrandId;
+        }
+        if (rules.isEmpty()) return defaultBrandId;
+        GenericMergeFieldResolver.MergeContext ctx = new GenericMergeFieldResolver.MergeContext();
+        ctx.parentRecord = parentRecord;
+        for (Weave_Template_Brand_Rule__c rule : rules) {
+            if (String.isBlank(rule.Condition__c) || rule.Brand__c == null) continue;
+            try {
+                if (GenericMergeFieldResolver.evaluateCondition(rule.Condition__c.trim(), ctx)) {
+                    return rule.Brand__c;
+                }
+            } catch (Exception ignored) {
+                // A malformed condition is skipped, not fatal — later rules (and the default) still apply.
+            }
+        }
+        return defaultBrandId;
+    }
+
+    private static Id resolveDefaultBrandId(Id templateId) {
+        if (templateId == null) return null;
+        try {
+            List<Weave_Template_Config__c> rows = [
+                SELECT Brand__c FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
+            ];
+            return rows.isEmpty() ? null : rows[0].Brand__c;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ── Brand Rule CRUD (Weave_Template_Brand_Rule__c) ────────────────────────
+
+    public static List<WeaveBuilderDTOs.WeaveBrandRuleDTO> getBrandRules(Id templateId) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        List<WeaveBuilderDTOs.WeaveBrandRuleDTO> results = new List<WeaveBuilderDTOs.WeaveBrandRuleDTO>();
+        if (templateId == null) return results;
+        for (Weave_Template_Brand_Rule__c rule : [
+            SELECT Id, Brand__c, Brand__r.Name, Condition__c, Display_Order__c, Description__c
+            FROM Weave_Template_Brand_Rule__c
+            WHERE Weave_Template_Config__c = :templateId
+            WITH USER_MODE
+            ORDER BY Display_Order__c ASC NULLS LAST
+        ]) {
+            WeaveBuilderDTOs.WeaveBrandRuleDTO dto = new WeaveBuilderDTOs.WeaveBrandRuleDTO();
+            dto.id = rule.Id;
+            dto.brandId = rule.Brand__c;
+            dto.brandName = rule.Brand__c != null ? rule.Brand__r.Name : null;
+            dto.condition = rule.Condition__c;
+            dto.displayOrder = rule.Display_Order__c != null ? Integer.valueOf(rule.Display_Order__c) : null;
+            dto.description = rule.Description__c;
+            results.add(dto);
+        }
+        return results;
+    }
+
+    /** Upserts every rule in dtos for templateId and deletes any id in deletedIds. */
+    public static void saveBrandRules(Id templateId, List<WeaveBuilderDTOs.WeaveBrandRuleDTO> dtos, List<Id> deletedIds) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        if (templateId == null) throw new AuraHandledException('Template Id is required.');
+        if (deletedIds != null && !deletedIds.isEmpty()) {
+            delete as user [
+                SELECT Id FROM Weave_Template_Brand_Rule__c
+                WHERE Id IN :deletedIds AND Weave_Template_Config__c = :templateId
+                WITH USER_MODE
+            ];
+        }
+        if (dtos == null || dtos.isEmpty()) return;
+        List<Weave_Template_Brand_Rule__c> records = new List<Weave_Template_Brand_Rule__c>();
+        for (WeaveBuilderDTOs.WeaveBrandRuleDTO dto : dtos) {
+            if (dto.brandId == null) throw new AuraHandledException('Each Brand Rule needs a Brand.');
+            if (String.isBlank(dto.condition)) throw new AuraHandledException('Each Brand Rule needs a Condition.');
+            records.add(new Weave_Template_Brand_Rule__c(
+                Id = dto.id,
+                Weave_Template_Config__c = templateId,
+                Brand__c = dto.brandId,
+                Condition__c = dto.condition.trim(),
+                Display_Order__c = dto.displayOrder,
+                Description__c = dto.description
+            ));
+        }
+        upsert as user records;
+        for (Integer i = 0; i < dtos.size(); i++) {
+            if (dtos[i].id == null) dtos[i].id = records[i].Id;
+        }
+    }
+
     // ── File / image management ───────────────────────────────────────────────
 
     public static List<Map<String,String>> getBrandFiles(Id brandId) {

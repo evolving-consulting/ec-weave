@@ -41,7 +41,9 @@ public with sharing class WeaveEmailTemplateRenderer {
         GenericMergeFieldResolver.MergeContext context = buildContext(parentRecord, template.Parent_Object_API_Name__c);
         context.renderHtmlFormattedFields = true;
 
-        activeBrand = template.Brand__c != null ? loadBrand(template.Brand__c, enforceActive) : null;
+        Id resolvedBrandId = WeaveBrandService.resolveBrandForRecord(templateId, template.Brand__c, parentRecord);
+        activeBrand = resolvedBrandId != null ? loadBrand(resolvedBrandId, enforceActive) : null;
+        if (activeBrand != null) context.aliasValues.put('ActiveBrand', activeBrand.API_Name__c);
         activeImageGalleries = WeaveRecordImageResolver.renderGalleries(templateId, recordId);
 
         String headerHtml = assembleRegion(components, 'Header', parentRecord, template.Parent_Object_API_Name__c, recordId, context, queries);
@@ -79,7 +81,9 @@ public with sharing class WeaveEmailTemplateRenderer {
         String subject = GenericMergeFieldResolver.resolveTemplate(subjectTemplate, buildContext(parentRecord, template.Parent_Object_API_Name__c));
         String plainText = stripHtml(fullHtml);
 
-        return new RenderedEmailDTO(subject, fullHtml, plainText);
+        RenderedEmailDTO result = new RenderedEmailDTO(subject, fullHtml, plainText);
+        result.resolvedBrandId = resolvedBrandId;
+        return result;
     }
 
     // ── Load template ─────────────────────────────────────────────────────────
@@ -1573,7 +1577,7 @@ public with sharing class WeaveEmailTemplateRenderer {
 
     private static Weave_Brand__c loadBrand(Id brandId, Boolean enforceActive) {
         List<Weave_Brand__c> brands = [
-            SELECT Id, Display_Name__c, Primary_Color__c, Secondary_Color__c, Logo_URL__c,
+            SELECT Id, API_Name__c, Display_Name__c, Primary_Color__c, Secondary_Color__c, Logo_URL__c,
                 Physical_Address__c, Unsubscribe_URL__c, Unsubscribe_Label__c,
                 Header_HTML__c, Footer_HTML__c, Status__c, Contact_Email__c, Contact_Phone__c
             FROM Weave_Brand__c
@@ -1642,7 +1646,9 @@ public with sharing class WeaveEmailTemplateRenderer {
             System.debug(LoggingLevel.WARN, 'Page size/orientation fields unavailable (using defaults): ' + ex.getMessage());
         }
 
-        activeBrand = template.Brand__c != null ? loadBrand(template.Brand__c, enforceActive) : null;
+        Id resolvedBrandId = WeaveBrandService.resolveBrandForRecord(templateId, template.Brand__c, parentRecord);
+        activeBrand = resolvedBrandId != null ? loadBrand(resolvedBrandId, enforceActive) : null;
+        if (activeBrand != null) context.aliasValues.put('ActiveBrand', activeBrand.API_Name__c);
         activeImageGalleries = WeaveRecordImageResolver.renderGalleries(templateId, recordId);
 
         // Group canvas components by page
@@ -1703,7 +1709,9 @@ public with sharing class WeaveEmailTemplateRenderer {
             ? GenericMergeFieldResolver.resolveTemplate(template.Subject_Template__c, buildContext(parentRecord, template.Parent_Object_API_Name__c))
             : template.Name;
 
-        return new RenderedEmailDTO(subject, fullHtml, stripHtml(fullHtml));
+        RenderedEmailDTO canvasResult = new RenderedEmailDTO(subject, fullHtml, stripHtml(fullHtml));
+        canvasResult.resolvedBrandId = resolvedBrandId;
+        return canvasResult;
     }
 
     // ── Signer block resolution ───────────────────────────────────────────────
@@ -1747,6 +1755,10 @@ public with sharing class WeaveEmailTemplateRenderer {
         @AuraEnabled public String subject { get; set; }
         @AuraEnabled public String htmlBody { get; set; }
         @AuraEnabled public String plainTextBody { get; set; }
+        /** The Weave_Brand__c actually resolved for this render (Brand Rules or the template's
+            default), so downstream PDF rendering can reuse the same brand instead of re-deriving
+            it from the template's default alone. Null when the template has no brand at all. */
+        @AuraEnabled public Id resolvedBrandId { get; set; }
 
         public RenderedEmailDTO(String subject, String htmlBody, String plainTextBody) {
             this.subject = subject;

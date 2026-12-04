@@ -56,6 +56,11 @@ public with sharing class WeaveTemplateBuilderController {
     }
 
     @AuraEnabled
+    public static List<WeaveBuilderDTOs.WeaveSectionSummaryDTO> getSectionsSummary(Id templateId) {
+        return WeaveTemplateBuilderService.getSectionsSummary(templateId);
+    }
+
+    @AuraEnabled
     public static WeaveBuilderDTOs.WeaveBuilderTemplateDTO saveTemplate(String templateJson) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto =
@@ -175,6 +180,40 @@ public with sharing class WeaveTemplateBuilderController {
     public static void deleteBrandFile(Id contentDocumentId) {
         WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
         WeaveBrandService.deleteBrandFile(contentDocumentId);
+    }
+
+    // ── Brand Rules ───────────────────────────────────────────────────────────
+
+    @AuraEnabled
+    public static List<WeaveBuilderDTOs.WeaveBrandRuleDTO> getBrandRules(Id templateId) {
+        return WeaveBrandService.getBrandRules(templateId);
+    }
+
+    // ── Asset Library ─────────────────────────────────────────────────────────
+
+    @AuraEnabled
+    public static List<WeaveBuilderDTOs.WeaveAssetDTO> getAssets(String assetType) {
+        return WeaveAssetLibraryService.getAssets(assetType);
+    }
+
+    @AuraEnabled
+    public static WeaveBuilderDTOs.WeaveAssetDTO saveAsset(String assetJson) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
+        WeaveBuilderDTOs.WeaveAssetDTO dto =
+            (WeaveBuilderDTOs.WeaveAssetDTO) JSON.deserialize(assetJson, WeaveBuilderDTOs.WeaveAssetDTO.class);
+        return WeaveAssetLibraryService.saveAsset(dto);
+    }
+
+    @AuraEnabled
+    public static void deleteAsset(Id assetId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
+        WeaveAssetLibraryService.deleteAsset(assetId);
+    }
+
+    @AuraEnabled
+    public static String createAssetPublicLink(Id assetId, Id contentVersionId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
+        return WeaveAssetLibraryService.createAssetPublicLink(assetId, contentVersionId);
     }
 
     @AuraEnabled

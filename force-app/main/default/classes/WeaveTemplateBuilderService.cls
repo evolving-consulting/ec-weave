@@ -180,7 +180,9 @@ public with sharing class WeaveTemplateBuilderService {
             SELECT Id, Name, API_Name__c, Status__c, Parent_Object_API_Name__c, Subject_Template__c, Subject_Variant_B__c,
                 Default_From_Email__c, Reply_To__c, Description__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c,
                 Brand__c, Brand__r.Name, Template_Output_Type__c, Document_Format__c, Canvas_Page_Size__c, Canvas_Orientation__c,
-                Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c, Signer_Roles__c
+                Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c, Signer_Roles__c,
+                Page_Orientation__c, Page_Margin_Top_Override_In__c, Page_Margin_Right_Override_In__c,
+                Page_Margin_Bottom_Override_In__c, Page_Margin_Left_Override_In__c
             FROM Weave_Template_Config__c
             WHERE Id = :templateId
             WITH USER_MODE
@@ -190,6 +192,41 @@ public with sharing class WeaveTemplateBuilderService {
             throw new AuraHandledException('Template not found.');
         }
         return toTemplateDto(templates[0]);
+    }
+
+    /**
+     * Read-only documentation view of every query-linked component across Header/Body/Footer
+     * for one template — component name, type, region, linked query, and whether its HTML
+     * carries grouping (data-weave-group) or aggregate ({{Agg./{{GroupAgg.}) tags — so a
+     * reviewer can see at a glance what a template's dynamic content is without opening the
+     * canvas. No DML; joins the existing Component + Query records.
+     */
+    public static List<WeaveBuilderDTOs.WeaveSectionSummaryDTO> getSectionsSummary(Id templateId) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        List<WeaveBuilderDTOs.WeaveSectionSummaryDTO> results = new List<WeaveBuilderDTOs.WeaveSectionSummaryDTO>();
+        if (templateId == null) return results;
+        for (Weave_Template_Component__c c : [
+            SELECT Id, Name, Component_Type__c, Region__c, HTML_Output__c,
+                   Linked_Query__c, Linked_Query__r.Query_API_Name__c
+            FROM Weave_Template_Component__c
+            WHERE Weave_Template_Config__c = :templateId
+            WITH USER_MODE
+            ORDER BY Region__c ASC, Display_Order__c ASC NULLS LAST, Name ASC
+        ]) {
+            if (c.Linked_Query__c == null && c.Component_Type__c != 'Related Table') continue;
+            WeaveBuilderDTOs.WeaveSectionSummaryDTO dto = new WeaveBuilderDTOs.WeaveSectionSummaryDTO();
+            dto.componentId = c.Id;
+            dto.componentName = c.Name;
+            dto.componentType = c.Component_Type__c;
+            dto.region = c.Region__c;
+            dto.linkedQueryId = c.Linked_Query__c;
+            dto.linkedQueryApiName = c.Linked_Query__c != null ? c.Linked_Query__r.Query_API_Name__c : null;
+            dto.hasGrouping = String.isNotBlank(c.HTML_Output__c) && c.HTML_Output__c.contains('data-weave-group');
+            dto.hasAggregates = String.isNotBlank(c.HTML_Output__c)
+                && (c.HTML_Output__c.containsIgnoreCase('{{Agg.') || c.HTML_Output__c.containsIgnoreCase('{{GroupAgg.'));
+            results.add(dto);
+        }
+        return results;
     }
 
     public static WeaveBuilderDTOs.WeaveBuilderTemplateDTO saveTemplate(WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto) {
@@ -230,12 +267,18 @@ public with sharing class WeaveTemplateBuilderService {
                 Brand__c = dto.brandId,
                 Template_Output_Type__c = dto.templateOutputType,
                 Document_Format__c = dto.documentFormat,
-                Canvas_Page_Size__c = dto.pdfPageSize,
-                Canvas_Orientation__c = dto.canvasOrientation,
+                Page_Orientation__c = String.isBlank(dto.pageOrientation) ? dto.canvasOrientation : dto.pageOrientation,
                 Pdf_Page_Size__c = dto.pdfPageSize,
                 Pdf_Page_Width_In__c = dto.pdfPageWidthIn,
                 Pdf_Page_Height_In__c = dto.pdfPageHeightIn,
-                Signer_Roles__c = dto.signerRoles
+                Signer_Roles__c = dto.signerRoles,
+                Page_Margin_Top_Override_In__c = dto.pageMarginTopOverrideIn,
+                Page_Margin_Right_Override_In__c = dto.pageMarginRightOverrideIn,
+                Page_Margin_Bottom_Override_In__c = dto.pageMarginBottomOverrideIn,
+                Page_Margin_Left_Override_In__c = dto.pageMarginLeftOverrideIn
+                // Canvas_Page_Size__c / Canvas_Orientation__c are deprecated and no longer
+                // written here — Pdf_Page_Size__c / Page_Orientation__c are the single source
+                // of truth for both the PDF path and the canvas designer.
             );
             upsert as user template;
             dto.id = template.Id;
@@ -254,6 +297,7 @@ public with sharing class WeaveTemplateBuilderService {
             saveActions(dto, template.Id);
             saveAttachments(dto, template.Id);
             saveImageSources(dto, template.Id);
+            WeaveBrandService.saveBrandRules(template.Id, dto.brandRules, dto.deletedBrandRuleIds);
 
             return loadTemplate(template.Id);
         } catch (AuraHandledException e) {
@@ -287,7 +331,9 @@ public with sharing class WeaveTemplateBuilderService {
                 Subject_Template__c, Subject_Variant_B__c, Default_From_Email__c, Reply_To__c,
                 Description__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c,
                 Brand__c, Template_Output_Type__c, Document_Format__c, Canvas_Page_Size__c, Canvas_Orientation__c,
-                Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c
+                Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c,
+                Page_Orientation__c, Page_Margin_Top_Override_In__c, Page_Margin_Right_Override_In__c,
+                Page_Margin_Bottom_Override_In__c, Page_Margin_Left_Override_In__c
             FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
         ];
         if (sources.isEmpty()) throw new AuraHandledException('Source template not found.');
@@ -312,11 +358,16 @@ public with sharing class WeaveTemplateBuilderService {
                 Brand__c = src.Brand__c,
                 Template_Output_Type__c = String.isBlank(newOutputType) ? src.Template_Output_Type__c : newOutputType,
                 Document_Format__c = src.Document_Format__c,
-                Canvas_Page_Size__c = src.Canvas_Page_Size__c,
-                Canvas_Orientation__c = src.Canvas_Orientation__c,
+                Page_Orientation__c = String.isBlank(src.Page_Orientation__c) ? src.Canvas_Orientation__c : src.Page_Orientation__c,
                 Pdf_Page_Size__c = src.Pdf_Page_Size__c,
                 Pdf_Page_Width_In__c = src.Pdf_Page_Width_In__c,
-                Pdf_Page_Height_In__c = src.Pdf_Page_Height_In__c
+                Pdf_Page_Height_In__c = src.Pdf_Page_Height_In__c,
+                Page_Margin_Top_Override_In__c = src.Page_Margin_Top_Override_In__c,
+                Page_Margin_Right_Override_In__c = src.Page_Margin_Right_Override_In__c,
+                Page_Margin_Bottom_Override_In__c = src.Page_Margin_Bottom_Override_In__c,
+                Page_Margin_Left_Override_In__c = src.Page_Margin_Left_Override_In__c
+                // Canvas_Page_Size__c / Canvas_Orientation__c are deprecated and no longer
+                // written here — see saveTemplate().
             );
             insert as user clone;
             Id newId = clone.Id;
@@ -518,6 +569,26 @@ public with sharing class WeaveTemplateBuilderService {
                 insert as user newImageSources;
             }
 
+            // Clone brand rules
+            List<Weave_Template_Brand_Rule__c> srcBrandRules = [
+                SELECT Brand__c, Condition__c, Display_Order__c, Description__c
+                FROM Weave_Template_Brand_Rule__c WHERE Weave_Template_Config__c = :templateId WITH USER_MODE
+                ORDER BY Display_Order__c ASC NULLS LAST
+            ];
+            if (!srcBrandRules.isEmpty()) {
+                List<Weave_Template_Brand_Rule__c> newBrandRules = new List<Weave_Template_Brand_Rule__c>();
+                for (Weave_Template_Brand_Rule__c r : srcBrandRules) {
+                    newBrandRules.add(new Weave_Template_Brand_Rule__c(
+                        Weave_Template_Config__c = newId,
+                        Brand__c = r.Brand__c,
+                        Condition__c = r.Condition__c,
+                        Display_Order__c = r.Display_Order__c,
+                        Description__c = r.Description__c
+                    ));
+                }
+                insert as user newBrandRules;
+            }
+
             return newId;
         } catch (AuraHandledException e) {
             Database.rollback(sp);
@@ -652,16 +723,17 @@ public with sharing class WeaveTemplateBuilderService {
             if (c.componentType == 'Text' || c.componentType == 'HTML Block') {
                 DceHtmlPolicy.assertSafeTemplateHtml(c.htmlOutput, c.componentType);
             }
+            String region = String.isBlank(c.region) ? 'Body' : c.region;
             records.add(new Weave_Template_Component__c(
                 Id = c.id,
                 Name = String.isBlank(c.name) ? (c.componentType + ' ' + (dto.components.indexOf(c) + 1)) : c.name,
                 Weave_Template_Config__c = templateId,
                 Component_Type__c = c.componentType,
-                Region__c = String.isBlank(c.region) ? 'Body' : c.region,
+                Region__c = region,
                 Display_Order__c = c.displayOrder,
                 Linked_Query__c = c.linkedQueryId,
                 Config_JSON__c = c.configJson,
-                HTML_Output__c = c.htmlOutput,
+                HTML_Output__c = autoWrapPageFurniture(c.htmlOutput, region),
                 Visibility_Condition__c = c.visibilityCondition,
                 Canvas_Mode__c = c.canvasMode != null ? c.canvasMode : false,
                 Canvas_X__c = c.canvasX,
@@ -677,6 +749,25 @@ public with sharing class WeaveTemplateBuilderService {
                 dto.components[i].id = records[i].Id;
             }
         }
+    }
+
+    /**
+     * A Header/Footer-region component becomes PDF page furniture automatically — the author
+     * never has to remember to hand-type {{#PageHeader}}/{{#PageFooter}}. Idempotent: a
+     * component already wrapped (every subsequent save) is left untouched rather than nested
+     * again. The manual tag remains available on a Body-region component that wants to
+     * contribute to furniture without changing regions.
+     */
+    @TestVisible
+    static String autoWrapPageFurniture(String html, String region) {
+        if (String.isBlank(html)) return html;
+        if (region == 'Header' && !html.contains('{{#PageHeader}}')) {
+            return '{{#PageHeader}}' + html + '{{/PageHeader}}';
+        }
+        if (region == 'Footer' && !html.contains('{{#PageFooter}}')) {
+            return '{{#PageFooter}}' + html + '{{/PageFooter}}';
+        }
+        return html;
     }
 
     private static void saveRecipients(WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto, Id templateId) {
@@ -766,17 +857,27 @@ public with sharing class WeaveTemplateBuilderService {
         dto.templateOutputType = template.Template_Output_Type__c;
         dto.documentFormat = template.Document_Format__c;
         dto.canvasPageSize = template.Canvas_Page_Size__c;
-        dto.canvasOrientation = template.Canvas_Orientation__c;
+        // Page_Orientation__c is the single source of truth; Canvas_Orientation__c is a
+        // deprecated fallback for any row the backfill script has not reached yet.
+        dto.canvasOrientation = String.isNotBlank(template.Page_Orientation__c)
+            ? template.Page_Orientation__c
+            : template.Canvas_Orientation__c;
+        dto.pageOrientation = dto.canvasOrientation;
         dto.pdfPageSize = template.Pdf_Page_Size__c;
         dto.pdfPageWidthIn = template.Pdf_Page_Width_In__c;
         dto.pdfPageHeightIn = template.Pdf_Page_Height_In__c;
         dto.signerRoles = template.Signer_Roles__c;
+        dto.pageMarginTopOverrideIn = template.Page_Margin_Top_Override_In__c;
+        dto.pageMarginRightOverrideIn = template.Page_Margin_Right_Override_In__c;
+        dto.pageMarginBottomOverrideIn = template.Page_Margin_Bottom_Override_In__c;
+        dto.pageMarginLeftOverrideIn = template.Page_Margin_Left_Override_In__c;
         dto.queries = loadQueries(template.Id);
         dto.components = loadComponents(template.Id);
         dto.recipients = loadRecipients(template.Id, template.Parent_Object_API_Name__c);
         dto.actions = loadActions(template.Id, template.Parent_Object_API_Name__c);
         dto.attachments = loadAttachments(template.Id);
         dto.imageSources = loadImageSources(template.Id);
+        dto.brandRules = WeaveBrandService.getBrandRules(template.Id);
         return dto;
     }
 
