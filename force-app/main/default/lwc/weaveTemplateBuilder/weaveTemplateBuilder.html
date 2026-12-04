@@ -489,6 +489,42 @@
                   </div>
                 </template>
               </div>
+
+              <!-- Page Margins (PDF override) -->
+              <div class="form-section" style="margin-top:24px">
+                <div class="section-label-row">
+                  <span class="section-label">Page Margins (optional PDF override)</span>
+                  <button class="btn-chip" onclick={handleMarginModeToggle}>{marginModeToggleLabel}</button>
+                </div>
+                <p class="field-hint" style="margin-bottom:10px">
+                  Overrides the resolved brand's page margins for PDFs generated from this template only. Leave blank to inherit the brand, then the platform default.
+                </p>
+                <div class="margin-preview">
+                  <div class="margin-preview-page">
+                    <span class="margin-preview-label margin-preview-label_top">{marginTopDisplay}</span>
+                    <span class="margin-preview-label margin-preview-label_right">{marginRightDisplay}</span>
+                    <span class="margin-preview-label margin-preview-label_bottom">{marginBottomDisplay}</span>
+                    <span class="margin-preview-label margin-preview-label_left">{marginLeftDisplay}</span>
+                    <span class="margin-preview-inner"></span>
+                  </div>
+                </div>
+                <div class="form-row form-row-2">
+                  <lightning-input type="number" step="0.01" min="0"
+                    label={marginFieldLabelTop} value={marginTopDisplay}
+                    data-edge="top" onchange={handleMarginOverrideChange}></lightning-input>
+                  <lightning-input type="number" step="0.01" min="0"
+                    label={marginFieldLabelRight} value={marginRightDisplay}
+                    data-edge="right" onchange={handleMarginOverrideChange}></lightning-input>
+                </div>
+                <div class="form-row form-row-2">
+                  <lightning-input type="number" step="0.01" min="0"
+                    label={marginFieldLabelBottom} value={marginBottomDisplay}
+                    data-edge="bottom" onchange={handleMarginOverrideChange}></lightning-input>
+                  <lightning-input type="number" step="0.01" min="0"
+                    label={marginFieldLabelLeft} value={marginLeftDisplay}
+                    data-edge="left" onchange={handleMarginOverrideChange}></lightning-input>
+                </div>
+              </div>
             </div>
           </template>
 
@@ -1801,11 +1837,42 @@
                   <p class="field-hint">Leave blank for 1.0 in. Too small and body text runs under the header.</p>
                 </div>
                 <div class="form-row">
+                  <lightning-input type="checkbox"
+                    label="Header flush to edge" checked={draftBrand.headerFlushToEdge}
+                    data-field="headerFlushToEdge" onchange={handleBrandCheckboxChange}></lightning-input>
+                  <p class="field-hint">On by default: the header renders with no inherited margin/padding so it can sit flush with the true PDF page edge. Turn off only if this brand's header HTML already has intentional spacing baked in.</p>
+                </div>
+                <div class="form-row">
                   <lightning-input type="number" step="0.05" min="0" max="5"
                     label="Footer height (inches)" value={draftBrand.footerHeightIn}
                     data-field="footerHeightIn" onchange={handleBrandNumberChange}></lightning-input>
                   <p class="field-hint">Leave blank for 0.75 in.</p>
                 </div>
+                <div class="form-row">
+                  <lightning-input type="checkbox"
+                    label="Footer flush to edge" checked={draftBrand.footerFlushToEdge}
+                    data-field="footerFlushToEdge" onchange={handleBrandCheckboxChange}></lightning-input>
+                  <p class="field-hint">Same as above, for the footer.</p>
+                </div>
+              </div>
+
+              <!-- Left/right PDF page margins -->
+              <div class="form-section" style="margin-top:24px">
+                <div class="section-label-row">
+                  <span class="section-label">Page Margins (Left &amp; Right)</span>
+                </div>
+                <p class="field-hint" style="margin-bottom:10px">
+                  The left/right @page margin for PDFs rendered with this brand. A template's own Page Margins (Settings tab) override these.
+                </p>
+                <div class="form-row form-row-2">
+                  <lightning-input type="number" step="0.05" min="0" max="5"
+                    label="Left margin (inches)" value={draftBrand.pageMarginLeftIn}
+                    data-field="pageMarginLeftIn" onchange={handleBrandNumberChange}></lightning-input>
+                  <lightning-input type="number" step="0.05" min="0" max="5"
+                    label="Right margin (inches)" value={draftBrand.pageMarginRightIn}
+                    data-field="pageMarginRightIn" onchange={handleBrandNumberChange}></lightning-input>
+                </div>
+                <p class="field-hint">Leave blank to use the renderer's own default margin — this is new, additive control and never narrows an existing document's margins unless set.</p>
               </div>
             </div>
           </template>

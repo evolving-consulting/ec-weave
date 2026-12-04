@@ -267,7 +267,9 @@ public with sharing class WeaveTemplateBuilderService {
                 Brand__c = dto.brandId,
                 Template_Output_Type__c = dto.templateOutputType,
                 Document_Format__c = dto.documentFormat,
-                Page_Orientation__c = String.isBlank(dto.pageOrientation) ? dto.canvasOrientation : dto.pageOrientation,
+                // Page_Orientation__c is the single source of truth; dto.canvasOrientation is
+                // the Settings tab's Page Orientation picker's field name, kept for UI back-compat.
+                Page_Orientation__c = dto.canvasOrientation,
                 Pdf_Page_Size__c = dto.pdfPageSize,
                 Pdf_Page_Width_In__c = dto.pdfPageWidthIn,
                 Pdf_Page_Height_In__c = dto.pdfPageHeightIn,
@@ -862,7 +864,6 @@ public with sharing class WeaveTemplateBuilderService {
         dto.canvasOrientation = String.isNotBlank(template.Page_Orientation__c)
             ? template.Page_Orientation__c
             : template.Canvas_Orientation__c;
-        dto.pageOrientation = dto.canvasOrientation;
         dto.pdfPageSize = template.Pdf_Page_Size__c;
         dto.pdfPageWidthIn = template.Pdf_Page_Width_In__c;
         dto.pdfPageHeightIn = template.Pdf_Page_Height_In__c;

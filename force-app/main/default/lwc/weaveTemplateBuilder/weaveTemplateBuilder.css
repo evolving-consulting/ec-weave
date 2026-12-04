@@ -2138,3 +2138,44 @@
 .asset-card-type { font-size: 11px; color: var(--weave-muted); text-transform: uppercase; letter-spacing: .06em; }
 .asset-card-tags { font-size: 11px; color: var(--weave-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-card-actions { display: flex; gap: 10px; padding: 0 12px 10px; }
+
+/* ── Chip button (merge-tag / field insert) ────────────────────────────── */
+.btn-chip {
+  background: var(--weave-paper-2);
+  border: 1px solid var(--weave-line);
+  border-radius: 999px;
+  color: var(--weave-ink);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+}
+.btn-chip:hover { border-color: var(--weave-accent-light); color: var(--weave-accent); }
+
+/* ── Page margin rectangle preview ─────────────────────────────────────── */
+.margin-preview { margin: 10px 0 16px; display: flex; justify-content: center; }
+.margin-preview-page {
+  position: relative;
+  width: 160px;
+  height: 200px;
+  background: var(--weave-paper-2);
+  border: 1px solid var(--weave-line);
+  border-radius: 6px;
+}
+.margin-preview-inner {
+  position: absolute;
+  top: 24px; right: 24px; bottom: 24px; left: 24px;
+  background: var(--weave-card);
+  border: 1px dashed var(--weave-line);
+  border-radius: 2px;
+}
+.margin-preview-label {
+  position: absolute;
+  font-size: 10px;
+  color: var(--weave-muted);
+  font-weight: 600;
+}
+.margin-preview-label_top    { top: 4px; left: 50%; transform: translateX(-50%); }
+.margin-preview-label_bottom { bottom: 4px; left: 50%; transform: translateX(-50%); }
+.margin-preview-label_left   { left: 4px; top: 50%; transform: translateY(-50%); }
+.margin-preview-label_right  { right: 4px; top: 50%; transform: translateY(-50%); }

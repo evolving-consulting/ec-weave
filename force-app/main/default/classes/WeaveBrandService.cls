@@ -38,7 +38,9 @@ public with sharing class WeaveBrandService {
                 Description__c, Contact_Email__c, Contact_Phone__c, Return_URL__c,
                 In_Person_Consent_Text__c,
                 Page_Number_Enabled__c, Page_Number_Format__c, Page_Number_Position__c,
-                Header_Height_In__c, Footer_Height_In__c
+                Header_Height_In__c, Footer_Height_In__c,
+                Header_Flush_To_Edge__c, Footer_Flush_To_Edge__c,
+                Page_Margin_Left_In__c, Page_Margin_Right_In__c
             FROM Weave_Brand__c
             WHERE Id = :brandId
             WITH USER_MODE
@@ -107,7 +109,11 @@ public with sharing class WeaveBrandService {
             // Blank means "use the built-in reservation" — a stored zero or negative would
             // reserve no page margin at all and let body text run under the header.
             Header_Height_In__c = (dto.headerHeightIn != null && dto.headerHeightIn > 0) ? dto.headerHeightIn : null,
-            Footer_Height_In__c = (dto.footerHeightIn != null && dto.footerHeightIn > 0) ? dto.footerHeightIn : null
+            Footer_Height_In__c = (dto.footerHeightIn != null && dto.footerHeightIn > 0) ? dto.footerHeightIn : null,
+            Header_Flush_To_Edge__c = dto.headerFlushToEdge != false,
+            Footer_Flush_To_Edge__c = dto.footerFlushToEdge != false,
+            Page_Margin_Left_In__c = (dto.pageMarginLeftIn != null && dto.pageMarginLeftIn > 0) ? dto.pageMarginLeftIn : null,
+            Page_Margin_Right_In__c = (dto.pageMarginRightIn != null && dto.pageMarginRightIn > 0) ? dto.pageMarginRightIn : null
         );
         upsert as user brand;
         return loadBrand(brand.Id);
@@ -391,6 +397,10 @@ public with sharing class WeaveBrandService {
         dto.pageNumberPosition = String.isBlank(brand.Page_Number_Position__c) ? 'Center' : brand.Page_Number_Position__c;
         dto.headerHeightIn = brand.Header_Height_In__c;
         dto.footerHeightIn = brand.Footer_Height_In__c;
+        dto.headerFlushToEdge = brand.Header_Flush_To_Edge__c != false;
+        dto.footerFlushToEdge = brand.Footer_Flush_To_Edge__c != false;
+        dto.pageMarginLeftIn = brand.Page_Margin_Left_In__c;
+        dto.pageMarginRightIn = brand.Page_Margin_Right_In__c;
         return dto;
     }
 

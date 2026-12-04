@@ -224,7 +224,7 @@ function emptyTemplate() {
     canvasPageSize: 'Letter', canvasOrientation: 'Portrait', templateOutputType: 'Email',
     documentFormat: 'PDF', pdfPageSize: 'Letter', pdfPageWidthIn: null, pdfPageHeightIn: null,
     signerRoles: null,
-    pageOrientation: 'Portrait', pageMarginTopOverrideIn: null, pageMarginRightOverrideIn: null,
+    pageMarginTopOverrideIn: null, pageMarginRightOverrideIn: null,
     pageMarginBottomOverrideIn: null, pageMarginLeftOverrideIn: null
   };
 }
@@ -276,6 +276,8 @@ function emptyBrand() {
     pageNumberFormat: 'Page {{Page.Number}} of {{Page.Count}}',
     pageNumberPosition: 'Center',
     headerHeightIn: null, footerHeightIn: null,
+    headerFlushToEdge: true, footerFlushToEdge: true,
+    pageMarginLeftIn: null, pageMarginRightIn: null,
     description: '', returnUrl: '', inPersonConsentText: ''
   };
 }
@@ -409,6 +411,7 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track assetSearchTerm = '';
   @track assetPage = 1;
   @track assetPageSize = DEFAULT_PAGE_SIZE;
+  @track marginEntryMode = 'in';
   // Which brand editor the user last interacted with — decides where an image chip inserts.
   _lastBrandEditor = 'header';
   @track availableSegments = [];
@@ -1040,6 +1043,42 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get showCustomPdfSize() { return this.draftTemplate.pdfPageSize === 'Custom'; }
   get isDocumentTemplate() { return this.draftTemplate.templateOutputType === 'Document'; }
   get isEmailTemplate() { return this.draftTemplate.templateOutputType !== 'Document'; }
+
+  // ── Page margin override entry (inches or px, converted client-side) ───────
+  get marginModeToggleLabel() { return this.marginEntryMode === 'px' ? 'Switch to inches' : 'Switch to px'; }
+  get marginFieldLabelTop()    { return 'Top (' + this.marginEntryMode + ')'; }
+  get marginFieldLabelRight()  { return 'Right (' + this.marginEntryMode + ')'; }
+  get marginFieldLabelBottom() { return 'Bottom (' + this.marginEntryMode + ')'; }
+  get marginFieldLabelLeft()   { return 'Left (' + this.marginEntryMode + ')'; }
+
+  _marginDisplay(inches) {
+    if (inches === null || inches === undefined || inches === '') return '';
+    const n = this.marginEntryMode === 'px' ? Math.round(inches * 96) : inches;
+    return String(n);
+  }
+  get marginTopDisplay()    { return this._marginDisplay(this.draftTemplate.pageMarginTopOverrideIn); }
+  get marginRightDisplay()  { return this._marginDisplay(this.draftTemplate.pageMarginRightOverrideIn); }
+  get marginBottomDisplay() { return this._marginDisplay(this.draftTemplate.pageMarginBottomOverrideIn); }
+  get marginLeftDisplay()   { return this._marginDisplay(this.draftTemplate.pageMarginLeftOverrideIn); }
+
+  handleMarginModeToggle() {
+    this.marginEntryMode = this.marginEntryMode === 'px' ? 'in' : 'px';
+  }
+
+  handleMarginOverrideChange(event) {
+    const edge = event.currentTarget.dataset.edge;
+    const raw = event.detail.value;
+    const field = 'pageMargin' + edge.charAt(0).toUpperCase() + edge.slice(1) + 'OverrideIn';
+    if (raw === '' || raw === null || raw === undefined) {
+      this.draftTemplate = { ...this.draftTemplate, [field]: null };
+      return;
+    }
+    const entered = parseFloat(raw);
+    if (isNaN(entered)) return;
+    const inches = this.marginEntryMode === 'px' ? entered / 96 : entered;
+    this.draftTemplate = { ...this.draftTemplate, [field]: inches };
+    this.isDirty = true;
+  }
 
   // ── Filter tab class getters ────────────────────────────────────────────────
 

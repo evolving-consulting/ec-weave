@@ -37,7 +37,6 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public Decimal pdfPageWidthIn { get; set; }
         @AuraEnabled public Decimal pdfPageHeightIn { get; set; }
         @AuraEnabled public String signerRoles { get; set; }
-        @AuraEnabled public String pageOrientation { get; set; }
         @AuraEnabled public Decimal pageMarginTopOverrideIn { get; set; }
         @AuraEnabled public Decimal pageMarginRightOverrideIn { get; set; }
         @AuraEnabled public Decimal pageMarginBottomOverrideIn { get; set; }
@@ -144,6 +143,10 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String pageNumberPosition { get; set; }
         @AuraEnabled public Decimal headerHeightIn { get; set; }
         @AuraEnabled public Decimal footerHeightIn { get; set; }
+        @AuraEnabled public Boolean headerFlushToEdge { get; set; }
+        @AuraEnabled public Boolean footerFlushToEdge { get; set; }
+        @AuraEnabled public Decimal pageMarginLeftIn { get; set; }
+        @AuraEnabled public Decimal pageMarginRightIn { get; set; }
 
         public WeaveBrandDTO() {
             this.status = 'Active';
@@ -155,6 +158,8 @@ public with sharing class WeaveBuilderDTOs {
             this.pageNumberEnabled = false;
             this.pageNumberFormat = 'Page {{Page.Number}} of {{Page.Count}}';
             this.pageNumberPosition = 'Center';
+            this.headerFlushToEdge = true;
+            this.footerFlushToEdge = true;
         }
     }
 
