@@ -54,12 +54,12 @@ public with sharing class WeaveFilterConditionBuilder {
 
     private static String buildFieldClause(FilterCondition c, Schema.DisplayType fieldType) {
         String op = c.operator.toUpperCase();
-        String val = c.value;
+        String val = stripOuterQuotes(c.value);
 
         if (op == 'IN' || op == 'NOT IN') {
             List<String> items = new List<String>();
             for (String v : val.split(',')) {
-                items.add('\'' + String.escapeSingleQuotes(v.trim()) + '\'');
+                items.add('\'' + String.escapeSingleQuotes(stripOuterQuotes(v.trim())) + '\'');
             }
             return c.field + ' ' + op + ' (' + String.join(items, ', ') + ')';
         }
@@ -91,6 +91,17 @@ public with sharing class WeaveFilterConditionBuilder {
         }
 
         return c.field + ' ' + op + ' \'' + String.escapeSingleQuotes(val) + '\'';
+    }
+
+    /** Strips one layer of surrounding '...' or "..." so a value typed as a SOQL string
+     *  literal (quotes included) isn't double-quoted when buildFieldClause wraps it. */
+    private static String stripOuterQuotes(String s) {
+        if (s == null) return s;
+        String t = s.trim();
+        if (t.length() >= 2 && ((t.startsWith('\'') && t.endsWith('\'')) || (t.startsWith('"') && t.endsWith('"')))) {
+            return t.substring(1, t.length() - 1);
+        }
+        return s;
     }
 
     private static Boolean isNumericType(Schema.DisplayType t) {
