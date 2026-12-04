@@ -2,6 +2,8 @@ import { LightningElement, api, track } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import getTemplateFiles from '@salesforce/apex/WeaveTemplateBuilderController.getTemplateFiles';
 import createPublicImageLink from '@salesforce/apex/WeaveTemplateBuilderController.createPublicImageLink';
+import getAssets from '@salesforce/apex/WeaveTemplateBuilderController.getAssets';
+import loadBrand from '@salesforce/apex/WeaveTemplateBuilderController.loadBrand';
 import { GLOBAL_TAG_GROUPS, GLOBAL_TAGS, filterGlobalTagGroups } from 'c/weaveGlobalTags';
 
 const COPY_RESET_MS = 2000;
@@ -190,12 +192,26 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get draftTemplate() { return this._draftTemplate; }
     set draftTemplate(val) {
         this._draftTemplate = val || {};
-        const htmlComp = this._findHtmlSource(val?.components);
+        const htmlComp = this._findHtmlSource(val?.components, this.activeRegion);
         this.htmlContent = htmlComp?.htmlOutput || '';
+        this._refreshBrandPreviewOptions();
     }
 
     @track mode = 'richtext';
     @track htmlContent = '';
+    @track activeRegion = 'Body'; // 'Body' | 'Header' | 'Footer'
+
+    // Brand preview (Header/Footer zones only)
+    @track brandPreviewOptions = [];
+    @track previewAsBrandId = '';
+    @track previewBrandDetails = null;
+    @track isLoadingPreviewBrand = false;
+    _brandDetailsCache = {};
+
+    // Insert: Asset Library
+    @track showInsertAsset = false;
+    @track isLoadingAssets = false;
+    @track assetLibraryItems = [];
 
     // Image panel
     @track showInsertImage = false;
@@ -254,6 +270,32 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @track showAiBrandLogoPicker = false;
 
     _copyTimer = null;
+    _lastRenderedHeaderHtml = null;
+    _lastRenderedFooterHtml = null;
+
+    /** Pushes the resolved brand's header/footer HTML into the read-only preview strips.
+        lwc:dom="manual": this is trusted, admin-authored brand content (already passed through
+        DceHtmlPolicy on save), rendered the same way weaveEmailComposer previews rendered HTML. */
+    renderedCallback() {
+        const headerHtml = this.brandPreviewHeaderHtml;
+        if (headerHtml !== this._lastRenderedHeaderHtml) {
+            const el = this.template.querySelector('.brand-preview-header');
+            if (el) {
+                // eslint-disable-next-line @lwc/lwc/no-inner-html
+                el.innerHTML = headerHtml;
+                this._lastRenderedHeaderHtml = headerHtml;
+            }
+        }
+        const footerHtml = this.brandPreviewFooterHtml;
+        if (footerHtml !== this._lastRenderedFooterHtml) {
+            const el = this.template.querySelector('.brand-preview-footer');
+            if (el) {
+                // eslint-disable-next-line @lwc/lwc/no-inner-html
+                el.innerHTML = footerHtml;
+                this._lastRenderedFooterHtml = footerHtml;
+            }
+        }
+    }
 
     // ── Mode computed ─────────────────────────────────────────────────────────
 
@@ -265,6 +307,96 @@ export default class WeaveCanvasDesigner extends LightningElement {
     }
     get htmlModeClass() {
         return 'mode-tab' + (this.mode === 'html' ? ' mode-tab_active' : '');
+    }
+
+    // ── Region zone (Body / Header / Footer) ─────────────────────────────────
+
+    get isBodyRegion()   { return this.activeRegion === 'Body'; }
+    get isHeaderRegion() { return this.activeRegion === 'Header'; }
+    get isFooterRegion() { return this.activeRegion === 'Footer'; }
+    get isFurnitureRegion() { return this.activeRegion !== 'Body'; }
+
+    get regionTabClassBody()   { return 'mode-tab' + (this.activeRegion === 'Body'   ? ' mode-tab_active' : ''); }
+    get regionTabClassHeader() { return 'mode-tab' + (this.activeRegion === 'Header' ? ' mode-tab_active' : ''); }
+    get regionTabClassFooter() { return 'mode-tab' + (this.activeRegion === 'Footer' ? ' mode-tab_active' : ''); }
+
+    handleRegionChange(event) {
+        const region = event.currentTarget.dataset.region;
+        if (!region || region === this.activeRegion) return;
+        this.activeRegion = region;
+        const htmlComp = this._findHtmlSource(this._draftTemplate.components, region);
+        this.htmlContent = htmlComp?.htmlOutput || '';
+        this._closeAllInsertPanels();
+    }
+
+    /** Default Brand + every Brand Rule's brand, deduplicated, for the "Preview as brand" picker. */
+    _refreshBrandPreviewOptions() {
+        const seen = new Set();
+        const options = [];
+        const defaultId = this._draftTemplate.brandId;
+        const defaultName = this._draftTemplate.brandName;
+        if (defaultId && !seen.has(defaultId)) {
+            seen.add(defaultId);
+            options.push({ label: (defaultName || 'Default Brand') + ' (Default)', value: defaultId });
+        }
+        for (const rule of (this._draftTemplate.brandRules || [])) {
+            if (rule.brandId && !seen.has(rule.brandId)) {
+                seen.add(rule.brandId);
+                options.push({ label: rule.brandName || rule.brandId, value: rule.brandId });
+            }
+        }
+        this.brandPreviewOptions = options;
+        if (!options.some(o => o.value === this.previewAsBrandId)) {
+            this.previewAsBrandId = defaultId || '';
+            this.previewBrandDetails = defaultId ? (this._brandDetailsCache[defaultId] || null) : null;
+        }
+    }
+
+    get hasBrandPreviewOptions() { return this.brandPreviewOptions.length > 1; }
+
+    /** The brand whose header/footer the preview strip shows: the one picked, or the template default. */
+    get effectiveBrandPreview() {
+        if (this.previewAsBrandId && this.previewAsBrandId !== this._draftTemplate.brandId) {
+            return this.previewBrandDetails;
+        }
+        return this.brandDetails;
+    }
+
+    get hasBrandPreview() {
+        const b = this.effectiveBrandPreview;
+        return !!(b && (b.headerHtml || b.footerHtml));
+    }
+
+    get brandPreviewHeaderHtml() { return this.effectiveBrandPreview?.headerHtml || ''; }
+    get brandPreviewFooterHtml() { return this.effectiveBrandPreview?.footerHtml || ''; }
+    get brandPreviewName() { return this.effectiveBrandPreview?.displayName || this.effectiveBrandPreview?.name || ''; }
+    get hasBrandPreviewSelected() { return !!this.previewAsBrandId; }
+
+    handlePreviewAsBrandChange(event) {
+        const brandId = event.detail.value;
+        this.previewAsBrandId = brandId;
+        if (!brandId || brandId === this._draftTemplate.brandId) {
+            this.previewBrandDetails = null;
+            return;
+        }
+        if (this._brandDetailsCache[brandId]) {
+            this.previewBrandDetails = this._brandDetailsCache[brandId];
+            return;
+        }
+        this.isLoadingPreviewBrand = true;
+        loadBrand({ brandId })
+            .then(brand => {
+                this._brandDetailsCache[brandId] = brand;
+                if (this.previewAsBrandId === brandId) this.previewBrandDetails = brand;
+            })
+            .catch(() => {})
+            .finally(() => { this.isLoadingPreviewBrand = false; });
+    }
+
+    handleEditBrandHeaderFooter() {
+        const brandId = this.previewAsBrandId || this._draftTemplate.brandId;
+        if (!brandId) return;
+        this.dispatchEvent(new CustomEvent('editbrand', { detail: { brandId }, bubbles: true, composed: true }));
     }
 
     // ── Insert toolbar computed ───────────────────────────────────────────────
@@ -1013,6 +1145,40 @@ Generate the complete HTML template now.`;
 
     handleImageUploadFinished() {
         this._loadImages();
+    }
+
+    // ── Insert: Asset Library ─────────────────────────────────────────────────
+
+    get hasAssetLibraryItems() { return this.assetLibraryItems.length > 0; }
+    get insertBtnClassAsset() { return 'insert-btn' + (this.showInsertAsset ? ' insert-btn_active' : ''); }
+
+    handleInsertAssetToggle() {
+        const opening = !this.showInsertAsset;
+        this._closeAllInsertPanels();
+        this.showInsertAsset = opening;
+        if (opening) this._loadAssets();
+    }
+
+    handleInsertAssetClose() {
+        this.showInsertAsset = false;
+    }
+
+    _loadAssets() {
+        this.isLoadingAssets = true;
+        getAssets({ assetType: null })
+            .then(rows => {
+                this.assetLibraryItems = (rows || []).filter(a => a.publicUrl);
+            })
+            .catch(() => { this.assetLibraryItems = []; })
+            .finally(() => { this.isLoadingAssets = false; });
+    }
+
+    handleSelectAsset(event) {
+        const assetId = event.currentTarget.dataset.id;
+        const asset = this.assetLibraryItems.find(a => a.id === assetId);
+        if (!asset?.publicUrl) return;
+        this._appendHtml(`<img src="${asset.publicUrl}" alt="${asset.name || ''}" style="max-width:100%;display:block;" />`);
+        this.handleInsertAssetClose();
     }
 
     // ── Insert: Global Tag ────────────────────────────────────────────────────
@@ -1928,6 +2094,7 @@ Generate the complete HTML template now.`;
 
     _closeAllInsertPanels() {
         this.showInsertImage = false;
+        this.showInsertAsset = false;
         this.showInsertQuery = false;
         this.showInsertMerge = false;
         this.showInsertCta = false;
@@ -1952,12 +2119,16 @@ Generate the complete HTML template now.`;
 
     // Templates created by API/migration have no htmlMode flag: fall back to the first plain Body component
     // that carries HTML, so the builder is not empty and saving updates it instead of duplicating content.
-    _findHtmlSource(components) {
+    // Header/Footer zones are new — they only ever look for the flagged component, never that legacy fallback.
+    _findHtmlSource(components, region) {
         const list = components || [];
-        const flagged = list.find(c => this._isHtmlModeComponent(c));
+        const flagged = list.find(c => this._isHtmlModeComponent(c) && (c.region || 'Body') === region);
         if (flagged) return flagged;
-        return list.find(c => c && c.region === 'Body' && c.canvasMode !== true
-            && c.componentType !== 'Related Table' && c.htmlOutput) || null;
+        if (region === 'Body') {
+            return list.find(c => c && c.region === 'Body' && c.canvasMode !== true
+                && c.componentType !== 'Related Table' && c.htmlOutput) || null;
+        }
+        return null;
     }
 
     _isHtmlModeComponent(c) {
@@ -1969,14 +2140,15 @@ Generate the complete HTML template now.`;
     }
 
     _emitHtmlChanged() {
-        const existing = this._findHtmlSource(this._draftTemplate.components);
+        const region = this.activeRegion;
+        const existing = this._findHtmlSource(this._draftTemplate.components, region);
         const otherComps = (this._draftTemplate.components || []).filter(c => c !== existing);
         const htmlComp = {
             id: existing?.id || null,
-            localKey: existing?.localKey || 'html-mode-content',
-            name: 'HTML Content',
+            localKey: existing?.localKey || ('html-mode-content-' + region.toLowerCase()),
+            name: region === 'Body' ? 'HTML Content' : region + ' Content',
             componentType: 'HTML Block',
-            region: 'Body',
+            region,
             displayOrder: 0,
             htmlOutput: this.htmlContent,
             configJson: '{"htmlMode":true}',

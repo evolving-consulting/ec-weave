@@ -3012,6 +3012,26 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       .finally(() => { this.isBrandLoading = false; });
   }
 
+  /** "Edit brand header/footer →" link from the canvas designer's Header/Footer zone. */
+  handleEditBrandFromCanvas(event) {
+    const brandId = event.detail?.brandId;
+    if (!brandId) return;
+    this.sidebarView = 'brands';
+    this.isBrandLoading = true;
+    this.isBrandEditing = true;
+    this.brandActiveTab = 'content';
+    loadBrand({ brandId })
+      .then(brand => {
+        this.draftBrand = { ...emptyBrand(), ...brand };
+        this.brandHeaderEditorMode = brand.headerEditorMode || 'Visual';
+        this.brandFooterEditorMode = brand.footerEditorMode || 'Visual';
+        return getBrandFiles({ brandId });
+      })
+      .then(files => { this.brandImages = this._mapBrandFiles(files); })
+      .catch(err => { this.showToast('Error', this.extractError(err), 'error'); this.isBrandEditing = false; })
+      .finally(() => { this.isBrandLoading = false; });
+  }
+
   handleBackToBrandLibrary() {
     this.isBrandEditing = false;
     this.draftBrand = emptyBrand();

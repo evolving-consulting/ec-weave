@@ -1,6 +1,45 @@
 <template>
   <div class="canvas-designer">
 
+    <!-- Region zone selector -->
+    <div class="canvas-toolbar region-toolbar">
+      <div class="mode-tabs">
+        <button class={regionTabClassBody} data-region="Body" onclick={handleRegionChange}>Body</button>
+        <button class={regionTabClassHeader} data-region="Header" onclick={handleRegionChange}>Header</button>
+        <button class={regionTabClassFooter} data-region="Footer" onclick={handleRegionChange}>Footer</button>
+      </div>
+    </div>
+
+    <!-- Brand preview (Header/Footer zones only) -->
+    <template if:true={isFurnitureRegion}>
+      <div class="brand-preview-strip-controls">
+        <template if:true={hasBrandPreviewOptions}>
+          <lightning-combobox
+            label="Preview as brand"
+            variant="label-hidden"
+            value={previewAsBrandId}
+            options={brandPreviewOptions}
+            placeholder="Preview as brand…"
+            onchange={handlePreviewAsBrandChange}
+          ></lightning-combobox>
+        </template>
+        <template if:true={hasBrandPreviewSelected}>
+          <button class="btn-link" onclick={handleEditBrandHeaderFooter}>Edit brand header/footer &rsaquo;</button>
+        </template>
+      </div>
+      <template if:true={isHeaderRegion}>
+        <template if:true={hasBrandPreview}>
+          <div class="brand-preview-strip">
+            <p class="brand-preview-strip__label">{brandPreviewName} — Brand Header (read-only)</p>
+            <div class="brand-preview-strip__content brand-preview-header" lwc:dom="manual"></div>
+          </div>
+        </template>
+        <template if:false={hasBrandPreview}>
+          <p class="field-hint brand-preview-empty">No brand header configured for this preview.</p>
+        </template>
+      </template>
+    </template>
+
     <!-- Mode toggle + AI button -->
     <div class="canvas-toolbar">
       <div class="mode-tabs">
@@ -29,6 +68,9 @@
         <span class="insert-toolbar-label">INSERT</span>
         <button class={insertBtnClassImage} onclick={handleInsertImageToggle}>
           ⛶&nbsp;Image
+        </button>
+        <button class={insertBtnClassAsset} onclick={handleInsertAssetToggle}>
+          &#128247;&nbsp;Asset
         </button>
         <button class={insertBtnClassMerge} onclick={handleInsertMergeToggle}>
           𖦥&nbsp;Merge Tag
@@ -178,6 +220,35 @@
                 <button class="btn-cancel" onclick={handleInsertImageClose}>Cancel</button>
                 <button class="btn-primary" onclick={handleInsertImageConfirm} disabled={noInsertImageUrl}>Insert</button>
               </div>
+            </template>
+          </template>
+        </div>
+      </template>
+
+      <!-- Insert: Asset Library -->
+      <template if:true={showInsertAsset}>
+        <div class="insert-panel">
+          <div class="insert-panel-header">
+            <span class="insert-panel-title">Insert Asset</span>
+            <button class="edit-panel-close" onclick={handleInsertAssetClose}>&#x2715;</button>
+          </div>
+          <template if:true={isLoadingAssets}>
+            <lightning-spinner alternative-text="Loading assets" size="small"></lightning-spinner>
+          </template>
+          <template if:false={isLoadingAssets}>
+            <template if:true={hasAssetLibraryItems}>
+              <div class="image-file-grid">
+                <template for:each={assetLibraryItems} for:item="asset">
+                  <div key={asset.id} class="image-file-item">
+                    <div class="image-file-icon">⛶</div>
+                    <span class="image-file-name">{asset.name}</span>
+                    <button class="btn-use-image" data-id={asset.id} onclick={handleSelectAsset}>Use</button>
+                  </div>
+                </template>
+              </div>
+            </template>
+            <template if:false={hasAssetLibraryItems}>
+              <p class="no-images-text">No assets in the library yet. Add one from the Assets sidebar item.</p>
             </template>
           </template>
         </div>
@@ -406,12 +477,29 @@
         </div>
       </template>
 
-      <!-- Rich text editor -->
-      <c-weave-rich-text-editor
-        value={htmlContent}
-        placeholder="Start building your template here…"
-        onchange={handleRichTextChange}
-      ></c-weave-rich-text-editor>
+      <!-- Rich text editor — one instance per region, so switching zones always mounts a
+           fresh editor instead of risking stale DOM content from the previous region. -->
+      <template if:true={isBodyRegion}>
+        <c-weave-rich-text-editor
+          value={htmlContent}
+          placeholder="Start building your template here…"
+          onchange={handleRichTextChange}
+        ></c-weave-rich-text-editor>
+      </template>
+      <template if:true={isHeaderRegion}>
+        <c-weave-rich-text-editor
+          value={htmlContent}
+          placeholder="Add content that repeats as the pinned page header…"
+          onchange={handleRichTextChange}
+        ></c-weave-rich-text-editor>
+      </template>
+      <template if:true={isFooterRegion}>
+        <c-weave-rich-text-editor
+          value={htmlContent}
+          placeholder="Add content that repeats as the pinned page footer…"
+          onchange={handleRichTextChange}
+        ></c-weave-rich-text-editor>
+      </template>
 
     </template>
 
@@ -426,6 +514,19 @@
           class="html-textarea-tall"
         ></lightning-textarea>
       </div>
+    </template>
+
+    <!-- Brand footer preview, below the editable canvas -->
+    <template if:true={isFooterRegion}>
+      <template if:true={hasBrandPreview}>
+        <div class="brand-preview-strip">
+          <p class="brand-preview-strip__label">{brandPreviewName} — Brand Footer (read-only)</p>
+          <div class="brand-preview-strip__content brand-preview-footer" lwc:dom="manual"></div>
+        </div>
+      </template>
+      <template if:false={hasBrandPreview}>
+        <p class="field-hint brand-preview-empty">No brand footer configured for this preview.</p>
+      </template>
     </template>
 
     <!-- Generate with AI Modal -->

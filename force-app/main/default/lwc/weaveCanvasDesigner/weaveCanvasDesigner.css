@@ -1962,3 +1962,41 @@ lightning-input-rich-text {
   font-size: 11px;
   color: var(--weave-ink-2, #33445a);
 }
+
+/* ── Region zone selector + brand preview ──────────────────────────────── */
+.region-toolbar {
+  margin-bottom: 8px;
+}
+.brand-preview-strip-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.brand-preview-strip-controls lightning-combobox {
+  min-width: 220px;
+}
+.brand-preview-strip {
+  border: 1px dashed var(--weave-line, #d9dedf);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  background: var(--weave-paper-2, #e6e9ea);
+}
+.brand-preview-strip__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--weave-muted, #5b6270);
+  margin: 0 0 8px;
+}
+.brand-preview-strip__content {
+  background: var(--weave-card, #fbfcfc);
+  border-radius: 6px;
+  padding: 8px;
+  pointer-events: none;
+}
+.brand-preview-empty {
+  margin-bottom: 12px;
+}
