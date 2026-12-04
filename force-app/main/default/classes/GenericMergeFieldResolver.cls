@@ -28,6 +28,7 @@ public with sharing class GenericMergeFieldResolver {
     public Map<String, String> sectionHtmlByKey;
     public Boolean escapeHtml;
     public Boolean renderHtmlFormattedFields;
+    public Boolean showCurrencySymbol;
 
     public MergeContext() {
       this.aliasRecords = new Map<String, SObject>();
@@ -35,6 +36,7 @@ public with sharing class GenericMergeFieldResolver {
       this.sectionHtmlByKey = new Map<String, String>();
       this.escapeHtml = true;
       this.renderHtmlFormattedFields = false;
+      this.showCurrencySymbol = true;
     }
   }
 
@@ -166,7 +168,8 @@ public with sharing class GenericMergeFieldResolver {
       String resolvedValue = formatValue(
         resolvedMergeValue.value,
         resolvedMergeValue.fieldDescribe,
-        resolvedMergeValue.currencyIsoCode
+        resolvedMergeValue.currencyIsoCode,
+        safeContext.showCurrencySymbol
       );
       resolvedValue = prepareResolvedValueForOutput(
         resolvedValue,
@@ -362,13 +365,22 @@ public with sharing class GenericMergeFieldResolver {
   }
 
   public static String formatValue(Object value, String displayStyle) {
-    return formatValue(value, displayStyle, null);
+    return formatValue(value, displayStyle, null, true);
   }
 
   public static String formatValue(
     Object value,
     String displayStyle,
     String currencyIsoCode
+  ) {
+    return formatValue(value, displayStyle, currencyIsoCode, true);
+  }
+
+  public static String formatValue(
+    Object value,
+    String displayStyle,
+    String currencyIsoCode,
+    Boolean showCurrencySymbol
   ) {
     if (value == null) {
       return '';
@@ -380,7 +392,7 @@ public with sharing class GenericMergeFieldResolver {
     String formattedValue;
 
     if (normalizedStyle == 'Currency') {
-      formattedValue = formatCurrency(value, currencyIsoCode);
+      formattedValue = formatCurrency(value, currencyIsoCode, showCurrencySymbol != false);
     } else if (normalizedStyle == 'Percent') {
       formattedValue = formatPercent(value);
     } else if (normalizedStyle == 'Date') {
@@ -509,7 +521,8 @@ public with sharing class GenericMergeFieldResolver {
   private static String formatValue(
     Object value,
     Schema.DescribeFieldResult fieldDescribe,
-    String currencyIsoCode
+    String currencyIsoCode,
+    Boolean showCurrencySymbol
   ) {
     if (value == null) {
       return '';
@@ -526,7 +539,7 @@ public with sharing class GenericMergeFieldResolver {
       return formatDateTime(value);
     }
     if (fieldType == Schema.DisplayType.Currency) {
-      return formatCurrency(value, currencyIsoCode);
+      return formatCurrency(value, currencyIsoCode, showCurrencySymbol != false);
     }
     if (fieldType == Schema.DisplayType.Percent) {
       return formatPercent(value);
@@ -547,12 +560,13 @@ public with sharing class GenericMergeFieldResolver {
     return String.valueOf(value);
   }
 
-  private static String formatCurrency(Object value, String currencyIsoCode) {
+  private static String formatCurrency(Object value, String currencyIsoCode, Boolean showCurrencySymbol) {
     Decimal decimalValue = toDecimal(value);
     if (decimalValue == null) {
       return String.valueOf(value);
     }
-    return currencySymbol(currencyIsoCode) + formatDecimalWithScale(decimalValue, 2);
+    String prefix = showCurrencySymbol == false ? '' : currencySymbol(currencyIsoCode);
+    return prefix + formatDecimalWithScale(decimalValue, 2);
   }
 
   /** Symbol for a known ISO code, "<ISO> " for an unknown one, or the org's own currency when blank. */
@@ -755,6 +769,9 @@ public with sharing class GenericMergeFieldResolver {
     }
     if (safeContext.renderHtmlFormattedFields == null) {
       safeContext.renderHtmlFormattedFields = false;
+    }
+    if (safeContext.showCurrencySymbol == null) {
+      safeContext.showCurrencySymbol = true;
     }
     return safeContext;
   }

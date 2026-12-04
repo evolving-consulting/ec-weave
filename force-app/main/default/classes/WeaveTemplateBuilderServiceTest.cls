@@ -69,6 +69,33 @@ private class WeaveTemplateBuilderServiceTest {
     }
 
     @IsTest
+    static void saveTemplate_roundTripsShowCurrencySymbol() {
+        User u = WeaveTestHelper.getTestUser();
+        WeaveTemplateSecurityService.enableManagementForTest();
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto = new WeaveBuilderDTOs.WeaveBuilderTemplateDTO();
+        dto.name = 'Currency Symbol Template';
+        dto.parentObjectApiName = 'Account';
+        dto.status = 'Draft';
+        dto.showCurrencySymbol = false;
+
+        Test.startTest();
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO saved;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveTemplate(dto);
+        }
+        Test.stopTest();
+
+        System.assertEquals(false, saved.showCurrencySymbol, 'Show Currency Symbol round-trips as false.');
+
+        saved.showCurrencySymbol = true;
+        WeaveBuilderDTOs.WeaveBuilderTemplateDTO reSaved;
+        System.runAs(u) {
+            reSaved = WeaveTemplateBuilderService.saveTemplate(saved);
+        }
+        System.assertEquals(true, reSaved.showCurrencySymbol, 'Show Currency Symbol round-trips back to true.');
+    }
+
+    @IsTest
     static void saveTemplate_createsConfig() {
         User u = WeaveTestHelper.getTestUser();
         WeaveTemplateSecurityService.enableManagementForTest();

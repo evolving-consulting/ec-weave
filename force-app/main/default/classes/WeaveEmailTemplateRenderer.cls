@@ -11,6 +11,10 @@ public with sharing class WeaveEmailTemplateRenderer {
         Image_API_Name__c. Transaction-scoped; set per render call (like activeBrand). */
     private static Map<String, String> activeImageGalleries;
 
+    /** Whether currency merge fields show their symbol for the template being rendered.
+        Transaction-scoped; set per render call (like activeBrand). */
+    private static Boolean showCurrencySymbol = true;
+
     /** Aggregate values for {{Agg.Query.FN.Field}} tags in the component being rendered,
         keyed by aggKey(). Reset per component by beginAggScope(). */
     private static Map<String, Object> aggValues = new Map<String, Object>();
@@ -38,6 +42,7 @@ public with sharing class WeaveEmailTemplateRenderer {
 
         SObject parentRecord = loadParentRecord(template, components, recordId);
 
+        showCurrencySymbol = template.Show_Currency_Symbol__c != false;
         GenericMergeFieldResolver.MergeContext context = buildContext(parentRecord, template.Parent_Object_API_Name__c);
         context.renderHtmlFormattedFields = true;
 
@@ -93,7 +98,7 @@ public with sharing class WeaveEmailTemplateRenderer {
             SELECT Id, Name, Status__c, Parent_Object_API_Name__c, Subject_Template__c, Subject_Variant_B__c,
                 Default_From_Email__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c, Brand__c,
                 Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c,
-                Page_Orientation__c, Canvas_Orientation__c
+                Page_Orientation__c, Canvas_Orientation__c, Show_Currency_Symbol__c
             FROM Weave_Template_Config__c
             WHERE Id = :templateId
             WITH USER_MODE
@@ -112,7 +117,7 @@ public with sharing class WeaveEmailTemplateRenderer {
             SELECT Id, Name, Status__c, Parent_Object_API_Name__c, Subject_Template__c, Subject_Variant_B__c,
                 Default_From_Email__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c, Brand__c,
                 Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c,
-                Page_Orientation__c, Canvas_Orientation__c
+                Page_Orientation__c, Canvas_Orientation__c, Show_Currency_Symbol__c
             FROM Weave_Template_Config__c
             WHERE Id = :templateId
             WITH USER_MODE
@@ -434,6 +439,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         context.aliasValues = loadStandardMergeAliasValues(parentRecord);
         context.escapeHtml = false;
         context.renderHtmlFormattedFields = true;
+        context.showCurrencySymbol = showCurrencySymbol;
         return context;
     }
 
@@ -681,7 +687,7 @@ public with sharing class WeaveEmailTemplateRenderer {
                 if (val != null) {
                     out += (style == 'Count')
                         ? String.valueOf(val)
-                        : GenericMergeFieldResolver.formatValue(val, style, currencies.get(key));
+                        : GenericMergeFieldResolver.formatValue(val, style, currencies.get(key), showCurrencySymbol);
                 }
             }
             last = m.end();
@@ -716,7 +722,7 @@ public with sharing class WeaveEmailTemplateRenderer {
                 if (val != null) {
                     out += (style == 'Count')
                         ? String.valueOf(val)
-                        : GenericMergeFieldResolver.formatValue(val, style, aggCurrencies.get(key));
+                        : GenericMergeFieldResolver.formatValue(val, style, aggCurrencies.get(key), showCurrencySymbol);
                 }
             }
             last = m.end();
@@ -1656,6 +1662,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         List<Weave_Template_Query__c> queries = loadQueries(templateId);
 
         SObject parentRecord = loadParentRecord(template, components, recordId);
+        showCurrencySymbol = template.Show_Currency_Symbol__c != false;
         GenericMergeFieldResolver.MergeContext context = buildContext(parentRecord, template.Parent_Object_API_Name__c);
         context.renderHtmlFormattedFields = true;
 

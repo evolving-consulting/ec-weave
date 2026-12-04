@@ -828,6 +828,11 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
+        <field>Weave_Template_Config__c.Show_Currency_Symbol__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Weave_Template_Config__c.Store_Email_History__c</field>
         <readable>true</readable>
     </fieldPermissions>

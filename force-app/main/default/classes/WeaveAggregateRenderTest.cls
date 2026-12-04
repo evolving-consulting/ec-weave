@@ -7,18 +7,23 @@ private class WeaveAggregateRenderTest {
 
     // {{Section.opps}} repeats the <tr> that follows it; the <tfoot> tags are totals
     // computed over exactly those rows.
-    private static final String TABLE_HTML =
-        '<table><tbody>{{Section.opps}}<tr><td>{{Name}}</td><td>{{Amount}}</td></tr></tbody>' +
-        '<tfoot><tr><td>SUM={{Agg.opps.SUM.Amount}}</td>' +
-        '<td>AVG={{Agg.opps.AVG.Amount}}</td>' +
-        '<td>MIN={{Agg.opps.MIN.Amount}}</td>' +
-        '<td>MAX={{Agg.opps.MAX.Amount}}</td>' +
-        '<td>CNTF={{Agg.opps.COUNT.Amount}}</td>' +
-        '<td>CNT={{Agg.opps.COUNT}}</td>' +
-        '<td>DMIN={{Agg.opps.MIN.CloseDate}}</td>' +
-        '<td>BAD={{Agg.opps.BOGUS.Amount}}</td>' +
-        '<td>NOQ={{Agg.nope.SUM.Amount}}</td>' +
-        '<td>NOF={{Agg.opps.SUM.Not_A_Field__c}}</td></tr></tfoot></table>';
+    private static final String TABLE_HTML = tableHtml('opps');
+
+    // Query_API_Name__c is globally unique, so a second template under test needs its own
+    // query name — this rebuilds the same markup against whatever name is passed in.
+    private static String tableHtml(String queryApiName) {
+        return '<table><tbody>{{Section.' + queryApiName + '}}<tr><td>{{Name}}</td><td>{{Amount}}</td></tr></tbody>' +
+            '<tfoot><tr><td>SUM={{Agg.' + queryApiName + '.SUM.Amount}}</td>' +
+            '<td>AVG={{Agg.' + queryApiName + '.AVG.Amount}}</td>' +
+            '<td>MIN={{Agg.' + queryApiName + '.MIN.Amount}}</td>' +
+            '<td>MAX={{Agg.' + queryApiName + '.MAX.Amount}}</td>' +
+            '<td>CNTF={{Agg.' + queryApiName + '.COUNT.Amount}}</td>' +
+            '<td>CNT={{Agg.' + queryApiName + '.COUNT}}</td>' +
+            '<td>DMIN={{Agg.' + queryApiName + '.MIN.CloseDate}}</td>' +
+            '<td>BAD={{Agg.' + queryApiName + '.BOGUS.Amount}}</td>' +
+            '<td>NOQ={{Agg.nope.SUM.Amount}}</td>' +
+            '<td>NOF={{Agg.' + queryApiName + '.SUM.Not_A_Field__c}}</td></tr></tfoot></table>';
+    }
 
     @TestSetup
     static void makeData() {
@@ -42,23 +47,38 @@ private class WeaveAggregateRenderTest {
                 Name = 'Agg Template', Status__c = 'Active',
                 Parent_Object_API_Name__c = 'Account', Subject_Template__c = 'Totals for {{Parent.Name}}'
             );
-            insert t;
-
-            insert new Weave_Template_Query__c(
-                Weave_Template_Config__c = t.Id, Query_API_Name__c = 'opps',
-                SOQL_Query__c = 'SELECT Id, Name, Amount, CloseDate FROM Opportunity ORDER BY Name',
-                Parent_Lookup_Field__c = 'AccountId'
+            Weave_Template_Config__c noSymbolTemplate = new Weave_Template_Config__c(
+                Name = 'Agg Template No Symbol', Status__c = 'Active',
+                Parent_Object_API_Name__c = 'Account', Subject_Template__c = 'Totals for {{Parent.Name}}',
+                Show_Currency_Symbol__c = false
             );
+            insert new List<Weave_Template_Config__c>{ t, noSymbolTemplate };
 
-            insert new Weave_Template_Component__c(
-                Weave_Template_Config__c = t.Id, Region__c = 'Body', Display_Order__c = 1,
-                Component_Type__c = 'HTML Block', HTML_Output__c = TABLE_HTML
-            );
+            Map<Id, String> queryApiNameByTemplateId = new Map<Id, String>{
+                t.Id => 'opps', noSymbolTemplate.Id => 'opps2'
+            };
+            for (Id templateId : queryApiNameByTemplateId.keySet()) {
+                String queryApiName = queryApiNameByTemplateId.get(templateId);
+                insert new Weave_Template_Query__c(
+                    Weave_Template_Config__c = templateId, Query_API_Name__c = queryApiName,
+                    SOQL_Query__c = 'SELECT Id, Name, Amount, CloseDate FROM Opportunity ORDER BY Name',
+                    Parent_Lookup_Field__c = 'AccountId'
+                );
+
+                insert new Weave_Template_Component__c(
+                    Weave_Template_Config__c = templateId, Region__c = 'Body', Display_Order__c = 1,
+                    Component_Type__c = 'HTML Block', HTML_Output__c = tableHtml(queryApiName)
+                );
+            }
         }
     }
 
     private static Id templateId() {
         return [SELECT Id FROM Weave_Template_Config__c WHERE Name = 'Agg Template' LIMIT 1].Id;
+    }
+
+    private static Id noSymbolTemplateId() {
+        return [SELECT Id FROM Weave_Template_Config__c WHERE Name = 'Agg Template No Symbol' LIMIT 1].Id;
     }
 
     private static Id accountId(String name) {
@@ -86,6 +106,25 @@ private class WeaveAggregateRenderTest {
             // All three rows still rendered
             Assert.isTrue(html.contains('Opp A') && html.contains('Opp B') && html.contains('Opp C'),
                 'All child rows should still render: ' + html);
+        }
+    }
+
+    @IsTest
+    static void showCurrencySymbolFalseOmitsSymbolFromAggregatesAndRows() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            Test.startTest();
+            WeaveEmailTemplateRenderer.RenderedEmailDTO rendered =
+                WeaveEmailTemplateRenderer.renderEmail(noSymbolTemplateId(), accountId(ACCT_NAME));
+            Test.stopTest();
+
+            String html = rendered.htmlBody;
+            // The number immediately follows "=" with no symbol/ISO prefix in between.
+            Assert.isTrue(html.contains('SUM=350.50'), 'SUM should have no currency symbol: ' + html);
+            Assert.isTrue(html.contains('AVG=175.25'), 'AVG should have no currency symbol: ' + html);
+            Assert.isTrue(html.contains('MIN=100.00'), 'MIN should have no currency symbol: ' + html);
+            Assert.isTrue(html.contains('MAX=250.50'), 'MAX should have no currency symbol: ' + html);
+            // Row-level Amount field also loses its symbol.
+            Assert.isTrue(html.contains('<td>100.00</td>'), 'Row amount should have no currency symbol: ' + html);
         }
     }
 

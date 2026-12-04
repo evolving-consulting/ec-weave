@@ -214,7 +214,7 @@ function emptyTemplate() {
   return {
     id: null, name: '', apiName: '', status: 'Draft',
     parentObjectApiName: '', defaultFromEmail: '', replyTo: '', description: '',
-    allowUserEditBeforeSend: true, storeEmailHistory: true,
+    allowUserEditBeforeSend: true, storeEmailHistory: true, showCurrencySymbol: true,
     subjectTemplate: '', subjectVariantB: '',
     brandId: null, brandName: null,
     queries: [], components: [], recipients: [], actions: [],
