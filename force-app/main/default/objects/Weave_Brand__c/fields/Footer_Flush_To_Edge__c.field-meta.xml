@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Footer_Flush_To_Edge__c</fullName>
+    <defaultValue>true</defaultValue>
+    <label>Footer Flush to Edge</label>
+    <inlineHelpText>When checked, the pinned PDF footer renders with no inherited margin/padding so it can sit flush with the true page edge. Uncheck if this brand's Footer_HTML__c already includes intentional spacing.</inlineHelpText>
+    <type>Checkbox</type>
+</CustomField>
