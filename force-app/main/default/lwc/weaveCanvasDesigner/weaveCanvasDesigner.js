@@ -38,25 +38,38 @@ function buildMergeColumns(fields) {
 }
 
 const NO_GROUP = '';
+const MAX_GROUP_LEVELS = 3;
 
-/**
- * Builds the group-header <tr> the renderer repeats once per distinct value of
- * group.field. With showName off no header is emitted — the marker attribute goes on the
- * data row instead, so the rows are still grouped but the value is not printed.
- */
-function buildGroupHeaderHtml(group, colCount) {
-    if (!group || !group.field || !group.showName) return '';
-    return `<tr data-weave-group="${group.field}">` +
-           `<td colspan="${colCount}" style="background:#f2f4f4;padding:8px;` +
-           `border-bottom:1px solid #d9dedf;font-family:Arial,sans-serif;font-size:13px;` +
-           `font-weight:700;color:#0f1d2e;">{{${group.field}}}</td></tr>`;
+/** A fresh, empty group level row for the repeatable "Group Rows" list. */
+function newGroupLevel() {
+    return { field: '', showName: true, subtotal: false };
+}
+
+/** Group levels with a chosen field, in outer→inner order. */
+function activeGroupLevels(groups) {
+    return (groups || []).filter(g => g && g.field);
 }
 
 /**
- * Builds the per-group subtotal <tr>: the same per-column functions as the grand total,
- * but scoped to each group's own rows. Returns '' when nothing is aggregated.
+ * Builds the header <tr> for one nesting level, tagged with its 1-based level so the
+ * renderer can line it up with the matching field in the data row's field list. With
+ * showName off, no header row is emitted at all for that level — the level still groups
+ * the rows (its field lives in the data row's own marker), it just prints no heading.
+ * A heading row also keeps itself from orphaning alone at the bottom of a PDF page.
  */
-function buildGroupSubtotalHtml(queryApiName, cols, group) {
+function buildGroupHeaderHtml(group, level, colCount) {
+    if (!group || !group.field || !group.showName) return '';
+    return `<tr data-weave-group-level="${level}">` +
+           `<td colspan="${colCount}" style="background:#f2f4f4;padding:8px;` +
+           `border-bottom:1px solid #d9dedf;font-family:Arial,sans-serif;font-size:13px;` +
+           `font-weight:700;color:#0f1d2e;page-break-after:avoid;">{{${group.field}}}</td></tr>`;
+}
+
+/**
+ * Builds the subtotal <tr> for one nesting level: the same per-column functions as the
+ * grand total, but scoped to that level's own rows. Returns '' when nothing is aggregated.
+ */
+function buildGroupSubtotalHtml(queryApiName, cols, group, level) {
     if (!group || !group.field || !group.subtotal) return '';
     if (!cols.some(c => c.agg && c.agg !== 'none')) return '';
     const cells = cols
@@ -69,16 +82,19 @@ function buildGroupSubtotalHtml(queryApiName, cols, group) {
                    `color:#33445a;">${tag}</td>`;
         })
         .join('');
-    return `<tr data-weave-group-total>${cells}</tr>`;
+    return `<tr data-weave-group-total data-weave-group-level="${level}">${cells}</tr>`;
 }
 
 /**
  * Builds the markup the renderer expects for a related-list table: a {{Section.X}} tag
  * immediately followed by the <tr> row template it repeats, plus a <tfoot> totals row
- * carrying {{Agg.X.FN.Field}} tags for any column with an aggregate selected. When a
- * group field is set, a <tr data-weave-group="Field"> header row sits between the two.
+ * carrying {{Agg.X.FN.Field}} tags for any column with an aggregate selected. One or more
+ * group levels add header <tr>s (outer→inner, before the data row) and subtotal <tr>s
+ * (inner→outer, after it) around that data row; the data row itself carries the full,
+ * ordered field list so the renderer always knows every level even when a level's own
+ * heading is hidden.
  */
-function buildSectionTableHtml(queryApiName, cols, group) {
+function buildSectionTableHtml(queryApiName, cols, groups) {
     const th = cols
         .map(c => `<th style="border-bottom:2px solid #d9dedf;padding:8px;text-align:left;` +
                   `font-family:Arial,sans-serif;font-size:12px;color:#5b6270;">` +
@@ -90,10 +106,16 @@ function buildSectionTableHtml(queryApiName, cols, group) {
                   `{{${c.field}}}</td>`)
         .join('');
 
-    const groupField = group && group.field ? group.field : NO_GROUP;
-    const groupHeader = buildGroupHeaderHtml(group, cols.length);
-    // Grouping with the name hidden: the marker rides on the data row itself.
-    const rowAttr = groupField && !groupHeader ? ` data-weave-group="${groupField}"` : '';
+    const levels = activeGroupLevels(groups);
+    const rowAttr = levels.length
+        ? ` data-weave-group="${levels.map(g => g.field).join('|')}"`
+        : '';
+    const headers = levels.map((g, i) => buildGroupHeaderHtml(g, i + 1, cols.length)).join('');
+    // Innermost subtotal closes first, then each level out — nested-brace order.
+    const subtotals = levels
+        .map((g, i) => buildGroupSubtotalHtml(queryApiName, cols, g, i + 1))
+        .reverse()
+        .join('');
 
     let tfoot = '';
     if (cols.some(c => c.agg && c.agg !== 'none')) {
@@ -112,14 +134,14 @@ function buildSectionTableHtml(queryApiName, cols, group) {
 
     return `<table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:16px 0;">` +
            `<thead><tr>${th}</tr></thead>` +
-           `<tbody>{{Section.${queryApiName}}}${groupHeader}<tr${rowAttr}>${td}</tr>` +
-           `${buildGroupSubtotalHtml(queryApiName, cols, group)}</tbody>` +
+           `<tbody>{{Section.${queryApiName}}}${headers}<tr${rowAttr}>${td}</tr>` +
+           `${subtotals}</tbody>` +
            `${tfoot}</table>`;
 }
 
-/** True when the config asks for subtotals but no column has a total to subtotal. */
-function wantsSubtotalWithoutTotals(groupField, subtotal, cols) {
-    return Boolean(groupField) && Boolean(subtotal)
+/** True when any group level asks for subtotals but no column has a total to subtotal. */
+function wantsSubtotalWithoutTotals(groups, cols) {
+    return activeGroupLevels(groups).some(g => g.subtotal)
         && !(cols || []).some(c => c.agg && c.agg !== 'none');
 }
 
@@ -127,16 +149,21 @@ function wantsSubtotalWithoutTotals(groupField, subtotal, cols) {
 function withSubtotalWarning(qc) {
     return {
         ...qc,
-        showSubtotalNoTotalsWarning: wantsSubtotalWithoutTotals(
-            qc.groupField, qc.groupSubtotal, qc.columns
-        )
+        showSubtotalNoTotalsWarning: wantsSubtotalWithoutTotals(qc.groups, qc.columns)
     };
 }
 
-/** "No grouping" plus every field the query actually selects. */
-function buildGroupFieldOptions(cols) {
+/** "No grouping" plus every field the query selects, minus fields other levels already use. */
+function buildGroupFieldOptions(cols, groups, levelIndex) {
+    const usedElsewhere = new Set(
+        (groups || [])
+            .filter((g, i) => i !== levelIndex && g && g.field)
+            .map(g => g.field)
+    );
     return [{ label: 'No grouping', value: NO_GROUP }].concat(
-        (cols || []).map(c => ({ label: c.field, value: c.field }))
+        (cols || [])
+            .filter(c => !usedElsewhere.has(c.field))
+            .map(c => ({ label: c.field, value: c.field }))
     );
 }
 
@@ -206,9 +233,7 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @track selectedMergeQueryId = '';
     @track mergeAsTable = false;
     @track mergeColumns = [];
-    @track mergeGroupField = '';
-    @track mergeGroupShowName = true;
-    @track mergeGroupSubtotal = false;
+    @track mergeGroupLevels = [];
 
     // AI Modal
     @track showAiModal = false;
@@ -269,13 +294,37 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get hasTemplateImages() { return this.templateImages.length > 0; }
     get hasMergeColumns() { return this.mergeColumns.length > 0; }
     get aggOptions() { return AGG_OPTIONS; }
-    get noMergeGroupField() { return !this.mergeGroupField; }
-    get mergeGroupFieldOptions() { return buildGroupFieldOptions(this.mergeColumns); }
-    get showSubtotalNoTotalsWarning() {
-        return wantsSubtotalWithoutTotals(
-            this.mergeGroupField, this.mergeGroupSubtotal, this.mergeColumns
-        );
+    get mergeGroupLevelRows() {
+        return this.mergeGroupLevels.map((g, i) => ({
+            ...g,
+            idx: i,
+            noField: !g.field,
+            fieldOptions: buildGroupFieldOptions(this.mergeColumns, this.mergeGroupLevels, i)
+        }));
     }
+    get canAddMergeGroupLevel() {
+        return this.mergeGroupLevels.length < MAX_GROUP_LEVELS
+            && this.mergeGroupLevels.length < this.mergeColumns.length;
+    }
+    get showSubtotalNoTotalsWarning() {
+        return wantsSubtotalWithoutTotals(this.mergeGroupLevels, this.mergeColumns);
+    }
+    /** aiQueryConfigs enriched with per-level field options for the repeatable group-level list. */
+    get aiQueryConfigsView() {
+        return this.aiQueryConfigs.map(qc => ({
+            ...qc,
+            groupLevelRows: (qc.groups || []).map((g, i) => ({
+                ...g,
+                idx: i,
+                qid: qc.queryId,
+                noField: !g.field,
+                fieldOptions: buildGroupFieldOptions(qc.columns, qc.groups, i)
+            })),
+            canAddGroupLevel: (qc.groups || []).length < MAX_GROUP_LEVELS
+                && (qc.groups || []).length < qc.columns.length
+        }));
+    }
+
     get hasAiCtas() { return this.aiCtas.length > 0; }
     get hasAiGalleries() { return this.aiGalleries.length > 0; }
     get hasBrandConfig() {
@@ -474,6 +523,22 @@ export default class WeaveCanvasDesigner extends LightningElement {
 
     get hasQrefConfigs() { return this.qrefConfigs.length > 0; }
 
+    /** qrefConfigs enriched with per-level field options for the repeatable group-level list. */
+    get qrefConfigsView() {
+        return this.qrefConfigs.map(qc => ({
+            ...qc,
+            groupLevelRows: (qc.groups || []).map((g, i) => ({
+                ...g,
+                idx: i,
+                qid: qc.queryId,
+                noField: !g.field,
+                fieldOptions: buildGroupFieldOptions(qc.columns, qc.groups, i)
+            })),
+            canAddGroupLevel: (qc.groups || []).length < MAX_GROUP_LEVELS
+                && (qc.groups || []).length < qc.columns.length
+        }));
+    }
+
     /**
      * Plain-text reference of every query on this template: object, relationship, the
      * stored SOQL, the exact merge tags the renderer expects, and — for child lists — the
@@ -548,35 +613,34 @@ export default class WeaveCanvasDesigner extends LightningElement {
             }
 
             out.push('');
-            if (qc.groupField) {
-                out.push(`  Grouping: by ${qc.groupField}.`);
-                if (qc.groupShowName) {
-                    out.push(`    Heading row: <tr data-weave-group="${qc.groupField}"> with one full-width`);
-                    out.push(`    <td> holding {{${qc.groupField}}}, placed directly after {{Section.${qc.queryId}}}.`);
-                } else {
-                    out.push(`    No heading row \u2014 put data-weave-group="${qc.groupField}" on the repeating <tr> itself.`);
-                }
-                if (qc.groupSubtotal) {
-                    if (aggCols.length) {
-                        out.push('    Per-group subtotals in a <tr data-weave-group-total> row after the data row:');
-                        aggCols.forEach(c => out.push(`      {{GroupAgg.${qc.queryId}.${c.agg}.${c.field}}}`));
-                    } else {
-                        out.push('    Subtotals requested, but no column has a total selected \u2014 pick one above.');
+            const qcLevels = activeGroupLevels(qc.groups);
+            if (qcLevels.length) {
+                out.push(`  Grouping: by ${qcLevels.map(g => g.field).join(' \u2192 ')} (outer to inner).`);
+                out.push(`    The repeating <tr> carries data-weave-group="${qcLevels.map(g => g.field).join('|')}".`);
+                qcLevels.forEach((g, i) => {
+                    const level = i + 1;
+                    out.push(`    Level ${level} (${g.field}): ` + (g.showName
+                        ? `<tr data-weave-group-level="${level}"> heading with {{${g.field}}}.`
+                        : 'no heading row shown.'));
+                    if (g.subtotal) {
+                        if (aggCols.length) {
+                            out.push(`      Subtotal: <tr data-weave-group-total data-weave-group-level="${level}">`);
+                            aggCols.forEach(c => out.push(`        {{GroupAgg.${qc.queryId}.${c.agg}.${c.field}}}`));
+                        } else {
+                            out.push('      Subtotal requested, but no column has a total selected \u2014 pick one above.');
+                        }
                     }
-                }
+                });
             } else {
-                out.push('  Grouping: none. Add data-weave-group="FieldApiName" to the repeating <tr> to group,');
-                out.push('    and <tr data-weave-group-total> with {{GroupAgg.Query.FN.Field}} tags for subtotals.');
+                out.push('  Grouping: none. Add data-weave-group="FieldApiName" (or "FieldA|FieldB" for');
+                out.push('    nested levels) to the repeating <tr>, with <tr data-weave-group-level="N">');
+                out.push('    headings and <tr data-weave-group-total data-weave-group-level="N"> subtotals.');
             }
 
             if (cols.length) {
                 out.push('');
                 out.push('  Ready-to-paste HTML:');
-                out.push(buildSectionTableHtml(qc.queryId, cols, {
-                    field: qc.groupField,
-                    showName: qc.groupShowName,
-                    subtotal: qc.groupSubtotal
-                }));
+                out.push(buildSectionTableHtml(qc.queryId, cols, qc.groups));
             }
         });
 
@@ -633,25 +697,29 @@ export default class WeaveCanvasDesigner extends LightningElement {
                             }
                         }
                     }
-                    if (qc.groupField) {
-                        querySection += `\n  Group the rows by ${qc.groupField}: ` +
-                            (qc.groupShowName
-                                ? `immediately after {{Section.${qc.queryId}}} put ` +
-                                  `<tr data-weave-group="${qc.groupField}"> with a single ` +
-                                  `full-width <td> containing {{${qc.groupField}}}, then the ` +
-                                  'normal data <tr>.'
-                                : `put data-weave-group="${qc.groupField}" on the repeating ` +
-                                  '<tr> itself and emit no heading row.');
+                    const qcLevels = activeGroupLevels(qc.groups);
+                    if (qcLevels.length) {
+                        querySection += `\n  Group the rows by ${qcLevels.map(g => g.field).join(' then ')} ` +
+                            `(outer to inner): put data-weave-group="${qcLevels.map(g => g.field).join('|')}" ` +
+                            'on the repeating <tr> itself.';
                         const subCols = selectedCols.filter(c => c.agg && c.agg !== 'none');
-                        if (qc.groupSubtotal && subCols.length > 0) {
-                            querySection += '\n  After the repeating <tr>, add one ' +
-                                '<tr data-weave-group-total> subtotal row (one <td> per ' +
-                                'column, empty where no subtotal is listed):';
-                            for (const col of subCols) {
-                                const header = col.header && col.header !== col.field
-                                    ? col.header : col.field;
-                                querySection += `\n    - Column "${header}" → ` +
-                                    `{{GroupAgg.${qc.queryId}.${col.agg}.${col.field}}}`;
+                        for (let i = 0; i < qcLevels.length; i++) {
+                            const g = qcLevels[i];
+                            const level = i + 1;
+                            querySection += g.showName
+                                ? `\n  Level ${level} (${g.field}): add <tr data-weave-group-level="${level}"> ` +
+                                  `before the data row with a single full-width <td> containing {{${g.field}}}.`
+                                : `\n  Level ${level} (${g.field}): no heading row.`;
+                            if (g.subtotal && subCols.length > 0) {
+                                querySection += `\n    After the data row, add one <tr data-weave-group-total ` +
+                                    `data-weave-group-level="${level}"> subtotal row (one <td> per column, ` +
+                                    'empty where no subtotal is listed):';
+                                for (const col of subCols) {
+                                    const header = col.header && col.header !== col.field
+                                        ? col.header : col.field;
+                                    querySection += `\n      - Column "${header}" → ` +
+                                        `{{GroupAgg.${qc.queryId}.${col.agg}.${col.field}}}`;
+                                }
                             }
                         }
                     }
@@ -1126,9 +1194,7 @@ Generate the complete HTML template now.`;
             this.selectedMergeQueryId = '';
             this.mergeAsTable = false;
             this.mergeColumns = [];
-            this.mergeGroupField = '';
-            this.mergeGroupShowName = true;
-            this.mergeGroupSubtotal = false;
+            this.mergeGroupLevels = [];
         }
     }
 
@@ -1138,18 +1204,14 @@ Generate the complete HTML template now.`;
         this.selectedMergeQueryId = '';
         this.mergeAsTable = false;
         this.mergeColumns = [];
-        this.mergeGroupField = '';
-        this.mergeGroupShowName = true;
-        this.mergeGroupSubtotal = false;
+        this.mergeGroupLevels = [];
     }
 
     handleMergeQueryChange(event) {
         this.selectedMergeQueryId = event.detail.value;
         this.mergeAsTable = false;
         this.mergeColumns = [];
-        this.mergeGroupField = '';
-        this.mergeGroupShowName = true;
-        this.mergeGroupSubtotal = false;
+        this.mergeGroupLevels = [];
         this.selectedInsertMergeField = '';
         const query = (this._draftTemplate.queries || []).find(
             q => (q.queryApiName || q.name) === this.selectedMergeQueryId
@@ -1183,16 +1245,38 @@ Generate the complete HTML template now.`;
         );
     }
 
+    handleMergeGroupAdd() {
+        if (this.mergeGroupLevels.length >= MAX_GROUP_LEVELS) return;
+        this.mergeGroupLevels = [...this.mergeGroupLevels, newGroupLevel()];
+    }
+
+    handleMergeGroupRemove(event) {
+        const idx = parseInt(event.currentTarget.dataset.idx, 10);
+        this.mergeGroupLevels = this.mergeGroupLevels.filter((g, i) => i !== idx);
+    }
+
     handleMergeGroupFieldChange(event) {
-        this.mergeGroupField = event.detail.value || '';
+        const idx = parseInt(event.currentTarget.dataset.idx, 10);
+        const val = event.detail.value || '';
+        this.mergeGroupLevels = this.mergeGroupLevels.map((g, i) =>
+            (i === idx ? { ...g, field: val } : g)
+        );
     }
 
     handleMergeGroupShowChange(event) {
-        this.mergeGroupShowName = event.target.checked;
+        const idx = parseInt(event.currentTarget.dataset.idx, 10);
+        const checked = event.target.checked;
+        this.mergeGroupLevels = this.mergeGroupLevels.map((g, i) =>
+            (i === idx ? { ...g, showName: checked } : g)
+        );
     }
 
     handleMergeGroupSubtotalChange(event) {
-        this.mergeGroupSubtotal = event.target.checked;
+        const idx = parseInt(event.currentTarget.dataset.idx, 10);
+        const checked = event.target.checked;
+        this.mergeGroupLevels = this.mergeGroupLevels.map((g, i) =>
+            (i === idx ? { ...g, subtotal: checked } : g)
+        );
     }
 
     handleColumnAggChange(event) {
@@ -1224,11 +1308,7 @@ Generate the complete HTML template now.`;
         // Section / table insert
         const selectedCols = this.mergeColumns.filter(c => c.selected);
         if (this.mergeAsTable && selectedCols.length > 0) {
-            this._appendHtml(buildSectionTableHtml(this.selectedMergeQueryId, selectedCols, {
-                field: this.mergeGroupField,
-                showName: this.mergeGroupShowName,
-                subtotal: this.mergeGroupSubtotal
-            }));
+            this._appendHtml(buildSectionTableHtml(this.selectedMergeQueryId, selectedCols, this.mergeGroupLevels));
         } else {
             this._appendHtml(`{{Section.${this.selectedMergeQueryId}}}`);
         }
@@ -1311,12 +1391,8 @@ Generate the complete HTML template now.`;
                     asTable: false,
                     canBeTable: q.relationshipType === 'down',
                     columns: buildMergeColumns(fields),
-                    groupField: NO_GROUP,
-                    groupShowName: true,
-                    groupSubtotal: false,
-                    showSubtotalNoTotalsWarning: false,
-                    noGroupField: true,
-                    groupFieldOptions: buildGroupFieldOptions(buildMergeColumns(fields))
+                    groups: [],
+                    showSubtotalNoTotalsWarning: false
                 };
             });
 
@@ -1407,32 +1483,49 @@ Generate the complete HTML template now.`;
         });
     }
 
-    handleAiGroupFieldChange(event) {
-        const qid = event.target.dataset.qid;
-        const val = event.detail.value || NO_GROUP;
+    /** Applies mutator to one group level of the aiQueryConfigs entry matching the event's data-qid/data-idx. */
+    _mutateAiGroupLevel(event, mutator) {
+        const qid = event.currentTarget.dataset.qid;
+        const idx = parseInt(event.currentTarget.dataset.idx, 10);
         this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
-            return qc.queryId === qid
-                ? withSubtotalWarning({ ...qc, groupField: val, noGroupField: !val })
-                : qc;
+            if (qc.queryId !== qid) return qc;
+            return withSubtotalWarning({
+                ...qc,
+                groups: qc.groups.map((g, i) => (i === idx ? mutator(g) : g))
+            });
         });
+    }
+
+    handleAiGroupAdd(event) {
+        const qid = event.currentTarget.dataset.qid;
+        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
+            if (qc.queryId !== qid || qc.groups.length >= MAX_GROUP_LEVELS) return qc;
+            return { ...qc, groups: [...qc.groups, newGroupLevel()] };
+        });
+    }
+
+    handleAiGroupRemove(event) {
+        const qid = event.currentTarget.dataset.qid;
+        const idx = parseInt(event.currentTarget.dataset.idx, 10);
+        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
+            if (qc.queryId !== qid) return qc;
+            return withSubtotalWarning({ ...qc, groups: qc.groups.filter((g, i) => i !== idx) });
+        });
+    }
+
+    handleAiGroupFieldChange(event) {
+        const val = event.detail.value || NO_GROUP;
+        this._mutateAiGroupLevel(event, g => ({ ...g, field: val }));
     }
 
     handleAiGroupShowChange(event) {
-        const qid = event.target.dataset.qid;
         const checked = event.target.checked;
-        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
-            return qc.queryId === qid ? { ...qc, groupShowName: checked } : qc;
-        });
+        this._mutateAiGroupLevel(event, g => ({ ...g, showName: checked }));
     }
 
     handleAiGroupSubtotalChange(event) {
-        const qid = event.target.dataset.qid;
         const checked = event.target.checked;
-        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
-            return qc.queryId === qid
-                ? withSubtotalWarning({ ...qc, groupSubtotal: checked })
-                : qc;
-        });
+        this._mutateAiGroupLevel(event, g => ({ ...g, subtotal: checked }));
     }
 
     handleAiColMove(event) {
@@ -1563,11 +1656,7 @@ Generate the complete HTML template now.`;
                     : 'No fields found in this query\u2019s SELECT clause.',
                 fields,
                 columns,
-                groupField: NO_GROUP,
-                groupShowName: true,
-                groupSubtotal: false,
-                noGroupField: true,
-                groupFieldOptions: buildGroupFieldOptions(columns)
+                groups: []
             };
         });
         this.showQueryRef = true;
@@ -1599,24 +1688,45 @@ Generate the complete HTML template now.`;
         }));
     }
 
+    handleQrefGroupAdd(event) {
+        const qid = event.currentTarget.dataset.qid;
+        this.qrefConfigs = this.qrefConfigs.map(qc => {
+            if (qc.queryId !== qid || qc.groups.length >= MAX_GROUP_LEVELS) return qc;
+            return { ...qc, groups: [...qc.groups, newGroupLevel()] };
+        });
+    }
+
+    handleQrefGroupRemove(event) {
+        const qid = event.currentTarget.dataset.qid;
+        const idx = parseInt(event.currentTarget.dataset.idx, 10);
+        this.qrefConfigs = this.qrefConfigs.map(qc =>
+            (qc.queryId === qid ? { ...qc, groups: qc.groups.filter((g, i) => i !== idx) } : qc)
+        );
+    }
+
+    /** Applies mutator to one group level of the qrefConfigs entry matching data-qid/data-idx. */
+    _mutateQrefGroupLevel(event, mutator) {
+        const qid = event.currentTarget.dataset.qid;
+        const idx = parseInt(event.currentTarget.dataset.idx, 10);
+        this.qrefConfigs = this.qrefConfigs.map(qc => {
+            if (qc.queryId !== qid) return qc;
+            return { ...qc, groups: qc.groups.map((g, i) => (i === idx ? mutator(g) : g)) };
+        });
+    }
+
     handleQrefGroupFieldChange(event) {
-        const value = event.detail.value;
-        this._updateQref(event, qc => ({
-            ...qc,
-            groupField: value,
-            noGroupField: !value,
-            groupSubtotal: value ? qc.groupSubtotal : false
-        }));
+        const value = event.detail.value || '';
+        this._mutateQrefGroupLevel(event, g => ({ ...g, field: value }));
     }
 
     handleQrefGroupShowChange(event) {
         const checked = event.target.checked;
-        this._updateQref(event, qc => ({ ...qc, groupShowName: checked }));
+        this._mutateQrefGroupLevel(event, g => ({ ...g, showName: checked }));
     }
 
     handleQrefGroupSubtotalChange(event) {
         const checked = event.target.checked;
-        this._updateQref(event, qc => ({ ...qc, groupSubtotal: checked }));
+        this._mutateQrefGroupLevel(event, g => ({ ...g, subtotal: checked }));
     }
 
     handleQrefColToggle(event) {
@@ -1833,9 +1943,7 @@ Generate the complete HTML template now.`;
         this.selectedMergeQueryId = '';
         this.mergeAsTable = false;
         this.mergeColumns = [];
-        this.mergeGroupField = '';
-        this.mergeGroupShowName = true;
-        this.mergeGroupSubtotal = false;
+        this.mergeGroupLevels = [];
         this.ctaLabel = 'Click Here';
         this.ctaHref = '#';
         this.showCtaTagPicker = false;

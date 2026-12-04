@@ -803,7 +803,22 @@ lightning-input-rich-text {
     display: flex;
     align-items: center;
     gap: 12px;
+    margin-bottom: 8px;
 }
+
+.btn-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid var(--weave-line, #d9dedf);
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.btn-icon:hover:not(:disabled) { border-color: var(--weave-accent-light, #3b5ae6); }
 
 .merge-group-select {
     width: 220px;

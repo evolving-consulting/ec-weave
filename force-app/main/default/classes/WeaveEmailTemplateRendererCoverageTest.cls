@@ -32,6 +32,14 @@ private class WeaveEmailTemplateRendererCoverageTest {
             insert new List<Contact>{ c1, c2 };
             insert new Case(Subject = 'Alpha Case One', ContactId = c1.Id);
 
+            // Group-rows fixtures: two states, one split further by country (multi-level grouping).
+            insert new List<Contact>{
+                new Contact(FirstName = 'Cara', LastName = 'Charlie', AccountId = a.Id, MailingState = 'CA', MailingCountry = 'USA'),
+                new Contact(FirstName = 'Dana', LastName = 'Delta', AccountId = a.Id, MailingState = 'CA', MailingCountry = 'USA'),
+                new Contact(FirstName = 'Eve', LastName = 'Echo', AccountId = a.Id, MailingState = 'CA', MailingCountry = 'Mexico'),
+                new Contact(FirstName = 'Finn', LastName = 'Foxtrot', AccountId = a.Id, MailingState = 'NY', MailingCountry = 'USA')
+            };
+
             // ── Main (active) template with brand + A/B subject ──
             Weave_Template_Config__c t = new Weave_Template_Config__c(
                 Name = 'Renderer Main', Status__c = 'Active', Parent_Object_API_Name__c = 'Account',
@@ -105,6 +113,52 @@ private class WeaveEmailTemplateRendererCoverageTest {
                 rtNoLookup,
                 comp(draft.Id, 'Body', 2, 'HTML Block', '<p>DRAFT-BODY</p>')
             };
+
+            // ── Group Rows templates (multi-level grouping + legacy single-level regression) ──
+            Weave_Template_Config__c grouping = new Weave_Template_Config__c(
+                Name = 'Renderer Grouping', Status__c = 'Active', Parent_Object_API_Name__c = 'Account',
+                Subject_Template__c = 'Group {{Parent.Name}}'
+            );
+            Weave_Template_Config__c legacyGroup = new Weave_Template_Config__c(
+                Name = 'Renderer GroupLegacy', Status__c = 'Active', Parent_Object_API_Name__c = 'Account',
+                Subject_Template__c = 'Legacy {{Parent.Name}}'
+            );
+            insert new List<Weave_Template_Config__c>{ grouping, legacyGroup };
+
+            Weave_Template_Query__c qGroupContacts = new Weave_Template_Query__c(
+                Weave_Template_Config__c = grouping.Id, Query_API_Name__c = 'gcontacts',
+                SOQL_Query__c = 'SELECT Id, LastName, MailingState, MailingCountry FROM Contact ' +
+                    'WHERE MailingState != null ORDER BY MailingState, MailingCountry, LastName',
+                Parent_Lookup_Field__c = 'AccountId'
+            );
+            Weave_Template_Query__c qLegacyContacts = new Weave_Template_Query__c(
+                Weave_Template_Config__c = legacyGroup.Id, Query_API_Name__c = 'lcontacts',
+                SOQL_Query__c = 'SELECT Id, LastName, MailingState FROM Contact ' +
+                    'WHERE MailingState != null ORDER BY MailingState, LastName',
+                Parent_Lookup_Field__c = 'AccountId'
+            );
+            insert new List<Weave_Template_Query__c>{ qGroupContacts, qLegacyContacts };
+
+            // New multi-level grammar: outer level = MailingState, inner level = MailingCountry.
+            Weave_Template_Component__c rtGroup = comp(grouping.Id, 'Body', 1, 'Related Table',
+                '<table><thead><tr><th>State</th><th>Country</th><th>Name</th></tr></thead><tbody>'
+                + '<tr data-weave-group-level="1"><td colspan="3">STATE:{{MailingState}}</td></tr>'
+                + '<tr data-weave-group-level="2"><td colspan="3">COUNTRY:{{MailingCountry}}</td></tr>'
+                + '<tr data-weave-group="MailingState|MailingCountry"><td></td><td></td><td>{{LastName}}</td></tr>'
+                + '<tr data-weave-group-total data-weave-group-level="2"><td></td><td>CNT2:{{GroupAgg.gcontacts.COUNT}}</td><td></td></tr>'
+                + '<tr data-weave-group-total data-weave-group-level="1"><td>CNT1:{{GroupAgg.gcontacts.COUNT}}</td><td></td><td></td></tr>'
+                + '</tbody></table>');
+            rtGroup.Linked_Query__c = qGroupContacts.Id;
+
+            // Legacy single-level grammar: field marker on the heading <tr>, no level attribute.
+            Weave_Template_Component__c rtLegacy = comp(legacyGroup.Id, 'Body', 1, 'Related Table',
+                '<table><thead><tr><th>State</th><th>Name</th></tr></thead><tbody>'
+                + '<tr data-weave-group="MailingState"><td colspan="2">STATE:{{MailingState}}</td></tr>'
+                + '<tr><td></td><td>{{LastName}}</td></tr>'
+                + '<tr data-weave-group-total><td>CNT:{{GroupAgg.lcontacts.COUNT}}</td><td></td></tr>'
+                + '</tbody></table>');
+            rtLegacy.Linked_Query__c = qLegacyContacts.Id;
+            insert new List<Weave_Template_Component__c>{ rtGroup, rtLegacy };
 
             // ── Canvas template ──
             Weave_Template_Config__c canvas = new Weave_Template_Config__c(
@@ -209,6 +263,46 @@ private class WeaveEmailTemplateRendererCoverageTest {
             'Simple table header should be built for grandchild rows.');
         // Component without linked query contributes nothing
         System.assert(!html.contains('NOQUERY'), 'Related Table with no linked query renders empty.');
+    }
+
+    @IsTest
+    static void renderEmail_multiLevelGrouping_nestsHeadersAndSubtotals() {
+        User u = WeaveTestHelper.getTestUser();
+        WeaveEmailTemplateRenderer.RenderedEmailDTO dto;
+        System.runAs(u) {
+            dto = WeaveEmailTemplateRenderer.renderEmail(templateId('Renderer Grouping'), acctId());
+        }
+        String html = dto.htmlBody;
+        System.assert(html.contains('STATE:CA'), 'Outer group heading for CA missing.');
+        System.assert(html.contains('STATE:NY'), 'Outer group heading for NY missing.');
+        System.assert(html.contains('COUNTRY:USA'), 'Inner group heading for USA missing.');
+        System.assert(html.contains('COUNTRY:Mexico'), 'Inner group heading for Mexico missing.');
+        System.assert(html.contains('CNT2:2'), 'Inner subtotal for CA/USA should count 2 rows.');
+        System.assert(html.contains('CNT1:3'), 'Outer subtotal for CA should count 3 rows (2 USA + 1 Mexico).');
+        System.assert(html.contains('CNT1:1'), 'Outer subtotal for NY should count 1 row.');
+        System.assert(
+            html.contains('Charlie') && html.contains('Delta') && html.contains('Echo') && html.contains('Foxtrot'),
+            'All grouped data rows should still render.'
+        );
+        System.assert(!html.contains('data-weave-group'), 'Group markers must never leak into rendered output.');
+        // The CA group (with its nested USA/Mexico headings and both subtotals) must close
+        // — via its own CNT1 subtotal — before the NY group starts.
+        System.assert(html.indexOf('STATE:NY') > html.indexOf('CNT1:3'), 'Outer subtotal must close the CA group before NY starts.');
+    }
+
+    @IsTest
+    static void renderEmail_legacySingleLevelGrouping_stillRendersHeaderAndSubtotal() {
+        User u = WeaveTestHelper.getTestUser();
+        WeaveEmailTemplateRenderer.RenderedEmailDTO dto;
+        System.runAs(u) {
+            dto = WeaveEmailTemplateRenderer.renderEmail(templateId('Renderer GroupLegacy'), acctId());
+        }
+        String html = dto.htmlBody;
+        System.assert(html.contains('STATE:CA'), 'Legacy group heading for CA missing.');
+        System.assert(html.contains('STATE:NY'), 'Legacy group heading for NY missing.');
+        System.assert(html.contains('CNT:3'), 'Legacy subtotal for CA should count 3 rows.');
+        System.assert(html.contains('CNT:1'), 'Legacy subtotal for NY should count 1 row.');
+        System.assert(!html.contains('data-weave-group'), 'Group markers must never leak into rendered output.');
     }
 
     @IsTest

@@ -58,6 +58,16 @@ async function enableTableMode(el) {
     await Promise.resolve();
 }
 
+/** Clicks "+ Add Group Level" to add one empty group-level row, scoped to a container. */
+async function addGroupLevel(el, container) {
+    const root = container || el.shadowRoot;
+    const btn = [...root.querySelectorAll('button')].find(
+        (b) => b.textContent.trim() === '+ Add Group Level'
+    );
+    btn.click();
+    await Promise.resolve();
+}
+
 /** Clicks the panel's Insert button and lets the emitted event settle. */
 async function clickInsert(el) {
     const insertBtn = [...el.shadowRoot.querySelectorAll('button')].find(
@@ -145,15 +155,17 @@ describe('c-weave-canvas-designer table insert', () => {
 
         await openMergePanel(el);
         await enableTableMode(el);
+        await addGroupLevel(el);
         fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'Total__c');
         await Promise.resolve();
         await clickInsert(el);
 
         const html = lastEmittedHtml(handler);
-        // Heading row sits between the Section tag and the repeating data row
-        expect(html).toContain('{{Section.Order}}<tr data-weave-group="Total__c">');
+        // Heading row sits between the Section tag and the repeating data row, carrying the
+        // field list on the data row itself (new multi-level-capable grammar)
+        expect(html).toContain('{{Section.Order}}<tr data-weave-group-level="1">');
         expect(html).toContain('colspan="3"');
-        expect(html).toContain('</tr><tr>');
+        expect(html).toContain('<tr data-weave-group="Total__c">');
         // The heading prints the group value through an ordinary child merge tag
         expect(html).toContain('{{Total__c}}');
     });
@@ -165,6 +177,7 @@ describe('c-weave-canvas-designer table insert', () => {
 
         await openMergePanel(el);
         await enableTableMode(el);
+        await addGroupLevel(el);
         fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
         await Promise.resolve();
         fireChange(el.shadowRoot.querySelector('.col-agg-select[data-field="Total__c"]'), 'SUM');
@@ -177,7 +190,7 @@ describe('c-weave-canvas-designer table insert', () => {
         await clickInsert(el);
 
         const html = lastEmittedHtml(handler);
-        expect(html).toContain('<tr data-weave-group-total>');
+        expect(html).toContain('<tr data-weave-group-total data-weave-group-level="1">');
         expect(html).toContain('{{GroupAgg.Order.SUM.Total__c}}');
         // Only the aggregated column gets a subtotal tag
         expect(html).not.toContain('{{GroupAgg.Order.SUM.OrderNumber}}');
@@ -192,6 +205,7 @@ describe('c-weave-canvas-designer table insert', () => {
 
         await openMergePanel(el);
         await enableTableMode(el);
+        await addGroupLevel(el);
         fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
         await Promise.resolve();
 
@@ -211,6 +225,7 @@ describe('c-weave-canvas-designer table insert', () => {
 
         await openMergePanel(el);
         await enableTableMode(el);
+        await addGroupLevel(el);
         expect(el.shadowRoot.querySelector('.merge-group-subtotal-warning')).toBeNull();
 
         fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
@@ -234,6 +249,7 @@ describe('c-weave-canvas-designer table insert', () => {
 
         await openMergePanel(el);
         await enableTableMode(el);
+        await addGroupLevel(el);
         fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
         await Promise.resolve();
 
@@ -247,6 +263,7 @@ describe('c-weave-canvas-designer table insert', () => {
 
         await openMergePanel(el);
         await enableTableMode(el);
+        await addGroupLevel(el);
         fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'Total__c');
         await Promise.resolve();
 
@@ -261,6 +278,43 @@ describe('c-weave-canvas-designer table insert', () => {
         // No heading row: the marked <tr> is the data row itself
         expect(html).toContain('{{OrderNumber}}');
         expect(html).not.toContain('colspan="3"');
+    });
+
+    it('supports a second nesting level, closing the inner subtotal before the outer one', async () => {
+        const el = build();
+        const handler = jest.fn();
+        el.addEventListener('componentschanged', handler);
+
+        await openMergePanel(el);
+        await enableTableMode(el);
+        await addGroupLevel(el);
+        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'Total__c');
+        await Promise.resolve();
+        await addGroupLevel(el);
+
+        const selects = el.shadowRoot.querySelectorAll('.merge-group-select');
+        fireChange(selects[1], 'OrderNumber');
+        await Promise.resolve();
+
+        el.shadowRoot.querySelectorAll('.merge-group-subtotal-input').forEach((input) => {
+            input.checked = true;
+            input.dispatchEvent(new CustomEvent('change'));
+        });
+        await Promise.resolve();
+        fireChange(el.shadowRoot.querySelector('.col-agg-select[data-field="Total__c"]'), 'SUM');
+        await Promise.resolve();
+        await clickInsert(el);
+
+        const html = lastEmittedHtml(handler);
+        // The data row carries the full, ordered field list
+        expect(html).toContain('<tr data-weave-group="Total__c|OrderNumber">');
+        expect(html).toContain('data-weave-group-level="1"');
+        expect(html).toContain('data-weave-group-level="2"');
+        // Inner (level 2) subtotal closes before the outer (level 1) subtotal
+        const level2Subtotal = html.indexOf('data-weave-group-total data-weave-group-level="2"');
+        const level1Subtotal = html.indexOf('data-weave-group-total data-weave-group-level="1"');
+        expect(level2Subtotal).toBeGreaterThan(-1);
+        expect(level1Subtotal).toBeGreaterThan(level2Subtotal);
     });
 });
 
@@ -308,6 +362,7 @@ describe('c-weave-canvas-designer query reference modal', () => {
     it('documents the group heading row when a group field is chosen', async () => {
         const el = build();
         await openQueryRef(el);
+        await addGroupLevel(el);
 
         fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
         await Promise.resolve();
@@ -320,6 +375,7 @@ describe('c-weave-canvas-designer query reference modal', () => {
     it('adds GroupAgg subtotal tags when subtotals and a total are both on', async () => {
         const el = build();
         await openQueryRef(el);
+        await addGroupLevel(el);
 
         fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
         await Promise.resolve();
