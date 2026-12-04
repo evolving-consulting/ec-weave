@@ -159,9 +159,23 @@ private class WeaveEmailTemplateRendererCoverageTest {
         // Region ordering: header before body before footer
         System.assert(html.indexOf('HDR') < html.indexOf('BODY'), 'Header precedes body.');
         System.assert(html.indexOf('BODY') < html.indexOf('FTR'), 'Body precedes footer.');
-        // Brand wrapping
-        System.assert(html.startsWith('<div class="bh" style="color:#112233">CovBrand|https://example.com/logo.png|#445566</div>'),
-            'Brand header should wrap and resolve brand tags. Got: ' + html.left(200));
+        // Brand wrapping — the brand header and footer are page furniture with no tags written,
+        // so they arrive inside the pinned divs rather than loose at either end of the flow.
+        System.assert(
+            html.startsWith(
+                '<div class="' + WeavePageFurniture.HEADER_CLASS + '">'
+                + '<div class="bh" style="color:#112233">CovBrand|https://example.com/logo.png|#445566</div>'
+            ),
+            'Brand header should be pinned and resolve brand tags. Got: ' + html.left(200)
+        );
+        System.assert(
+            html.endsWith('</div>') && WeavePageFurniture.hasPinnedFooter(html),
+            'Brand footer should be pinned. Got tail: ' + html.right(200)
+        );
+        System.assert(
+            html.indexOf('class="' + WeavePageFurniture.FOOTER_CLASS + '"') > html.indexOf('FTR'),
+            'Pinned footer comes after the Footer region, which stays in the flow.'
+        );
         System.assert(html.contains('1 Main St'), 'Brand footer should include physical address.');
         System.assert(html.contains('<a href="https://example.com/unsub">Opt out</a>'), 'Unsubscribe link should render with label.');
         // Visibility

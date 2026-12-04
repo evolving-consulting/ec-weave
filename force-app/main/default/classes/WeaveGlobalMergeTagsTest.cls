@@ -31,8 +31,14 @@ private class WeaveGlobalMergeTagsTest {
     static void values_blanksPageTagsOutsidePdf() {
         System.runAs(WeaveTestHelper.getTestUser()) {
             Map<String, String> v = WeaveGlobalMergeTags.values();
-            Assert.areEqual('', v.get('Page.Number'), 'Page.Number is only meaningful in a PDF page box');
-            Assert.areEqual('', v.get('Page.Count'), 'Page.Count is only meaningful in a PDF page box');
+            Assert.areEqual(
+                WeaveGlobalMergeTags.PAGE_NUMBER_HTML, v.get('Page.Number'),
+                'Page.Number is an empty span the PDF counter fills'
+            );
+            Assert.areEqual(
+                WeaveGlobalMergeTags.PAGE_COUNT_HTML, v.get('Page.Count'),
+                'Page.Count is an empty span the PDF counter fills'
+            );
         }
     }
 

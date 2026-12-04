@@ -50,16 +50,23 @@ public with sharing class WeaveEmailTemplateRenderer {
         String brandHeader = brand != null ? resolveBrandMergeTags(brand.Header_HTML__c, brand) : '';
         String brandFooter = brand != null ? resolveBrandMergeTags(brand.Footer_HTML__c, brand) : '';
 
-        String fullHtml = brandHeader
-                        + (headerHtml == null ? '' : headerHtml)
-                        + (bodyHtml == null ? '' : bodyHtml)
-                        + (footerHtml == null ? '' : footerHtml)
-                        + brandFooter;
+        String regionHtml = (headerHtml == null ? '' : headerHtml)
+                          + (bodyHtml == null ? '' : bodyHtml)
+                          + (footerHtml == null ? '' : footerHtml);
 
-        // Lift any {{#PageHeader}} / {{#PageFooter}} blocks out of the flow and re-emit them as
-        // pinned divs — header first, footer last. In email they are plain blocks in the right
-        // order; in PDF, WeavePdfService pins them to the page margins so they repeat per page.
-        fullHtml = WeavePageFurniture.assemble(WeavePageFurniture.extract(fullHtml));
+        // The brand's header and footer ARE the page header and footer — the fields mean nothing
+        // else — so they become furniture without the author tagging them, which is how
+        // renderCanvas has always treated them. {{#PageHeader}} / {{#PageFooter}} remain for a
+        // component that wants to add to the furniture, or a template with no brand at all.
+        //
+        // A component's own blocks sit inside the brand's: brand header first, brand footer last,
+        // which is the order the flow produced before any of this was page furniture.
+        WeavePageFurniture.Parts authored = WeavePageFurniture.extract(regionHtml);
+        String fullHtml = WeavePageFurniture.assemble(new WeavePageFurniture.Parts(
+            authored.body,
+            brandHeader + authored.header,
+            authored.footer + brandFooter
+        ));
 
         // Strip {{#Signers}} block in preview/email contexts (no signer data available)
         fullHtml = resolveSignerBlock(fullHtml, null);

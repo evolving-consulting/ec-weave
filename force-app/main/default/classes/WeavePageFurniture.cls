@@ -121,6 +121,25 @@ public with sharing class WeavePageFurniture {
         return String.isNotBlank(html) && html.contains('class="' + FOOTER_CLASS + '"');
     }
 
+    /**
+     * Moves the footer div to the front of the document, for the PDF path only.
+     *
+     * assemble() puts the footer last because email reads the markup in order. A CSS running
+     * element, though, is only available to a page from the point it appears in the document,
+     * so a footer written last prints on the last page alone. Moving it to the front makes it
+     * available from page 1; it leaves the flow either way, so its position stops mattering
+     * once the stylesheet claims it.
+     *
+     * Only the block assemble() wrote is moved: it is the tail of the string by construction.
+     */
+    public static String hoistFooterForPdf(String html) {
+        if (!hasPinnedFooter(html)) return html;
+        String open = '<div class="' + FOOTER_CLASS + '">';
+        Integer start = html.lastIndexOf(open);
+        if (start < 0 || !html.endsWith('</div>')) return html;
+        return html.substring(start) + html.substring(0, start);
+    }
+
     /** Strips the block tags without honouring them — for plain-text and preview-only paths. */
     public static String stripTags(String html) {
         if (String.isBlank(html) || !html.contains('{{#')) return html;

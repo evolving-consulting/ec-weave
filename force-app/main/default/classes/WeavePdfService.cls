@@ -332,26 +332,49 @@ public with sharing class WeavePdfService {
     /**
      * The stylesheet that turns the page-furniture divs into real page furniture.
      *
-     * Each div is taken out of the flow and parked in the page margin — the header above the
-     * content box, the footer below it — using a negative offset, which is how a paged CSS
-     * renderer is told "sit in the margin, not in the content". A fixed box repeats on every
-     * page, which is the whole point: letterhead on page 1 and page 7 alike.
+     * Each div becomes a CSS paged-media *running element*: taken out of the flow by
+     * position:running(), then drawn into an @page margin box by content:element(). That is the
+     * mechanism Salesforce's PDF renderer actually implements, and it repeats the element on
+     * every page with arbitrary markup intact — tables, images, counters and all.
      *
-     * The matching @page margin reservation is built separately by furniturePageMargins(), so
-     * body text starts below the header instead of running underneath it.
+     * It replaced position:fixed, which does not work here and is worth recording so nobody
+     * tries it again. A fixed box with `bottom` is dropped from the output silently, and one
+     * with a negative `top` makes Blob.toPdf fail outright with "PDF generation failed".
+     * Both were verified against the renderer, not assumed.
+     *
+     * The matching @page margin reservation is built by furniturePageMargins(), and the margin
+     * boxes themselves by furnitureMarginBoxes().
      */
     @TestVisible
     private static String furnitureCss(Boolean hasHeader, Boolean hasFooter, Decimal headerIn, Decimal footerIn) {
         String css = '';
         if (hasHeader) {
-            css += '.' + WeavePageFurniture.HEADER_CLASS + '{position:fixed;top:-' + headerIn + 'in;'
-                + 'left:0;right:0;height:' + headerIn + 'in;overflow:hidden;z-index:9999;}';
+            css += '.' + WeavePageFurniture.HEADER_CLASS + '{position:running(' + HEADER_RUNNING + ');}';
         }
         if (hasFooter) {
-            css += '.' + WeavePageFurniture.FOOTER_CLASS + '{position:fixed;bottom:-' + footerIn + 'in;'
-                + 'left:0;right:0;height:' + footerIn + 'in;overflow:hidden;z-index:9999;}';
+            css += '.' + WeavePageFurniture.FOOTER_CLASS + '{position:running(' + FOOTER_RUNNING + ');}';
         }
         return css;
+    }
+
+    /** Running-element names. Internal to the stylesheet; never seen by an author. */
+    private static final String HEADER_RUNNING = 'weavehdr';
+    private static final String FOOTER_RUNNING = 'weaveftr';
+
+    /**
+     * The @page margin boxes that draw the running header and footer onto every page.
+     *
+     * The footer claims @bottom-center. A page-number box configured for the same corner would
+     * overwrite it, so resolvePageNumberBox's choice is nudged to @bottom-right in that case —
+     * see wrapForPdf. A template that would rather have the number inside the footer line can
+     * write {{Page.Number}} there and leave the brand's page numbering off.
+     */
+    @TestVisible
+    private static String furnitureMarginBoxes(Boolean hasHeader, Boolean hasFooter) {
+        String boxes = '';
+        if (hasHeader) boxes += '@top-center{content:element(' + HEADER_RUNNING + ');}';
+        if (hasFooter) boxes += '@bottom-center{content:element(' + FOOTER_RUNNING + ');}';
+        return boxes;
     }
 
     /**
@@ -364,8 +387,11 @@ public with sharing class WeavePdfService {
         String margins = '';
         if (hasHeader) margins += 'margin-top:' + headerIn + 'in;';
         if (hasFooter) {
-            Decimal bottom = hasPageNumber ? footerIn + 0.4 : footerIn;
-            margins += 'margin-bottom:' + bottom + 'in;';
+            // With furniture present the number box shares the footer's margin band rather than
+            // needing one of its own, so the extra reservation is only for a bare number box.
+            margins += 'margin-bottom:' + footerIn + 'in;';
+        } else if (hasPageNumber) {
+            margins += 'margin-bottom:0.4in;';
         }
         return margins;
     }
@@ -389,11 +415,23 @@ public with sharing class WeavePdfService {
 
         String baseFonts = 'font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#222;';
 
+        // {{Page.Number}} / {{Page.Count}} resolve to empty spans; these rules fill them from the
+        // page counters. Unlike the @bottom-* margin box this works wherever the author wrote the
+        // tag, so a page number can sit inside the pinned footer and be styled like any element.
+        String counterCss = '.' + WeaveGlobalMergeTags.PAGE_NUMBER_CLASS + '::after{content:counter(page);}'
+            + '.' + WeaveGlobalMergeTags.PAGE_COUNT_CLASS + '::after{content:counter(pages);}';
+
         Boolean hasHeader = WeavePageFurniture.hasPinnedHeader(safeBody);
         Boolean hasFooter = WeavePageFurniture.hasPinnedFooter(safeBody);
         Boolean hasNumbers = String.isNotBlank(numberBox);
         String furnitureCss = furnitureCss(hasHeader, hasFooter, headerIn, footerIn);
         String furnitureMargins = furniturePageMargins(hasHeader, hasFooter, headerIn, footerIn, hasNumbers);
+        String furnitureBoxes = furnitureMarginBoxes(hasHeader, hasFooter);
+        // The running footer owns @bottom-center. A number box aimed at the same corner would
+        // replace it, so it moves one corner over rather than silently eating the footer.
+        if (hasFooter && numberBox.startsWith('@bottom-center{')) {
+            numberBox = '@bottom-right{' + numberBox.substring('@bottom-center{'.length());
+        }
 
         String css;
         if (isCanvas == true) {
@@ -402,21 +440,23 @@ public with sharing class WeavePdfService {
             String canvasMargin = String.isBlank(furnitureMargins)
                 ? (hasNumbers ? 'margin:0 0 0.4in 0;' : 'margin:0;')
                 : 'margin:0;' + furnitureMargins;
-            css = '@page{' + canvasMargin + sizeProp + numberBox + '}'
+            css = '@page{' + canvasMargin + sizeProp + furnitureBoxes + numberBox + '}'
                 + 'html,body{margin:0;padding:0;' + baseFonts + '}'
                 + furnitureCss
                 // Page-break div between canvas pages
                 + '.weave-page-break{page-break-before:always;break-before:page;}'
                 + 'table{border-collapse:collapse;}'
                 + 'img{max-width:100%;height:auto;}'
-                + 'a{color:#0070d2;text-decoration:none;}';
+                + 'a{color:#0070d2;text-decoration:none;}'
+                + counterCss;
         } else {
             // Emit @page whenever the size, the page-number box or the page furniture needs it.
             // The size is blank for Letter portrait (the renderer default), which must not
             // suppress the box or the furniture margins.
-            String pageRule = (String.isBlank(sizeProp) && String.isBlank(numberBox) && String.isBlank(furnitureMargins))
+            String pageRule = (String.isBlank(sizeProp) && String.isBlank(numberBox)
+                    && String.isBlank(furnitureMargins) && String.isBlank(furnitureBoxes))
                 ? ''
-                : '@page{' + sizeProp + furnitureMargins + numberBox + '}';
+                : '@page{' + sizeProp + furnitureMargins + furnitureBoxes + numberBox + '}';
             // Vertical body padding is dropped on whichever edge the @page margin now covers,
             // so a pinned header does not sit 16pt above where the text actually starts.
             String bodyPadding = 'padding:' + (hasHeader ? '0' : '16pt') + ' 16pt ' + (hasFooter ? '0' : '16pt') + ' 16pt;';
@@ -438,13 +478,17 @@ public with sharing class WeavePdfService {
                 // A related-list table that spans pages repeats its header row instead of
                 // splitting a row in half across the page boundary.
                 + 'thead{display:table-header-group;}'
-                + 'tr{page-break-inside:avoid;}';
+                + 'tr{page-break-inside:avoid;}'
+                + counterCss;
         }
 
         // Salesforce's PDF renderer doesn't cascade bgcolor attributes from <tr> to child <th>/<td>.
         // Pre-process the HTML: add an inline style with background-color for every bgcolor attribute
         // so the cell's own background renders correctly.
         safeBody = normalizeBgcolorForPdf(safeBody);
+        // A running footer must appear before the content it has to sit under, or it prints on
+        // the last page only. Email keeps the authored order; the PDF does not need it.
+        safeBody = WeavePageFurniture.hoistFooterForPdf(safeBody);
 
         return '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + safeTitle + '</title>'
             + '<style>' + css + '</style></head><body>' + safeBody + '</body></html>';
