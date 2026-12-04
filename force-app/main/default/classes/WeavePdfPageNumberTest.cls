@@ -118,7 +118,8 @@ private class WeavePdfPageNumberTest {
             String box = WeavePdfService.buildPageNumberBox('{{Page.Number}}', 'Center');
 
             String withBox = WeavePdfService.wrapForPdf('<p>c</p>', 'Doc', true, '', box);
-            Assert.isTrue(withBox.contains('margin:0 0 0.4in 0;'), 'Canvas reserves room for the footer: ' + withBox);
+            Assert.isTrue(withBox.contains('margin:0;') && withBox.contains('margin-bottom:0.4in;'),
+                'Canvas reserves room for the number box: ' + withBox);
 
             String without = WeavePdfService.wrapForPdf('<p>c</p>', 'Doc', true, '', '');
             Assert.isTrue(without.contains('margin:0;'), 'Canvas stays edge-to-edge without numbering');

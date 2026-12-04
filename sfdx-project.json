@@ -4,8 +4,8 @@
       "path": "force-app",
       "default": true,
       "package": "Weave",
-      "versionName": "Version 1.0.0",
-      "versionNumber": "1.0.0.NEXT",
+      "versionName": "Version 1.1.0",
+      "versionNumber": "1.1.0.NEXT",
       "versionDescription": "Initial release of Weave"
     }
   ],
@@ -23,6 +23,11 @@
     "Weave@1.0.0-5": "04tOK000001564DYAQ",
     "Weave@1.0.0-6": "04tOK00000156sDYAQ",
     "Weave@1.0.0-7": "04tOK000001587dYAA",
-    "Weave@1.0.0-8": "04tOK00000158NlYAI"
+    "Weave@1.0.0-8": "04tOK00000158NlYAI",
+    "Weave@1.0.0-9": "04tOK00000158PNYAY",
+    "Weave@1.0.0-10": "04tOK00000158UDYAY",
+    "Weave@1.0.0-11": "04tOK00000158VpYAI",
+    "Weave@1.1.0-1": "04tOK00000158cHYAQ",
+    "Weave@1.1.0-2": "04tOK00000158dtYAA"
   }
 }

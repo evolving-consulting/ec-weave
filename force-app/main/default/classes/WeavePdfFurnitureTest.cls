@@ -17,17 +17,18 @@ private class WeavePdfFurnitureTest {
         );
     }
 
-    // ── furnitureCss: fixed boxes that live in the margin ────────────────────
+    // ── furnitureCss: running elements drawn into the page margins ───────────
 
     @IsTest
     static void furnitureCss_pinsBothToTheMargin() {
         System.runAs(WeaveTestHelper.getTestUser()) {
             String css = WeavePdfService.furnitureCss(true, true, 1.25, 0.8);
 
-            Assert.isTrue(css.contains('.weave-pdf-header{position:fixed;'), 'Header is fixed: ' + css);
-            Assert.isTrue(css.contains('top:-1.25in'), 'Header sits in the top margin, not the content box');
-            Assert.isTrue(css.contains('.weave-pdf-footer{position:fixed;'), 'Footer is fixed');
-            Assert.isTrue(css.contains('bottom:-0.8in'), 'Footer sits in the bottom margin');
+            // position:fixed is deliberately absent: `bottom` is dropped from the output by
+            // Salesforce's renderer and a negative `top` makes Blob.toPdf fail outright.
+            Assert.isTrue(css.contains('.weave-pdf-header{position:running('), 'Header runs: ' + css);
+            Assert.isTrue(css.contains('.weave-pdf-footer{position:running('), 'Footer runs: ' + css);
+            Assert.isFalse(css.contains('position:fixed'), 'fixed positioning does not work in this renderer');
         }
     }
 
@@ -60,24 +61,26 @@ private class WeavePdfFurnitureTest {
             String numbered = WeavePdfService.furniturePageMargins(false, true, 1.0, 0.75, true);
 
             Assert.isTrue(plain.contains('margin-bottom:0.75in'), 'Footer height alone: ' + plain);
-            Assert.isTrue(numbered.contains('margin-bottom:1.15in'),
-                'Page numbers need their own strip below the footer: ' + numbered);
+            // The number box sits in the same bottom margin band as the running footer, one
+            // corner over, so it no longer needs a strip of its own underneath.
+            Assert.areEqual(plain, numbered, 'Page numbers share the footer band');
         }
     }
 
     // ── wrapForPdf: the whole document stylesheet ────────────────────────────
 
     @IsTest
-    static void wrapForPdf_documentWithFurnitureGetsPageRuleAndFixedBoxes() {
+    static void wrapForPdf_documentWithFurnitureGetsPageRuleAndMarginBoxes() {
         System.runAs(WeaveTestHelper.getTestUser()) {
             String html = WeavePdfService.wrapForPdf(bodyWithFurniture(), 'Refund', false, '', '', 1.0, 0.75);
 
             Assert.isTrue(html.contains('@page{'), 'Furniture forces an @page rule even at Letter portrait');
             Assert.isTrue(html.contains('margin-top:1.0in'), 'Top margin reserved for the header');
             Assert.isTrue(html.contains('margin-bottom:0.75in'), 'Bottom margin reserved for the footer');
-            Assert.isTrue(html.contains('.weave-pdf-header{position:fixed;'),
-                'The document path now pins the header, like the canvas path always did');
-            Assert.isTrue(html.contains('.weave-pdf-footer{position:fixed;'), 'And the footer');
+            Assert.isTrue(html.contains('@top-center{content:element('),
+                'The header is drawn into the top margin box on every page: ' + html);
+            Assert.isTrue(html.contains('@bottom-center{content:element('), 'And the footer');
+            Assert.isTrue(html.contains('position:running('), 'Both leave the flow as running elements');
         }
     }
 
@@ -108,7 +111,7 @@ private class WeavePdfFurnitureTest {
             String html = WeavePdfService.wrapForPdf(bodyWithFurniture(), 'Tall', false, '', '', 2.0, 1.5);
 
             Assert.isTrue(html.contains('margin-top:2.0in'), 'Taller header reserves more room');
-            Assert.isTrue(html.contains('top:-2.0in'), 'And the box moves with it');
+            Assert.isTrue(html.contains('margin-bottom:1.5in'), 'And the footer reservation with it');
             Assert.isTrue(html.contains('margin-bottom:1.5in'), 'Same for the footer');
         }
     }
@@ -132,6 +135,88 @@ private class WeavePdfFurnitureTest {
 
             Assert.areEqual(WeavePageFurniture.DEFAULT_HEADER_HEIGHT_IN, heights[0], 'Default header height');
             Assert.areEqual(WeavePageFurniture.DEFAULT_FOOTER_HEIGHT_IN, heights[1], 'Default footer height');
+        }
+    }
+
+    // ── page counters: {{Page.Number}} wherever it was written ───────────────
+
+    @IsTest
+    static void wrapForPdf_documentEmitsCounterRules() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String html = WeavePdfService.wrapForPdf(bodyWithFurniture(), 'Refund', false, '', '', 1.0, 0.75);
+
+            Assert.isTrue(
+                html.contains('.' + WeaveGlobalMergeTags.PAGE_NUMBER_CLASS + '::after{content:counter(page);}'),
+                'Page number span is filled from counter(page). Got: ' + html
+            );
+            Assert.isTrue(
+                html.contains('.' + WeaveGlobalMergeTags.PAGE_COUNT_CLASS + '::after{content:counter(pages);}'),
+                'Page count span is filled from counter(pages).'
+            );
+        }
+    }
+
+    @IsTest
+    static void wrapForPdf_canvasEmitsCounterRules() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String html = WeavePdfService.wrapForPdf(bodyWithFurniture(), 'Deck', true, '', '', 1.0, 0.75);
+
+            Assert.isTrue(
+                html.contains('.' + WeaveGlobalMergeTags.PAGE_NUMBER_CLASS + '::after{content:counter(page);}'),
+                'Canvas documents number their pages the same way.'
+            );
+        }
+    }
+
+    @IsTest
+    static void pageNumberTagBecomesACounterSpanInsideFurniture() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String authored = '{{#PageFooter}}<span class="badge">{{Page.Number}}</span>{{/PageFooter}}';
+            String resolved = WeaveGlobalMergeTags.resolve(authored);
+            String assembled = WeavePageFurniture.assemble(WeavePageFurniture.extract(resolved));
+
+            Assert.isTrue(
+                assembled.contains('<span class="badge">' + WeaveGlobalMergeTags.PAGE_NUMBER_HTML + '</span>'),
+                'The counter span keeps whatever styling the author wrapped around it. Got: ' + assembled
+            );
+            Assert.isTrue(WeavePageFurniture.hasPinnedFooter(assembled), 'and it rides in the pinned footer');
+            Assert.isFalse(assembled.contains('{{'), 'no literal tag survives');
+        }
+    }
+
+    @IsTest
+    static void hoistFooterForPdf_movesTheFooterAheadOfTheContent() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String assembled = bodyWithFurniture();
+            String hoisted = WeavePageFurniture.hoistFooterForPdf(assembled);
+
+            Assert.isTrue(
+                hoisted.startsWith('<div class="' + WeavePageFurniture.FOOTER_CLASS + '">'),
+                'A running footer has to be declared before the pages it prints on: ' + hoisted
+            );
+            Assert.isTrue(hoisted.contains('<p>Body</p>'), 'and the body survives the move');
+            Assert.isTrue(hoisted.contains('Letterhead'), 'as does the header');
+            Assert.areEqual(assembled.length(), hoisted.length(), 'nothing is added or lost');
+        }
+    }
+
+    @IsTest
+    static void hoistFooterForPdf_leavesFooterlessMarkupAlone() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String plain = '<p>Just a document</p>';
+            Assert.areEqual(plain, WeavePageFurniture.hoistFooterForPdf(plain), 'nothing to hoist');
+        }
+    }
+
+    @IsTest
+    static void wrapForPdf_hoistsTheFooterIntoTheDocument() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String html = WeavePdfService.wrapForPdf(bodyWithFurniture(), 'Refund', false, '', '', 1.0, 0.75);
+
+            Assert.isTrue(
+                html.contains('<body><div class="' + WeavePageFurniture.FOOTER_CLASS + '">'),
+                'The PDF body opens with the running footer: ' + html
+            );
         }
     }
 }

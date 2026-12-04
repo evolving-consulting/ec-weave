@@ -238,40 +238,49 @@
             <template if:true={mergeAsTable}>
               <div class="column-config-section">
                 <p class="column-config-label">Group Rows</p>
-                <p class="field-hint">Group the rows by a field, and optionally print that
-                  value as a heading above each block.</p>
-                <div class="group-config-row">
-                  <lightning-combobox
-                    label=""
-                    value={mergeGroupField}
-                    options={mergeGroupFieldOptions}
-                    onchange={handleMergeGroupFieldChange}
-                    variant="label-hidden"
-                    class="merge-group-select"
-                  ></lightning-combobox>
-                  <label class="merge-group-show-label">
-                    <input
-                      type="checkbox"
-                      checked={mergeGroupShowName}
-                      disabled={noMergeGroupField}
-                      onchange={handleMergeGroupShowChange}
-                      class="merge-group-show-input"
-                    />
-                    <span>Show group name</span>
-                  </label>
-                  <label class="merge-group-show-label">
-                    <input
-                      type="checkbox"
-                      checked={mergeGroupSubtotal}
-                      disabled={noMergeGroupField}
-                      onchange={handleMergeGroupSubtotalChange}
-                      class="merge-group-subtotal-input"
-                    />
-                    <span>Subtotal each group</span>
-                  </label>
-                </div>
+                <p class="field-hint">Group rows by one or more fields, outer to inner, and
+                  optionally print each level's value as a heading above its block.</p>
+                <template for:each={mergeGroupLevelRows} for:item="lvl">
+                  <div key={lvl.idx} class="group-config-row">
+                    <lightning-combobox
+                      label=""
+                      value={lvl.field}
+                      options={lvl.fieldOptions}
+                      data-idx={lvl.idx}
+                      onchange={handleMergeGroupFieldChange}
+                      variant="label-hidden"
+                      class="merge-group-select"
+                    ></lightning-combobox>
+                    <label class="merge-group-show-label">
+                      <input
+                        type="checkbox"
+                        checked={lvl.showName}
+                        disabled={lvl.noField}
+                        data-idx={lvl.idx}
+                        onchange={handleMergeGroupShowChange}
+                        class="merge-group-show-input"
+                      />
+                      <span>Show group name</span>
+                    </label>
+                    <label class="merge-group-show-label">
+                      <input
+                        type="checkbox"
+                        checked={lvl.subtotal}
+                        disabled={lvl.noField}
+                        data-idx={lvl.idx}
+                        onchange={handleMergeGroupSubtotalChange}
+                        class="merge-group-subtotal-input"
+                      />
+                      <span>Subtotal this level</span>
+                    </label>
+                    <button class="btn-icon" data-idx={lvl.idx} onclick={handleMergeGroupRemove} title="Remove level">&#x2715;</button>
+                  </div>
+                </template>
+                <template if:true={canAddMergeGroupLevel}>
+                  <button class="btn-link" onclick={handleMergeGroupAdd}>+ Add Group Level</button>
+                </template>
                 <p class="field-hint">Subtotals use the same per-column totals you pick
-                  below, computed over each group's own rows.</p>
+                  below, computed over each level's own rows.</p>
                 <template if:true={showSubtotalNoTotalsWarning}>
                   <p class="field-warning merge-group-subtotal-warning">
                     No column has a total yet, so no subtotal row will be inserted — pick
@@ -526,7 +535,7 @@
                   <template if:true={hasQueries}>
                     <div class="ai-queries-section">
                       <p class="ai-subsection-subtitle">Related Queries</p>
-                      <template for:each={aiQueryConfigs} for:item="qc">
+                      <template for:each={aiQueryConfigsView} for:item="qc">
                         <div key={qc.queryId} class="ai-query-config">
                           <label class="ai-field-checkbox-label ai-query-toggle">
                             <input type="checkbox" checked={qc.include} data-qid={qc.queryId}
@@ -544,32 +553,41 @@
                               </template>
                               <template if:true={qc.asTable}>
                                 <div class="ai-column-configs">
-                                  <p class="ai-col-config-label">Group rows by</p>
-                                  <div class="group-config-row">
-                                    <lightning-combobox
-                                      label=""
-                                      value={qc.groupField}
-                                      options={qc.groupFieldOptions}
-                                      data-qid={qc.queryId}
-                                      onchange={handleAiGroupFieldChange}
-                                      variant="label-hidden"
-                                      class="ai-group-select"
-                                    ></lightning-combobox>
-                                    <label class="merge-group-show-label">
-                                      <input type="checkbox" checked={qc.groupShowName}
-                                        disabled={qc.noGroupField} data-qid={qc.queryId}
-                                        onchange={handleAiGroupShowChange}
-                                        class="ai-group-show-input" />
-                                      <span>Show group name</span>
-                                    </label>
-                                    <label class="merge-group-show-label">
-                                      <input type="checkbox" checked={qc.groupSubtotal}
-                                        disabled={qc.noGroupField} data-qid={qc.queryId}
-                                        onchange={handleAiGroupSubtotalChange}
-                                        class="ai-group-subtotal-input" />
-                                      <span>Subtotal each group</span>
-                                    </label>
-                                  </div>
+                                  <p class="ai-col-config-label">Group rows by (outer to inner)</p>
+                                  <template for:each={qc.groupLevelRows} for:item="lvl">
+                                    <div key={lvl.idx} class="group-config-row">
+                                      <lightning-combobox
+                                        label=""
+                                        value={lvl.field}
+                                        options={lvl.fieldOptions}
+                                        data-qid={qc.queryId}
+                                        data-idx={lvl.idx}
+                                        onchange={handleAiGroupFieldChange}
+                                        variant="label-hidden"
+                                        class="ai-group-select"
+                                      ></lightning-combobox>
+                                      <label class="merge-group-show-label">
+                                        <input type="checkbox" checked={lvl.showName}
+                                          disabled={lvl.noField} data-qid={qc.queryId} data-idx={lvl.idx}
+                                          onchange={handleAiGroupShowChange}
+                                          class="ai-group-show-input" />
+                                        <span>Show group name</span>
+                                      </label>
+                                      <label class="merge-group-show-label">
+                                        <input type="checkbox" checked={lvl.subtotal}
+                                          disabled={lvl.noField} data-qid={qc.queryId} data-idx={lvl.idx}
+                                          onchange={handleAiGroupSubtotalChange}
+                                          class="ai-group-subtotal-input" />
+                                        <span>Subtotal this level</span>
+                                      </label>
+                                      <button class="btn-icon" data-qid={qc.queryId} data-idx={lvl.idx}
+                                        onclick={handleAiGroupRemove} title="Remove level">&#x2715;</button>
+                                    </div>
+                                  </template>
+                                  <template if:true={qc.canAddGroupLevel}>
+                                    <button class="btn-link" data-qid={qc.queryId}
+                                      onclick={handleAiGroupAdd}>+ Add Group Level</button>
+                                  </template>
                                   <template if:true={qc.showSubtotalNoTotalsWarning}>
                                     <p class="field-warning ai-group-subtotal-warning">
                                       No column has a total yet, so no subtotal row will be
@@ -1098,7 +1116,7 @@
               </template>
             </div>
 
-            <template for:each={qrefConfigs} for:item="qc">
+            <template for:each={qrefConfigsView} for:item="qc">
               <div key={qc.queryId} class="qref-card">
                 <div class="qref-card-head">
                   <span class="qref-card-name">{qc.queryName}</span>
@@ -1109,43 +1127,54 @@
                 <template if:true={qc.canBeTable}>
                   <div class="column-config-section">
                     <p class="column-config-label">Group Rows</p>
-                    <p class="field-hint">Group the rows by a field, and optionally print that
-                      value as a heading above each block.</p>
-                    <div class="group-config-row">
-                      <lightning-combobox
-                        label=""
-                        value={qc.groupField}
-                        options={qc.groupFieldOptions}
-                        data-qid={qc.queryId}
-                        onchange={handleQrefGroupFieldChange}
-                        variant="label-hidden"
-                        class="merge-group-select"
-                      ></lightning-combobox>
-                      <label class="merge-group-show-label">
-                        <input
-                          type="checkbox"
-                          checked={qc.groupShowName}
-                          disabled={qc.noGroupField}
+                    <p class="field-hint">Group rows by one or more fields, outer to inner, and
+                      optionally print each level's value as a heading above its block.</p>
+                    <template for:each={qc.groupLevelRows} for:item="lvl">
+                      <div key={lvl.idx} class="group-config-row">
+                        <lightning-combobox
+                          label=""
+                          value={lvl.field}
+                          options={lvl.fieldOptions}
                           data-qid={qc.queryId}
-                          onchange={handleQrefGroupShowChange}
-                          class="merge-group-show-input"
-                        />
-                        <span>Show group name</span>
-                      </label>
-                      <label class="merge-group-show-label">
-                        <input
-                          type="checkbox"
-                          checked={qc.groupSubtotal}
-                          disabled={qc.noGroupField}
-                          data-qid={qc.queryId}
-                          onchange={handleQrefGroupSubtotalChange}
-                          class="merge-group-subtotal-input"
-                        />
-                        <span>Subtotal each group</span>
-                      </label>
-                    </div>
+                          data-idx={lvl.idx}
+                          onchange={handleQrefGroupFieldChange}
+                          variant="label-hidden"
+                          class="merge-group-select"
+                        ></lightning-combobox>
+                        <label class="merge-group-show-label">
+                          <input
+                            type="checkbox"
+                            checked={lvl.showName}
+                            disabled={lvl.noField}
+                            data-qid={qc.queryId}
+                            data-idx={lvl.idx}
+                            onchange={handleQrefGroupShowChange}
+                            class="merge-group-show-input"
+                          />
+                          <span>Show group name</span>
+                        </label>
+                        <label class="merge-group-show-label">
+                          <input
+                            type="checkbox"
+                            checked={lvl.subtotal}
+                            disabled={lvl.noField}
+                            data-qid={qc.queryId}
+                            data-idx={lvl.idx}
+                            onchange={handleQrefGroupSubtotalChange}
+                            class="merge-group-subtotal-input"
+                          />
+                          <span>Subtotal this level</span>
+                        </label>
+                        <button class="btn-icon" data-qid={qc.queryId} data-idx={lvl.idx}
+                          onclick={handleQrefGroupRemove} title="Remove level">&#x2715;</button>
+                      </div>
+                    </template>
+                    <template if:true={qc.canAddGroupLevel}>
+                      <button class="btn-link" data-qid={qc.queryId}
+                        onclick={handleQrefGroupAdd}>+ Add Group Level</button>
+                    </template>
                     <p class="field-hint">Subtotals use the same per-column totals you pick
-                      below, computed over each group's own rows.</p>
+                      below, computed over each level's own rows.</p>
                   </div>
 
                   <div class="column-config-section">

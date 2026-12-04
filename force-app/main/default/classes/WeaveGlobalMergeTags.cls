@@ -7,9 +7,11 @@
  *  - resolve(String) for the brand header/footer passes, which never see the generic resolver
  *    (WeaveEmailTemplateRenderer concatenates them into the final HTML after region assembly)
  *
- * Page.Number / Page.Count resolve to '' here on purpose. They are only meaningful inside a
- * brand's Page_Number_Format__c, where WeavePdfService turns them into CSS page counters;
- * blanking them everywhere else keeps literal {{...}} out of emails.
+ * Page.Number / Page.Count become empty spans carrying PAGE_NUMBER_CLASS / PAGE_COUNT_CLASS.
+ * WeavePdfService's stylesheet fills them from the CSS page counters, so a page number can be
+ * styled as ordinary markup wherever it is written — inside a pinned footer, in a badge, next
+ * to other text — instead of only in the brand's Page_Number_Format__c margin box. In email
+ * the spans render as nothing, which is what a page number means outside a paged medium.
  */
 @SuppressWarnings('PMD.IfStmtsMustUseBraces,PMD.IfElseStmtsMustUseBraces,PMD.CyclomaticComplexity')
 public with sharing class WeaveGlobalMergeTags {
@@ -20,6 +22,16 @@ public with sharing class WeaveGlobalMergeTags {
     private static final String PAGE_COUNT_TAG = 'Page.Count';
     @TestVisible
     private static final String PAGE_BREAK_TAG = 'Page.Break';
+
+    /** Span classes the PDF stylesheet fills with counter(page) / counter(pages). */
+    public static final String PAGE_NUMBER_CLASS = 'weave-page-num';
+    public static final String PAGE_COUNT_CLASS = 'weave-page-count';
+
+    /** What {{Page.Number}} and {{Page.Count}} become: an empty span for the counter to fill. */
+    public static final String PAGE_NUMBER_HTML =
+        '<span class="' + PAGE_NUMBER_CLASS + '"></span>';
+    public static final String PAGE_COUNT_HTML =
+        '<span class="' + PAGE_COUNT_CLASS + '"></span>';
 
     /**
      * What {{Page.Break}} becomes. The class is also named in the PDF stylesheet, but the
@@ -71,10 +83,10 @@ public with sharing class WeaveGlobalMergeTags {
             v.put('Org.Address', formatAddress(o));
         }
 
-        // Only meaningful in a PDF page-number format, where WeavePdfService turns them into
-        // CSS counters. Blank everywhere else so no literal {{...}} leaks into output.
-        v.put(PAGE_NUMBER_TAG, '');
-        v.put(PAGE_COUNT_TAG, '');
+        // Empty spans the PDF stylesheet fills from the page counters. Nothing to resolve here:
+        // only the renderer knows what page a line of HTML landed on.
+        v.put(PAGE_NUMBER_TAG, PAGE_NUMBER_HTML);
+        v.put(PAGE_COUNT_TAG, PAGE_COUNT_HTML);
         // A page break, unlike a page number, is ordinary markup and works inline.
         v.put(PAGE_BREAK_TAG, PAGE_BREAK_HTML);
 

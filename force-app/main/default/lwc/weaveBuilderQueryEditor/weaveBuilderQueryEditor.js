@@ -80,7 +80,11 @@ export default class WeaveBuilderQueryEditor extends LightningElement {
 
   get sortFieldOptions() {
     const none = [{ label: '-- None --', value: '' }];
-    return none.concat(this.availableFields.filter(f => f.isSortable).map(f => ({ label: f.label, value: f.apiName })));
+    const direct = this.availableFields.filter(f => f.isSortable).map(f => ({ label: f.label, value: f.apiName }));
+    const related = this.relatedFieldGroups.flatMap(g =>
+      g.fields.filter(f => f.isSortable).map(f => ({ label: g.groupLabel + ': ' + f.label, value: f.apiName }))
+    );
+    return none.concat(direct, related);
   }
 
   // All selected fields — direct + relationship
@@ -207,6 +211,7 @@ export default class WeaveBuilderQueryEditor extends LightningElement {
                   apiName: f.relationshipName + '.' + rf.apiName,
                   label: rf.label,
                   isSelected: selectedSet ? selectedSet.has(f.relationshipName + '.' + rf.apiName) : false,
+                  isSortable: rf.isSortable,
                   isId: false
                 }))
             }))

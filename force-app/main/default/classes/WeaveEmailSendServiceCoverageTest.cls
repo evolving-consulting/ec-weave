@@ -5,6 +5,8 @@ private class WeaveEmailSendServiceCoverageTest {
     @TestSetup
     static void makeData() {
         User u = WeaveTestHelper.insertTestUser();
+        // An ordinary sender, for the gates that Weave_Builder_Access would bypass.
+        WeaveTestHelper.insertRuntimeUser();
         System.runAs(u) {
             Weave_Brand__c brand = new Weave_Brand__c(
                 Name = 'Send Cov Brand', API_Name__c = 'send_cov_brand', Status__c = 'Active',
@@ -166,8 +168,16 @@ private class WeaveEmailSendServiceCoverageTest {
 
     @IsTest
     static void sendEmail_moreThan10RecipientsWithoutBulkPermission_throws() {
-        System.runAs(WeaveTestHelper.getTestUser()) {
-            GenericEmailSendRequest r = req();
+        // The contact belongs to the admin, so resolve it before switching user — an ordinary
+        // sender cannot see it, and the gate under test fires long before the record is loaded.
+        Id recordId = contact().Id;
+        // Deliberately NOT the admin test user: Weave_Builder_Access grants DCE_Bulk_Send,
+        // so running this as that user would sail straight past the gate under test.
+        System.runAs(WeaveTestHelper.getRuntimeUser()) {
+            GenericEmailSendRequest r = new GenericEmailSendRequest();
+            r.recordId = recordId;
+            r.subject = 'Hello';
+            r.htmlBody = '<p>Hi there</p>';
             List<RecipientInputDTO> many = new List<RecipientInputDTO>();
             for (Integer i = 0; i < 11; i++) many.add(new RecipientInputDTO('N' + i, 'n' + i + '@example.com', 'To'));
             r.toRecipients = many;
