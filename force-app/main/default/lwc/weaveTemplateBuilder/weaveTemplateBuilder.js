@@ -28,6 +28,10 @@ import deleteBrand from '@salesforce/apex/WeaveTemplateBuilderController.deleteB
 import getBrandFiles from '@salesforce/apex/WeaveTemplateBuilderController.getBrandFiles';
 import createBrandPublicImageLink from '@salesforce/apex/WeaveTemplateBuilderController.createBrandPublicImageLink';
 import deleteBrandFile from '@salesforce/apex/WeaveTemplateBuilderController.deleteBrandFile';
+import getAssets from '@salesforce/apex/WeaveTemplateBuilderController.getAssets';
+import saveAsset from '@salesforce/apex/WeaveTemplateBuilderController.saveAsset';
+import deleteAsset from '@salesforce/apex/WeaveTemplateBuilderController.deleteAsset';
+import createAssetPublicLink from '@salesforce/apex/WeaveTemplateBuilderController.createAssetPublicLink';
 import getActiveSegments from '@salesforce/apex/WeaveTemplateBuilderController.getActiveSegments';
 import cloneTemplate from '@salesforce/apex/WeaveTemplateBuilderController.cloneTemplate';
 import getSchedulerStatus from '@salesforce/apex/WeaveTemplateBuilderController.getSchedulerStatus';
@@ -273,6 +277,24 @@ function emptyBrand() {
   };
 }
 
+function emptyAsset() {
+  return {
+    id: null, name: '', description: '', status: 'Active', assetType: 'Image',
+    contentDocumentId: null, publicUrl: '', tags: ''
+  };
+}
+
+const ASSET_TYPE_OPTIONS = [
+  { label: 'Image', value: 'Image' },
+  { label: 'Icon', value: 'Icon' },
+  { label: 'Logo', value: 'Logo' },
+  { label: 'Other', value: 'Other' }
+];
+const ASSET_STATUS_OPTIONS = [
+  { label: 'Active', value: 'Active' },
+  { label: 'Inactive', value: 'Inactive' }
+];
+
 function statusPillClass(status) {
   const s = (status || 'draft').toLowerCase();
   return 'status-pill status-pill_' + (s === 'active' ? 'active' : s === 'inactive' ? 'archived' : 'draft');
@@ -373,6 +395,14 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track brandPageSize = DEFAULT_PAGE_SIZE;
   @track templatePage = 1;
   @track templatePageSize = DEFAULT_PAGE_SIZE;
+  @track assets = [];
+  @track draftAsset = emptyAsset();
+  @track isAssetEditing = false;
+  @track isAssetSaving = false;
+  @track assetFilter = 'all';
+  @track assetSearchTerm = '';
+  @track assetPage = 1;
+  @track assetPageSize = DEFAULT_PAGE_SIZE;
   // Which brand editor the user last interacted with — decides where an image chip inserts.
   _lastBrandEditor = 'header';
   @track availableSegments = [];
@@ -498,8 +528,10 @@ export default class WeaveTemplateBuilder extends LightningElement {
   get isTemplatesView() { return this.sidebarView === 'templates'; }
   get isBrandsView()    { return this.sidebarView === 'brands' && !this.isBrandEditing; }
   get isBrandEditorView() { return this.sidebarView === 'brands' && this.isBrandEditing; }
+  get isAssetsView()    { return this.sidebarView === 'assets'; }
   get sidebarNavClassTemplates() { return 'sidebar-nav-btn' + (this.sidebarView === 'templates' ? ' sidebar-nav-btn_active' : ''); }
   get sidebarNavClassBrands()    { return 'sidebar-nav-btn' + (this.sidebarView === 'brands'    ? ' sidebar-nav-btn_active' : ''); }
+  get sidebarNavClassAssets()    { return 'sidebar-nav-btn' + (this.sidebarView === 'assets'    ? ' sidebar-nav-btn_active' : ''); }
 
   get filteredBrands() {
     let list = this.brands;
@@ -534,6 +566,132 @@ export default class WeaveTemplateBuilder extends LightningElement {
       opts.push({ label: b.displayName || b.name, value: b.id });
     });
     return opts;
+  }
+
+  // ── Asset library ─────────────────────────────────────────────────────────
+
+  get assetTypeOptions() { return ASSET_TYPE_OPTIONS; }
+  get assetStatusOptions() { return ASSET_STATUS_OPTIONS; }
+
+  get filteredAssets() {
+    let list = this.assets;
+    if (this.assetFilter !== 'all') list = list.filter(a => (a.assetType || '').toLowerCase() === this.assetFilter);
+    if (this.assetSearchTerm) {
+      const t = this.assetSearchTerm.toLowerCase();
+      list = list.filter(a => (a.name || '').toLowerCase().includes(t) || (a.tags || '').toLowerCase().includes(t));
+    }
+    return list;
+  }
+  get hasAssets() { return this.filteredAssets.length > 0; }
+
+  get assetPageCount() { return pageCount(this.filteredAssets.length, this.assetPageSize); }
+  get assetPageSafe() { return clampPage(this.assetPage, this.assetPageCount); }
+  get pagedAssets() { return pageSlice(this.filteredAssets, this.assetPageSafe, this.assetPageSize); }
+  get assetRangeLabel() { return rangeLabel(this.filteredAssets.length, this.assetPageSafe, this.assetPageSize, 'asset'); }
+  get assetHasPrevDisabled() { return this.assetPageSafe <= 1; }
+  get assetHasNextDisabled() { return this.assetPageSafe >= this.assetPageCount; }
+  get assetPagerHidden() { return this.filteredAssets.length <= MIN_PAGE_SIZE; }
+  get assetPageSizeStr() { return String(this.assetPageSize); }
+
+  get assetFilterTabClassAll()   { return 'filter-tab' + (this.assetFilter === 'all'   ? ' filter-tab_active' : ''); }
+  get assetFilterTabClassImage() { return 'filter-tab' + (this.assetFilter === 'image' ? ' filter-tab_active' : ''); }
+  get assetFilterTabClassIcon()  { return 'filter-tab' + (this.assetFilter === 'icon'  ? ' filter-tab_active' : ''); }
+  get assetFilterTabClassLogo()  { return 'filter-tab' + (this.assetFilter === 'logo'  ? ' filter-tab_active' : ''); }
+  get assetFilterTabClassOther() { return 'filter-tab' + (this.assetFilter === 'other' ? ' filter-tab_active' : ''); }
+
+  handleAssetPrevPage() { this.assetPage = Math.max(1, this.assetPageSafe - 1); }
+  handleAssetNextPage() { this.assetPage = Math.min(this.assetPageCount, this.assetPageSafe + 1); }
+  handleAssetPageSize(event) {
+    this.assetPageSize = parseInt(event.detail.value, 10) || DEFAULT_PAGE_SIZE;
+    this.assetPage = 1;
+  }
+  handleAssetFilterChange(event) { this.assetFilter = event.currentTarget.dataset.filter; this.assetPage = 1; }
+  handleAssetSearch(event) { this.assetSearchTerm = event.detail.value; this.assetPage = 1; }
+
+  _mapAsset(a) {
+    return { ...a, hasPublicUrl: !!a.publicUrl };
+  }
+
+  _refreshAssets() {
+    getAssets({ assetType: null })
+      .then(rows => { this.assets = (rows || []).map(a => this._mapAsset(a)); })
+      .catch(err => { this.showToast('Error', this.extractError(err), 'error'); });
+  }
+
+  handleNewAsset() {
+    this.draftAsset = emptyAsset();
+    this.isAssetEditing = true;
+  }
+
+  handleEditAsset(event) {
+    const assetId = event.currentTarget.dataset.id;
+    const asset = (this.assets || []).find(a => a.id === assetId);
+    if (!asset) return;
+    this.draftAsset = { ...emptyAsset(), ...asset };
+    this.isAssetEditing = true;
+  }
+
+  handleCancelAssetEdit() {
+    this.isAssetEditing = false;
+    this.draftAsset = emptyAsset();
+  }
+
+  handleAssetFieldChange(event) {
+    const field = event.currentTarget.dataset.field;
+    const value = event.detail ? event.detail.value : event.target.value;
+    this.draftAsset = { ...this.draftAsset, [field]: value };
+  }
+
+  handleSaveAsset() {
+    if (!this.draftAsset.name) { this.showToast('Error', 'Asset name is required.', 'error'); return; }
+    this.isAssetSaving = true;
+    saveAsset({ assetJson: JSON.stringify(this.draftAsset) })
+      .then(saved => {
+        this.draftAsset = this._mapAsset(saved);
+        this._refreshAssets();
+        this.showToast('Success', 'Asset saved.', 'success');
+      })
+      .catch(err => { this.showToast('Error', this.extractError(err), 'error'); })
+      .finally(() => { this.isAssetSaving = false; });
+  }
+
+  handleDeleteAsset(event) {
+    const assetId = event.currentTarget.dataset.id;
+    deleteAsset({ assetId })
+      .then(() => {
+        this._refreshAssets();
+        if (this.draftAsset.id === assetId) this.handleCancelAssetEdit();
+        this.showToast('Success', 'Asset deleted.', 'success');
+      })
+      .catch(err => { this.showToast('Error', this.extractError(err), 'error'); });
+  }
+
+  /** lightning-file-upload is bound to the asset record (record-id), so the file is already
+      linked — this just turns that ContentVersion into a public URL and stamps the asset. */
+  handleAssetUploadFinished(event) {
+    const assetId = this.draftAsset.id;
+    const files = (event.detail && event.detail.files) || [];
+    if (!assetId || files.length === 0) return;
+    const file = files[0];
+    createAssetPublicLink({ assetId, contentVersionId: file.contentVersionId })
+      .then(url => {
+        this.draftAsset = { ...this.draftAsset, publicUrl: url, contentDocumentId: file.documentId };
+        this._refreshAssets();
+        this.showToast('Success', 'Image uploaded.', 'success');
+      })
+      .catch(err => { this.showToast('Error', this.extractError(err), 'error'); });
+  }
+
+  handleAssetTagCopy(event) {
+    const tag = event.currentTarget.dataset.tag;
+    if (!tag) return;
+    navigator.clipboard.writeText(tag).then(() => {
+      this.copiedTag = tag;
+      // eslint-disable-next-line @lwc/lwc/no-async-operation
+      setTimeout(() => { this.copiedTag = null; }, 1800);
+    }).catch(() => {
+      this.showToast('Copy failed', 'Could not copy to clipboard.', 'error');
+    });
   }
 
   get templateHasBrand() { return !!this.draftTemplate.brandId; }
@@ -2670,6 +2828,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     if (view === 'brands') this._refreshBrands();
     if (view === 'templates') this._refreshTemplates();
     if (view === 'scheduler') this.loadSchedulerStatus();
+    if (view === 'assets') this._refreshAssets();
   }
 
   _refreshBrands() {
