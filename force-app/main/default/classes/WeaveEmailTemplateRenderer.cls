@@ -91,7 +91,9 @@ public with sharing class WeaveEmailTemplateRenderer {
     private static Weave_Template_Config__c loadTemplate(Id templateId) {
         List<Weave_Template_Config__c> templates = [
             SELECT Id, Name, Status__c, Parent_Object_API_Name__c, Subject_Template__c, Subject_Variant_B__c,
-                Default_From_Email__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c, Brand__c
+                Default_From_Email__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c, Brand__c,
+                Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c,
+                Page_Orientation__c, Canvas_Orientation__c
             FROM Weave_Template_Config__c
             WHERE Id = :templateId
             WITH USER_MODE
@@ -108,7 +110,9 @@ public with sharing class WeaveEmailTemplateRenderer {
     private static Weave_Template_Config__c loadTemplateForPreview(Id templateId) {
         List<Weave_Template_Config__c> templates = [
             SELECT Id, Name, Status__c, Parent_Object_API_Name__c, Subject_Template__c, Subject_Variant_B__c,
-                Default_From_Email__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c, Brand__c
+                Default_From_Email__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c, Brand__c,
+                Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c,
+                Page_Orientation__c, Canvas_Orientation__c
             FROM Weave_Template_Config__c
             WHERE Id = :templateId
             WITH USER_MODE
@@ -353,28 +357,53 @@ public with sharing class WeaveEmailTemplateRenderer {
         String parentObjApi = template.Parent_Object_API_Name__c;
         for (Weave_Template_Component__c c : components) {
             if (c.Component_Type__c == 'Related Table') continue;
-            if (String.isBlank(c.HTML_Output__c)) continue;
-            for (String path : GenericMergeFieldResolver.extractPlaceholders(c.HTML_Output__c)) {
-                if (path.startsWith('Parent.')) {
-                    paths.add(path.substringAfter('Parent.'));
-                } else if (!path.contains('.')) {
-                    // Only add if the field actually exists on the parent object
-                    if (GenericDynamicQueryService.isValidFieldPath(parentObjApi, path)) {
-                        paths.add(path);
+            if (String.isNotBlank(c.HTML_Output__c)) {
+                for (String path : GenericMergeFieldResolver.extractPlaceholders(c.HTML_Output__c)) {
+                    if (path.startsWith('Parent.')) {
+                        paths.add(path.substringAfter('Parent.'));
+                    } else if (!path.contains('.')) {
+                        // Only add if the field actually exists on the parent object
+                        if (GenericDynamicQueryService.isValidFieldPath(parentObjApi, path)) {
+                            paths.add(path);
+                        }
                     }
                 }
+                // Fields referenced only inside conditions must also be queried, otherwise the condition is always false
+                for (String path : extractConditionFieldPaths(c.HTML_Output__c)) {
+                    addConditionPath(paths, parentObjApi, path);
+                }
             }
-            // Fields referenced only inside conditions must also be queried, otherwise the condition is always false
-            for (String path : extractConditionFieldPaths(c.HTML_Output__c)) {
-                addConditionPath(paths, parentObjApi, path);
+            // The component's own Visibility_Condition__c can reference a field that appears
+            // nowhere else in the template — without this, the condition always evaluates false.
+            addConditionPath(paths, parentObjApi, extractFieldFromExpr(c.Visibility_Condition__c));
+        }
+        // Same reasoning for Brand Rules: a rule can pick its brand on a field the template
+        // never otherwise displays, so that field still has to be queried for the rule to match.
+        try {
+            for (Weave_Template_Brand_Rule__c rule : [
+                SELECT Condition__c FROM Weave_Template_Brand_Rule__c
+                WHERE Weave_Template_Config__c = :template.Id
+                WITH USER_MODE
+            ]) {
+                addConditionPath(paths, parentObjApi, extractFieldFromExpr(rule.Condition__c));
             }
+        } catch (Exception e) {
+            // Weave_Template_Brand_Rule__c not yet deployed to this org.
         }
         return paths;
     }
 
     private static void addConditionPath(Set<String> paths, String parentObjApi, String path) {
+        if (String.isBlank(path)) return;
         String p = path.startsWith('Parent.') ? path.substringAfter('Parent.') : path;
         if (GenericDynamicQueryService.isValidFieldPath(parentObjApi, p)) paths.add(p);
+    }
+
+    /** Field name referenced in a bare condition expression, e.g. "Status__c == 'Active'" or "Amount__c > 100". */
+    private static String extractFieldFromExpr(String expr) {
+        if (String.isBlank(expr)) return null;
+        Matcher f = Pattern.compile('([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)').matcher(expr.replaceAll('\'[^\']*\'', ''));
+        return f.find() ? f.group(1) : null;
     }
 
     /** Field names used in {{#IF expr}}, {{#unless expr}}, {{#Field}} and {{^Field}} conditions. */
@@ -383,8 +412,8 @@ public with sharing class WeaveEmailTemplateRenderer {
         if (String.isBlank(html) || !html.contains('{{')) return found;
         Matcher m = Pattern.compile('(?i)\\{\\{\\s*#(?:if|unless)\\s+([^}]+?)\\s*\\}\\}').matcher(html);
         while (m.find()) {
-            Matcher f = Pattern.compile('([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)').matcher(m.group(1).replaceAll('\'[^\']*\'', ''));
-            if (f.find()) found.add(f.group(1));
+            String fld = extractFieldFromExpr(m.group(1));
+            if (fld != null) found.add(fld);
         }
         Matcher t = Pattern.compile('\\{\\{[#^]([A-Za-z_][A-Za-z0-9_.]*(?:__[cr])?)\\}\\}').matcher(html);
         while (t.find()) found.add(t.group(1));
@@ -1630,16 +1659,25 @@ public with sharing class WeaveEmailTemplateRenderer {
         GenericMergeFieldResolver.MergeContext context = buildContext(parentRecord, template.Parent_Object_API_Name__c);
         context.renderHtmlFormattedFields = true;
 
-        // Determine page dimensions
-        String pageSizeField = 'Canvas_Page_Size__c';
-        String orientField   = 'Canvas_Orientation__c';
-        Boolean landscape    = false;
+        // Determine page dimensions. Pdf_Page_Size__c / Page_Orientation__c are the single
+        // source of truth — the same fields WeavePdfService.resolvePageSizeProperty() uses —
+        // so the on-screen canvas and the generated PDF always agree on page geometry.
+        Boolean landscape = false;
         Decimal pageW = 8.5;
         Decimal pageH = 11.0;
         try {
-            String pageSize = (String) template.get(pageSizeField);
-            String orient   = (String) template.get(orientField);
-            if (pageSize == 'A4') { pageW = 8.27; pageH = 11.69; }
+            String pageSize = template.Pdf_Page_Size__c;
+            String orient = String.isNotBlank(template.Page_Orientation__c)
+                ? template.Page_Orientation__c
+                : template.Canvas_Orientation__c;
+            if (pageSize == 'Legal')       { pageW = 8.5;  pageH = 14.0;  }
+            else if (pageSize == 'A4')     { pageW = 8.27; pageH = 11.69; }
+            else if (pageSize == 'A3')     { pageW = 11.69; pageH = 16.54; }
+            else if (pageSize == 'A5')     { pageW = 5.83; pageH = 8.27;  }
+            else if (pageSize == 'Custom' && template.Pdf_Page_Width_In__c != null && template.Pdf_Page_Height_In__c != null) {
+                pageW = template.Pdf_Page_Width_In__c;
+                pageH = template.Pdf_Page_Height_In__c;
+            }
             if (orient == 'Landscape') { Decimal tmp = pageW; pageW = pageH; pageH = tmp; landscape = true; }
         } catch (Exception ex) {
             // Fields not yet deployed — use Letter portrait defaults

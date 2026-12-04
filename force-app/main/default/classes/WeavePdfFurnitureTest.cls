@@ -219,4 +219,75 @@ private class WeavePdfFurnitureTest {
             );
         }
     }
+
+    // ── Flush-to-edge (Phase 4 consistency audit: §1) ─────────────────────────
+
+    @IsTest
+    static void furnitureCss_defaultsToFlushMarginReset() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String css = WeavePdfService.furnitureCss(true, true, 1.0, 0.75, true, true);
+
+            Assert.isTrue(css.contains('.' + WeavePageFurniture.HEADER_CLASS + '{position:running(')
+                && css.contains('margin:0;padding:0;'), 'Flush header gets the margin/padding reset: ' + css);
+        }
+    }
+
+    @IsTest
+    static void furnitureCss_flushFalseOmitsTheMarginReset() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String css = WeavePdfService.furnitureCss(true, true, 1.0, 0.75, false, false);
+
+            Assert.isFalse(css.contains('margin:0;padding:0;'),
+                'A brand that opts out of flush-to-edge keeps its own authored spacing: ' + css);
+            Assert.isTrue(css.contains('position:running('), 'Still pinned to the margin, just not reset: ' + css);
+        }
+    }
+
+    @IsTest
+    static void wrapForPdf_flushDefaultMatchesLegacySevenArgOverload() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            // The 7-arg overload (used by existing tests and callers) must behave exactly like
+            // the 11-arg one with flush defaulted true and no side margins — no silent drift
+            // between the two signatures.
+            String legacy = WeavePdfService.wrapForPdf(bodyWithFurniture(), 'Refund', false, '', '', 1.0, 0.75);
+            String explicit = WeavePdfService.wrapForPdf(bodyWithFurniture(), 'Refund', false, '', '', 1.0, 0.75, true, true, null, null);
+
+            Assert.areEqual(legacy, explicit, 'Legacy and explicit-default forms produce identical output.');
+        }
+    }
+
+    // ── Left/right page margins (Phase 4 consistency audit: §1) ───────────────
+
+    @IsTest
+    static void wrapForPdf_sideMarginsAppearInThePageRule() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String html = WeavePdfService.wrapForPdf('<p>Plain</p>', 'Plain', false, '', '', null, null, true, true, 1.25, 1.5);
+
+            Assert.isTrue(html.contains('@page{'), 'Side margins alone force an @page rule even with no furniture: ' + html);
+            Assert.isTrue(html.contains('margin-left:1.25in'), 'Left margin applied: ' + html);
+            Assert.isTrue(html.contains('margin-right:1.5in'), 'Right margin applied: ' + html);
+        }
+    }
+
+    @IsTest
+    static void wrapForPdf_nullSideMarginsLeaveTheRendererDefaultAlone() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String html = WeavePdfService.wrapForPdf('<p>Plain</p>', 'Plain', false, '', '', null, null, true, true, null, null);
+
+            Assert.isFalse(html.contains('margin-left'), 'No left-margin override requested: ' + html);
+            Assert.isFalse(html.contains('margin-right'), 'No right-margin override requested: ' + html);
+        }
+    }
+
+    @IsTest
+    static void wrapForPdf_sideMarginsCombineWithFurnitureMargins() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            String html = WeavePdfService.wrapForPdf(bodyWithFurniture(), 'Refund', false, '', '', 1.0, 0.75, true, true, 1.25, 1.5);
+
+            Assert.isTrue(html.contains('margin-top:1.0in'), 'Header reservation still present: ' + html);
+            Assert.isTrue(html.contains('margin-bottom:0.75in'), 'Footer reservation still present: ' + html);
+            Assert.isTrue(html.contains('margin-left:1.25in'), 'Left margin combines with furniture margins: ' + html);
+            Assert.isTrue(html.contains('margin-right:1.5in'), 'Right margin combines with furniture margins: ' + html);
+        }
+    }
 }

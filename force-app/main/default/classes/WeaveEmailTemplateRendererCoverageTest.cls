@@ -164,7 +164,7 @@ private class WeaveEmailTemplateRendererCoverageTest {
             Weave_Template_Config__c canvas = new Weave_Template_Config__c(
                 Name = 'Renderer Canvas', Status__c = 'Active', Parent_Object_API_Name__c = 'Account',
                 Subject_Template__c = 'Canvas {{Parent.Name}}', Brand__c = brand.Id,
-                Canvas_Page_Size__c = 'A4', Canvas_Orientation__c = 'Landscape'
+                Pdf_Page_Size__c = 'A4', Page_Orientation__c = 'Landscape'
             );
             Weave_Template_Config__c canvasNoSubject = new Weave_Template_Config__c(
                 Name = 'Renderer Canvas NoSubject', Status__c = 'Active', Parent_Object_API_Name__c = 'Account'
@@ -425,9 +425,10 @@ private class WeaveEmailTemplateRendererCoverageTest {
         System.assert(html.contains('CANVAS-P1 ' + ACCT_NAME), 'Page 1 component rendered with merge tags.');
         System.assert(html.contains('CANVAS-P2'), 'Page 2 component rendered.');
         System.assert(html.contains('weave-page-break'), 'Page break inserted between pages.');
-        // NOTE: Canvas_Page_Size__c / Canvas_Orientation__c are not selected by loadTemplate(), so the
-        // A4 / Landscape branch is currently unreachable (production bug; page falls back to Letter).
-        System.assert(html.contains('width:8.5in;height:11.0in'), 'Letter portrait fallback applied. Got: ' + html.left(300));
+        // Pdf_Page_Size__c / Page_Orientation__c are the unified page-geometry fields — the same
+        // ones WeavePdfService.resolvePageSizeProperty() reads — so A4 Landscape here (8.27x11.69
+        // portrait, swapped) must match what the PDF path would also produce for this template.
+        System.assert(html.contains('width:11.69in;height:8.27in'), 'A4 landscape applied. Got: ' + html.left(300));
         // Absolute positioning from coordinates; defaults on page 2
         // Decimal formatting depends on field scale (e.g. "1" vs "1.00"), so match prefixes only.
         System.assert(html.contains('position:absolute;left:1') && html.contains('in;top:2') && html.contains('in;width:3'),
@@ -489,5 +490,97 @@ private class WeaveEmailTemplateRendererCoverageTest {
 
         System.assertEquals('AZ', WeaveEmailTemplateRenderer.resolveSignerBlock(tpl, null), 'No signers strips the block.');
         System.assertEquals('AZ', WeaveEmailTemplateRenderer.resolveSignerBlock(tpl, new List<Weave_Signer__c>()), 'Empty signers strips the block.');
+    }
+
+    // ── Brand Rule resolution + ActiveBrand (Phase 4 consistency audit: §4, §8) ─
+
+    /**
+     * One record, two Brand Rules, one Default Brand: confirms renderEmail resolves through
+     * WeaveBrandService.resolveBrandForRecord — the single method both the email path (here)
+     * and the PDF path (WeavePdfService, via RenderedEmailDTO.resolvedBrandId) consume — so
+     * the two channels can never disagree about which brand a given record renders with.
+     * Also exercises a component's Visibility_Condition__c branching on {{ActiveBrand}}.
+     */
+    @IsTest
+    static void renderEmail_brandRuleResolution_andActiveBrandVisibility() {
+        Id templateId;
+        Id matchingAcctId;
+        Id nonMatchingAcctId;
+        Id defaultBrandId;
+        Id ruleBrandId;
+
+        User u = WeaveTestHelper.getTestUser();
+        System.runAs(u) {
+            Weave_Brand__c defaultBrand = new Weave_Brand__c(
+                Name = 'Audit Default Brand', API_Name__c = 'audit_default_brand', Status__c = 'Active',
+                Header_HTML__c = '<div class="default-hdr">Default</div>'
+            );
+            Weave_Brand__c ruleBrand = new Weave_Brand__c(
+                Name = 'Audit Rule Brand', API_Name__c = 'audit_rule_brand', Status__c = 'Active',
+                Header_HTML__c = '<div class="rule-hdr">Rule</div>'
+            );
+            insert new List<Weave_Brand__c>{ defaultBrand, ruleBrand };
+            defaultBrandId = defaultBrand.Id;
+            ruleBrandId = ruleBrand.Id;
+
+            Weave_Template_Config__c t = new Weave_Template_Config__c(
+                Name = 'Renderer Brand Rule Audit', Status__c = 'Active', Parent_Object_API_Name__c = 'Account',
+                Subject_Template__c = 'Audit {{Parent.Name}}', Brand__c = defaultBrandId
+            );
+            insert t;
+            templateId = t.Id;
+
+            insert new Weave_Template_Brand_Rule__c(
+                Weave_Template_Config__c = templateId, Brand__c = ruleBrandId,
+                Condition__c = 'Industry == \'Healthcare\'', Display_Order__c = 1
+            );
+
+            // Visible only when the rule-matched brand ("audit_rule_brand") is active.
+            insert comp(templateId, 'Body', 1, 'Text',
+                '<span class="rule-only">RULE-BRAND-ONLY</span>');
+            Weave_Template_Component__c conditional = comp(templateId, 'Body', 2, 'Text',
+                '<span class="cond">CONDITIONAL</span>');
+            conditional.Visibility_Condition__c = 'ActiveBrand == \'audit_rule_brand\'';
+            insert conditional;
+
+            Account matching = new Account(Name = 'Audit Healthcare Acct', Industry = 'Healthcare');
+            Account nonMatching = new Account(Name = 'Audit Other Acct', Industry = 'Technology');
+            insert new List<Account>{ matching, nonMatching };
+            matchingAcctId = matching.Id;
+            nonMatchingAcctId = nonMatching.Id;
+        }
+
+        WeaveEmailTemplateRenderer.RenderedEmailDTO matchedDto;
+        WeaveEmailTemplateRenderer.RenderedEmailDTO unmatchedDto;
+        System.runAs(u) {
+            matchedDto = WeaveEmailTemplateRenderer.renderEmail(templateId, matchingAcctId);
+            unmatchedDto = WeaveEmailTemplateRenderer.renderEmail(templateId, nonMatchingAcctId);
+        }
+
+        // The record whose Industry matches the rule resolves to the rule's brand, not the default.
+        System.assertEquals(ruleBrandId, matchedDto.resolvedBrandId, 'Rule-matched record resolves to the rule brand.');
+        System.assert(matchedDto.htmlBody.contains('rule-hdr'), 'Rule brand header rendered: ' + matchedDto.htmlBody);
+        System.assert(!matchedDto.htmlBody.contains('default-hdr'), 'Default brand header did not also render.');
+        System.assert(matchedDto.htmlBody.contains('CONDITIONAL'), 'ActiveBrand-conditioned component shows for the matched brand.');
+
+        // The non-matching record falls back to the template's configured Default Brand.
+        System.assertEquals(defaultBrandId, unmatchedDto.resolvedBrandId, 'Non-matching record falls back to the Default Brand.');
+        System.assert(unmatchedDto.htmlBody.contains('default-hdr'), 'Default brand header rendered: ' + unmatchedDto.htmlBody);
+        System.assert(!unmatchedDto.htmlBody.contains('rule-hdr'), 'Rule brand header did not render for the non-matching record.');
+        System.assert(!unmatchedDto.htmlBody.contains('CONDITIONAL'), 'ActiveBrand-conditioned component hides for the default brand.');
+
+        // Both records' unconditional component rendered regardless of which brand won.
+        System.assert(matchedDto.htmlBody.contains('RULE-BRAND-ONLY') && unmatchedDto.htmlBody.contains('RULE-BRAND-ONLY'),
+            'Unconditional content renders the same either way.');
+
+        // The same resolution WeavePdfService consumes via RenderedEmailDTO.resolvedBrandId —
+        // calling the shared resolver directly for the same template/record must agree with
+        // what renderEmail already resolved, so the email and PDF channels can never diverge.
+        System.runAs(u) {
+            Account matchingRecord = [SELECT Id, Industry FROM Account WHERE Id = :matchingAcctId];
+            Id independentlyResolved = WeaveBrandService.resolveBrandForRecord(templateId, defaultBrandId, matchingRecord);
+            System.assertEquals(matchedDto.resolvedBrandId, independentlyResolved,
+                'The shared resolver, called directly, agrees with what renderEmail already resolved.');
+        }
     }
 }
