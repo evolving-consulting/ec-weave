@@ -179,6 +179,7 @@ public with sharing class WeaveTemplateBuilderService {
         List<Weave_Template_Config__c> templates = [
             SELECT Id, Name, API_Name__c, Status__c, Parent_Object_API_Name__c, Subject_Template__c, Subject_Variant_B__c,
                 Default_From_Email__c, Reply_To__c, Description__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c,
+                Show_Currency_Symbol__c,
                 Brand__c, Brand__r.Name, Template_Output_Type__c, Document_Format__c, Canvas_Page_Size__c, Canvas_Orientation__c,
                 Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c, Signer_Roles__c,
                 Page_Orientation__c, Page_Margin_Top_Override_In__c, Page_Margin_Right_Override_In__c,
@@ -264,6 +265,7 @@ public with sharing class WeaveTemplateBuilderService {
                 Description__c = dto.description,
                 Allow_User_Edit_Before_Send__c = dto.allowUserEditBeforeSend == true,
                 Store_Email_History__c = dto.storeEmailHistory == true,
+                Show_Currency_Symbol__c = dto.showCurrencySymbol != false,
                 Brand__c = dto.brandId,
                 Template_Output_Type__c = dto.templateOutputType,
                 Document_Format__c = dto.documentFormat,
@@ -332,6 +334,7 @@ public with sharing class WeaveTemplateBuilderService {
             SELECT Id, Name, API_Name__c, Status__c, Parent_Object_API_Name__c,
                 Subject_Template__c, Subject_Variant_B__c, Default_From_Email__c, Reply_To__c,
                 Description__c, Allow_User_Edit_Before_Send__c, Store_Email_History__c,
+                Show_Currency_Symbol__c,
                 Brand__c, Template_Output_Type__c, Document_Format__c, Canvas_Page_Size__c, Canvas_Orientation__c,
                 Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c,
                 Page_Orientation__c, Page_Margin_Top_Override_In__c, Page_Margin_Right_Override_In__c,
@@ -357,6 +360,7 @@ public with sharing class WeaveTemplateBuilderService {
                 Description__c = src.Description__c,
                 Allow_User_Edit_Before_Send__c = isDocument ? false : src.Allow_User_Edit_Before_Send__c,
                 Store_Email_History__c = isDocument ? false : src.Store_Email_History__c,
+                Show_Currency_Symbol__c = src.Show_Currency_Symbol__c,
                 Brand__c = src.Brand__c,
                 Template_Output_Type__c = String.isBlank(newOutputType) ? src.Template_Output_Type__c : newOutputType,
                 Document_Format__c = src.Document_Format__c,
@@ -852,6 +856,7 @@ public with sharing class WeaveTemplateBuilderService {
         dto.description = template.Description__c;
         dto.allowUserEditBeforeSend = template.Allow_User_Edit_Before_Send__c;
         dto.storeEmailHistory = template.Store_Email_History__c;
+        dto.showCurrencySymbol = template.Show_Currency_Symbol__c;
         dto.subjectTemplate = template.Subject_Template__c;
         dto.subjectVariantB = template.Subject_Variant_B__c;
         dto.brandId = template.Brand__c;

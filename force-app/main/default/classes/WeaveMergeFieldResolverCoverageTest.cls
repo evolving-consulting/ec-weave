@@ -244,6 +244,20 @@ private class WeaveMergeFieldResolverCoverageTest {
     }
 
     @IsTest
+    static void resolveTemplate_showCurrencySymbolFalseOmitsSymbolOnCurrencyField() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            GenericMergeFieldResolver.MergeContext ctx = accountContext();
+            ctx.showCurrencySymbol = false;
+
+            Test.startTest();
+            String output = GenericMergeFieldResolver.resolveTemplate('{{AnnualRevenue}}', ctx);
+            Test.stopTest();
+
+            Assert.areEqual('3,011.00', output);
+        }
+    }
+
+    @IsTest
     static void resolveTemplate_percentFieldUsesPercentFormat() {
         System.runAs(WeaveTestHelper.getTestUser()) {
             GenericMergeFieldResolver.MergeContext ctx = new GenericMergeFieldResolver.MergeContext();
@@ -325,6 +339,24 @@ private class WeaveMergeFieldResolverCoverageTest {
             Assert.isTrue(blankCode.endsWith('3,011.00'), blankCode);
             Assert.isFalse(blankCode.startsWith('€'), blankCode);
             Assert.isFalse(blankCode.startsWith('£'), blankCode);
+        }
+    }
+
+    @IsTest
+    static void formatValue_showCurrencySymbolFalseOmitsSymbolButKeepsDecimalFormatting() {
+        System.runAs(WeaveTestHelper.getTestUser()) {
+            Test.startTest();
+            String eurShown = GenericMergeFieldResolver.formatValue(1234.5, 'Currency', 'EUR', true);
+            String eurHidden = GenericMergeFieldResolver.formatValue(1234.5, 'Currency', 'EUR', false);
+            String unmappedHidden = GenericMergeFieldResolver.formatValue(10, 'Currency', 'XYZ', false);
+            String defaultedOverload = GenericMergeFieldResolver.formatValue(500, 'Currency', 'GBP');
+            Test.stopTest();
+
+            Assert.areEqual('€1,234.50', eurShown);
+            Assert.areEqual('1,234.50', eurHidden);
+            Assert.areEqual('10.00', unmappedHidden);
+            // 3-arg overload is unchanged (defaults to showing the symbol).
+            Assert.areEqual('£500.00', defaultedOverload);
         }
     }
 

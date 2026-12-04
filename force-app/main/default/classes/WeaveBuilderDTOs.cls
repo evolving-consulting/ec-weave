@@ -13,6 +13,7 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String description { get; set; }
         @AuraEnabled public Boolean allowUserEditBeforeSend { get; set; }
         @AuraEnabled public Boolean storeEmailHistory { get; set; }
+        @AuraEnabled public Boolean showCurrencySymbol { get; set; }
         @AuraEnabled public String subjectTemplate { get; set; }
         @AuraEnabled public String subjectVariantB { get; set; }
         @AuraEnabled public Id brandId { get; set; }
@@ -48,6 +49,7 @@ public with sharing class WeaveBuilderDTOs {
             this.status = 'Draft';
             this.allowUserEditBeforeSend = true;
             this.storeEmailHistory = true;
+            this.showCurrencySymbol = true;
             this.queries = new List<WeaveBuilderQueryDTO>();
             this.components = new List<WeaveBuilderComponentDTO>();
             this.recipients = new List<WeaveBuilderRecipientDTO>();
