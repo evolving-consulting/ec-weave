@@ -37,6 +37,12 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public Decimal pdfPageWidthIn { get; set; }
         @AuraEnabled public Decimal pdfPageHeightIn { get; set; }
         @AuraEnabled public String signerRoles { get; set; }
+        @AuraEnabled public Decimal pageMarginTopOverrideIn { get; set; }
+        @AuraEnabled public Decimal pageMarginRightOverrideIn { get; set; }
+        @AuraEnabled public Decimal pageMarginBottomOverrideIn { get; set; }
+        @AuraEnabled public Decimal pageMarginLeftOverrideIn { get; set; }
+        @AuraEnabled public List<WeaveBrandRuleDTO> brandRules { get; set; }
+        @AuraEnabled public List<Id> deletedBrandRuleIds { get; set; }
 
         public WeaveBuilderTemplateDTO() {
             this.status = 'Draft';
@@ -48,13 +54,37 @@ public with sharing class WeaveBuilderDTOs {
             this.actions = new List<WeaveBuilderActionDTO>();
             this.attachments = new List<WeaveBuilderAttachmentDTO>();
             this.imageSources = new List<WeaveBuilderImageSourceDTO>();
+            this.brandRules = new List<WeaveBrandRuleDTO>();
             this.deletedQueryIds = new List<Id>();
             this.deletedComponentIds = new List<Id>();
             this.deletedRecipientIds = new List<Id>();
             this.deletedActionIds = new List<Id>();
             this.deletedAttachmentIds = new List<Id>();
             this.deletedImageSourceIds = new List<Id>();
+            this.deletedBrandRuleIds = new List<Id>();
         }
+    }
+
+    public class WeaveBrandRuleDTO {
+        @AuraEnabled public Id id { get; set; }
+        @AuraEnabled public String localKey { get; set; }
+        @AuraEnabled public Id brandId { get; set; }
+        @AuraEnabled public String brandName { get; set; }
+        @AuraEnabled public String condition { get; set; }
+        @AuraEnabled public Integer displayOrder { get; set; }
+        @AuraEnabled public String description { get; set; }
+    }
+
+    /** One row of the read-only "Sections" tab: a query-linked component, wherever its region. */
+    public class WeaveSectionSummaryDTO {
+        @AuraEnabled public Id componentId { get; set; }
+        @AuraEnabled public String componentName { get; set; }
+        @AuraEnabled public String componentType { get; set; }
+        @AuraEnabled public String region { get; set; }
+        @AuraEnabled public Id linkedQueryId { get; set; }
+        @AuraEnabled public String linkedQueryApiName { get; set; }
+        @AuraEnabled public Boolean hasGrouping { get; set; }
+        @AuraEnabled public Boolean hasAggregates { get; set; }
     }
 
     public class WeaveBuilderTemplateSummaryDTO {
@@ -113,6 +143,10 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String pageNumberPosition { get; set; }
         @AuraEnabled public Decimal headerHeightIn { get; set; }
         @AuraEnabled public Decimal footerHeightIn { get; set; }
+        @AuraEnabled public Boolean headerFlushToEdge { get; set; }
+        @AuraEnabled public Boolean footerFlushToEdge { get; set; }
+        @AuraEnabled public Decimal pageMarginLeftIn { get; set; }
+        @AuraEnabled public Decimal pageMarginRightIn { get; set; }
 
         public WeaveBrandDTO() {
             this.status = 'Active';
@@ -124,6 +158,8 @@ public with sharing class WeaveBuilderDTOs {
             this.pageNumberEnabled = false;
             this.pageNumberFormat = 'Page {{Page.Number}} of {{Page.Count}}';
             this.pageNumberPosition = 'Center';
+            this.headerFlushToEdge = true;
+            this.footerFlushToEdge = true;
         }
     }
 
@@ -259,6 +295,23 @@ public with sharing class WeaveBuilderDTOs {
             this.imageMaxWidth = 300;
             this.showCaptions = true;
             this.imageSort = 'Title A-Z';
+        }
+    }
+
+    public class WeaveAssetDTO {
+        @AuraEnabled public Id id { get; set; }
+        @AuraEnabled public String name { get; set; }
+        @AuraEnabled public String description { get; set; }
+        @AuraEnabled public String status { get; set; }
+        @AuraEnabled public String assetType { get; set; }
+        @AuraEnabled public String contentDocumentId { get; set; }
+        @AuraEnabled public String publicUrl { get; set; }
+        @AuraEnabled public String tags { get; set; }
+        @AuraEnabled public Datetime lastModifiedDate { get; set; }
+
+        public WeaveAssetDTO() {
+            this.status = 'Active';
+            this.assetType = 'Image';
         }
     }
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Page_Margin_Right_In__c</fullName>
+    <label>Page Margin Right (in)</label>
+    <inlineHelpText>Right @page margin for PDFs rendered with this brand, in inches. Leave blank to fall back to the template override or the platform default.</inlineHelpText>
+    <precision>4</precision>
+    <scale>2</scale>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>Number</type>
+    <unique>false</unique>
+</CustomField>

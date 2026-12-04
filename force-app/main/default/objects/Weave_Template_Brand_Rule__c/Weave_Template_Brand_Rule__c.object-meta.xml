@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>The Weave Template Brand Rule object lets a template conditionally pick its Brand based on the record being rendered. As a child of Weave Template Config, each rule pairs a Condition with a Brand, ordered by Display Order; the first matching rule wins. Commonly used for multi-brand invoices, proposals, and other templates that must vary header, footer, and margins by record.</description>
+    <enableActivities>false</enableActivities>
+    <enableFeeds>false</enableFeeds>
+    <enableHistory>true</enableHistory>
+    <enableReports>true</enableReports>
+    <label>Weave Template Brand Rule</label>
+    <nameField>
+        <label>Weave Template Brand Rule Name</label>
+        <type>Text</type>
+    </nameField>
+    <pluralLabel>Weave Template Brand Rules</pluralLabel>
+    <sharingModel>ControlledByParent</sharingModel>
+</CustomObject>

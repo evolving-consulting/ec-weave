@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>The Weave Asset object is a reusable, cross-template library of images, icons, and logos (Name, Description, Asset Type, Tags) backed by a Content Document and a cached Public URL; Status marks an asset Active or Inactive. Commonly used to insert the same image across many templates' Header, Body, and Footer zones without re-uploading it.</description>
+    <enableActivities>false</enableActivities>
+    <enableFeeds>false</enableFeeds>
+    <enableHistory>true</enableHistory>
+    <enableReports>true</enableReports>
+    <enableSearch>true</enableSearch>
+    <label>Weave Asset</label>
+    <nameField>
+        <label>Weave Asset Name</label>
+        <type>Text</type>
+    </nameField>
+    <pluralLabel>Weave Assets</pluralLabel>
+    <sharingModel>ReadWrite</sharingModel>
+</CustomObject>

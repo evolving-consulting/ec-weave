@@ -55,6 +55,14 @@
           </svg>
           Brands
         </button>
+        <button class={sidebarNavClassAssets} data-view="assets" onclick={handleSidebarNav}>
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/>
+            <circle cx="7.5" cy="7.5" r="1.5" fill="currentColor"/>
+            <path d="M4 14.5l4-4 3 3 2-2 3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>
+          </svg>
+          Assets
+        </button>
         <button class={sidebarNavClassSignature} data-view="signature" onclick={handleSidebarNav}>
           <svg class="nav-icon" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M10 2.5a7.5 7.5 0 100 15 7.5 7.5 0 000-15z" stroke="currentColor" stroke-width="1.4" fill="none"/>
@@ -244,6 +252,8 @@
             <button class={tabClass_body} data-tab="body" onclick={handleTabClick}>Body Builder</button>
             <button class={tabClass_recipients} data-tab="recipients" onclick={handleTabClick}>Recipients</button>
             <button class={tabClass_actions} data-tab="actions" onclick={handleTabClick}>Actions</button>
+            <button class={tabClass_brandRules} data-tab="brandRules" onclick={handleTabClick}>Brand Rules</button>
+            <button class={tabClass_sections} data-tab="sections" onclick={handleTabClick}>Sections</button>
             <button class={tabClass_preview} data-tab="preview" onclick={handleTabClick}>Preview</button>
           </div>
 
@@ -480,6 +490,42 @@
                   </div>
                 </template>
               </div>
+
+              <!-- Page Margins (PDF override) -->
+              <div class="form-section" style="margin-top:24px">
+                <div class="section-label-row">
+                  <span class="section-label">Page Margins (optional PDF override)</span>
+                  <button class="btn-chip" onclick={handleMarginModeToggle}>{marginModeToggleLabel}</button>
+                </div>
+                <p class="field-hint" style="margin-bottom:10px">
+                  Overrides the resolved brand's page margins for PDFs generated from this template only. Leave blank to inherit the brand, then the platform default.
+                </p>
+                <div class="margin-preview">
+                  <div class="margin-preview-page">
+                    <span class="margin-preview-label margin-preview-label_top">{marginTopDisplay}</span>
+                    <span class="margin-preview-label margin-preview-label_right">{marginRightDisplay}</span>
+                    <span class="margin-preview-label margin-preview-label_bottom">{marginBottomDisplay}</span>
+                    <span class="margin-preview-label margin-preview-label_left">{marginLeftDisplay}</span>
+                    <span class="margin-preview-inner"></span>
+                  </div>
+                </div>
+                <div class="form-row form-row-2">
+                  <lightning-input type="number" step="0.01" min="0"
+                    label={marginFieldLabelTop} value={marginTopDisplay}
+                    data-edge="top" onchange={handleMarginOverrideChange}></lightning-input>
+                  <lightning-input type="number" step="0.01" min="0"
+                    label={marginFieldLabelRight} value={marginRightDisplay}
+                    data-edge="right" onchange={handleMarginOverrideChange}></lightning-input>
+                </div>
+                <div class="form-row form-row-2">
+                  <lightning-input type="number" step="0.01" min="0"
+                    label={marginFieldLabelBottom} value={marginBottomDisplay}
+                    data-edge="bottom" onchange={handleMarginOverrideChange}></lightning-input>
+                  <lightning-input type="number" step="0.01" min="0"
+                    label={marginFieldLabelLeft} value={marginLeftDisplay}
+                    data-edge="left" onchange={handleMarginOverrideChange}></lightning-input>
+                </div>
+              </div>
             </div>
           </template>
 
@@ -534,6 +580,7 @@
                 oncomponentschanged={handleCanvasComponentsChanged}
                 oncomponentedit={handleEditComponent}
                 oncomponentdelete={handleDeleteComponent}
+                oneditbrand={handleEditBrandFromCanvas}
               ></c-weave-canvas-designer>
             </div>
           </template>
@@ -605,6 +652,77 @@
               </template>
               <template if:false={hasActions}>
                 <p class="tab-empty">No post-send actions configured.</p>
+              </template>
+            </div>
+          </template>
+
+          <!-- Brand Rules -->
+          <template if:true={isTab_brandRules}>
+            <div class="tab-panel">
+              <div class="tab-panel-header">
+                <h3 class="tab-section-title">Brand Rules</h3>
+                <button class="btn-add-item" onclick={handleAddBrandRule}>+ Add Brand Rule</button>
+              </div>
+              <p class="tab-panel-desc">Conditionally pick this template's brand based on a field on the record being rendered. Rules are evaluated in order; the first match wins. With no match, or no rules, the Default Brand set in Settings is used.</p>
+              <template if:true={hasBrandRules}>
+                <div class="item-list">
+                  <template for:each={draftTemplate.brandRules} for:item="r">
+                    <div key={r.localKey} class="item-card">
+                      <span class="item-card__badge">{r.displayOrder}</span>
+                      <span class="item-card__name">{r.brandName}</span>
+                      <span class="item-card__meta">{r.condition}</span>
+                      <div class="item-card__actions">
+                        <button class="action-link edit-link" data-key={r.localKey} onclick={handleEditBrandRule}>Edit</button>
+                        <button class="action-link delete-link" data-key={r.localKey} onclick={handleDeleteBrandRule}>Delete</button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </template>
+              <template if:false={hasBrandRules}>
+                <p class="tab-empty">No brand rules configured. This template always uses the Default Brand.</p>
+              </template>
+            </div>
+          </template>
+
+          <!-- Sections: read-only summary of dynamic content in this template -->
+          <template if:true={isTab_sections}>
+            <div class="tab-panel">
+              <div class="tab-panel-header">
+                <h3 class="tab-section-title">Sections</h3>
+              </div>
+              <p class="tab-panel-desc">Every query-linked component in this template, across Header/Body/Footer — so you can see what this template's dynamic content is without opening the canvas. A query already in this template can be reused from any region when adding a new Related Table component.</p>
+              <template if:true={isLoadingSections}>
+                <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+              </template>
+              <template if:true={hasSectionsSummary}>
+                <table class="slds-table slds-table_cell-buffer slds-table_bordered">
+                  <thead>
+                    <tr class="slds-line-height_reset">
+                      <th scope="col"><span class="slds-truncate">COMPONENT</span></th>
+                      <th scope="col"><span class="slds-truncate">TYPE</span></th>
+                      <th scope="col"><span class="slds-truncate">REGION</span></th>
+                      <th scope="col"><span class="slds-truncate">LINKED QUERY</span></th>
+                      <th scope="col"><span class="slds-truncate">GROUPING</span></th>
+                      <th scope="col"><span class="slds-truncate">AGGREGATES</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template for:each={sectionsSummary} for:item="s">
+                      <tr key={s.componentId} class="slds-hint-parent">
+                        <td>{s.componentName}</td>
+                        <td>{s.componentType}</td>
+                        <td>{s.region}</td>
+                        <td>{s.linkedQueryApiName}</td>
+                        <td>{s.groupingLabel}</td>
+                        <td>{s.aggregatesLabel}</td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </template>
+              <template if:false={hasSectionsSummary}>
+                <p class="tab-empty">No dynamic (query-linked) components in this template yet.</p>
               </template>
             </div>
           </template>
@@ -1236,6 +1354,135 @@
         </div>
       </template>
 
+      <!-- ── ASSET LIBRARY VIEW ─────────────────────────────────────────── -->
+      <template if:true={isAssetsView}>
+        <div class="library">
+          <div class="page-header">
+            <div class="page-header-left">
+              <p class="page-eyebrow">WEAVE</p>
+              <h1 class="page-title">Asset Library</h1>
+            </div>
+            <div class="page-header-right">
+              <button class="btn-new-template" onclick={handleNewAsset}>+ New Asset</button>
+            </div>
+          </div>
+
+          <div class="filter-row">
+            <div class="filter-tabs">
+              <button class={assetFilterTabClassAll}   data-filter="all"   onclick={handleAssetFilterChange}>All</button>
+              <button class={assetFilterTabClassImage} data-filter="image" onclick={handleAssetFilterChange}>Image</button>
+              <button class={assetFilterTabClassIcon}  data-filter="icon"  onclick={handleAssetFilterChange}>Icon</button>
+              <button class={assetFilterTabClassLogo}  data-filter="logo"  onclick={handleAssetFilterChange}>Logo</button>
+              <button class={assetFilterTabClassOther} data-filter="other" onclick={handleAssetFilterChange}>Other</button>
+            </div>
+            <lightning-input
+              type="search"
+              placeholder="Search assets…"
+              value={assetSearchTerm}
+              onchange={handleAssetSearch}
+              variant="label-hidden"
+            ></lightning-input>
+          </div>
+
+          <template if:true={isAssetEditing}>
+            <div class="edit-panel">
+              <div class="edit-panel-header">
+                <p class="edit-panel-title">{draftAsset.name}</p>
+                <button class="edit-panel-close" onclick={handleCancelAssetEdit}>&#x2715;</button>
+              </div>
+              <div class="form-row form-row-2">
+                <lightning-input label="Name" value={draftAsset.name} data-field="name" onchange={handleAssetFieldChange} required></lightning-input>
+                <lightning-combobox label="Asset Type" value={draftAsset.assetType} options={assetTypeOptions} data-field="assetType" onchange={handleAssetFieldChange}></lightning-combobox>
+              </div>
+              <div class="form-row">
+                <lightning-textarea label="Description" value={draftAsset.description} data-field="description" onchange={handleAssetFieldChange}
+                  field-level-help="Shown in the asset picker and used as the default alt text when inserted."></lightning-textarea>
+              </div>
+              <div class="form-row">
+                <lightning-input label="Tags" value={draftAsset.tags} data-field="tags" onchange={handleAssetFieldChange}
+                  field-level-help="Freeform, comma-separated search tags." placeholder="e.g. letterhead, invoice, blue"></lightning-input>
+              </div>
+              <div class="form-row">
+                <lightning-combobox label="Status" value={draftAsset.status} data-field="status" onchange={handleAssetFieldChange}
+                  options={assetStatusOptions}></lightning-combobox>
+              </div>
+
+              <template if:true={draftAsset.id}>
+                <div class="form-row">
+                  <lightning-file-upload
+                    label="Upload Image"
+                    accept=".png,.jpg,.jpeg,.gif,.svg,.webp"
+                    record-id={draftAsset.id}
+                    onuploadfinished={handleAssetUploadFinished}></lightning-file-upload>
+                </div>
+                <template if:true={draftAsset.publicUrl}>
+                  <div class="asset-card-thumb" style="height:140px;border-radius:8px;margin-bottom:0.75rem;">
+                    <img src={draftAsset.publicUrl} alt={draftAsset.name}/>
+                  </div>
+                  <button class="merge-chip" data-tag={draftAsset.publicUrl} onclick={handleAssetTagCopy} title="Copy image URL">Copy URL</button>
+                </template>
+              </template>
+              <template if:false={draftAsset.id}>
+                <p class="field-hint">Save the asset first to enable image upload.</p>
+              </template>
+
+              <div class="form-actions">
+                <button class="btn-ghost" onclick={handleCancelAssetEdit}>Cancel</button>
+                <button class="btn-primary" onclick={handleSaveAsset} disabled={isAssetSaving}>Save</button>
+              </div>
+            </div>
+          </template>
+
+          <template if:true={hasAssets}>
+            <div class="asset-grid">
+              <template for:each={pagedAssets} for:item="asset">
+                <div class="asset-card" key={asset.id}>
+                  <div class="asset-card-thumb">
+                    <template if:true={asset.publicUrl}>
+                      <img src={asset.publicUrl} alt={asset.name}/>
+                    </template>
+                    <template if:false={asset.publicUrl}>
+                      <span class="asset-card-thumb-empty">No Image</span>
+                    </template>
+                  </div>
+                  <div class="asset-card-body">
+                    <span class="asset-card-name" title={asset.name}>{asset.name}</span>
+                    <span class="asset-card-type">{asset.assetType}</span>
+                    <template if:true={asset.tags}>
+                      <span class="asset-card-tags" title={asset.tags}>{asset.tags}</span>
+                    </template>
+                  </div>
+                  <div class="asset-card-actions">
+                    <button class="action-link edit-link" data-id={asset.id} onclick={handleEditAsset}>Edit</button>
+                    <button class="action-link delete-link" data-id={asset.id} onclick={handleDeleteAsset}>Delete</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+            <template if:false={assetPagerHidden}>
+              <div class="table-pager">
+                <span class="table-pager__range">{assetRangeLabel}</span>
+                <div class="table-pager__controls">
+                  <lightning-combobox variant="label-hidden" label="Rows per page"
+                    value={assetPageSizeStr} options={pageSizeOptions}
+                    onchange={handleAssetPageSize} class="table-pager__size"></lightning-combobox>
+                  <button class="btn-ghost table-pager__btn" onclick={handleAssetPrevPage}
+                    disabled={assetHasPrevDisabled}>&#8249; Previous</button>
+                  <button class="btn-ghost table-pager__btn" onclick={handleAssetNextPage}
+                    disabled={assetHasNextDisabled}>Next &#8250;</button>
+                </div>
+              </div>
+            </template>
+          </template>
+
+          <template if:false={hasAssets}>
+            <div class="empty-state">
+              <p>No assets found. Upload an image to get started.</p>
+            </div>
+          </template>
+        </div>
+      </template>
+
       <!-- ── BRAND EDITOR VIEW ──────────────────────────────────────────── -->
       <template if:true={isBrandEditorView}>
         <div class="editor-view">
@@ -1283,6 +1530,12 @@
                 </div>
                 <lightning-textarea label="Description (internal notes)" value={draftBrand.description}
                   data-field="description" onchange={handleBrandFieldChange}></lightning-textarea>
+                <template if:true={draftBrand.apiName}>
+                  <div class="form-row">
+                    <p class="field-hint">Brand Tag — use this when writing Brand Rule conditions or section visibility conditions (e.g. <code>ActiveBrand == '{draftBrand.apiName}'</code>).</p>
+                    <button class="merge-chip" data-tag={draftBrand.apiName} onclick={handleBrandTagCopy} title="Copy brand tag">{draftBrand.apiName}</button>
+                  </div>
+                </template>
               </div>
             </div>
           </template>
@@ -1628,11 +1881,42 @@
                   <p class="field-hint">Leave blank for 1.0 in. Too small and body text runs under the header.</p>
                 </div>
                 <div class="form-row">
+                  <lightning-input type="checkbox"
+                    label="Header flush to edge" checked={draftBrand.headerFlushToEdge}
+                    data-field="headerFlushToEdge" onchange={handleBrandCheckboxChange}></lightning-input>
+                  <p class="field-hint">On by default: the header renders with no inherited margin/padding so it can sit flush with the true PDF page edge. Turn off only if this brand's header HTML already has intentional spacing baked in.</p>
+                </div>
+                <div class="form-row">
                   <lightning-input type="number" step="0.05" min="0" max="5"
                     label="Footer height (inches)" value={draftBrand.footerHeightIn}
                     data-field="footerHeightIn" onchange={handleBrandNumberChange}></lightning-input>
                   <p class="field-hint">Leave blank for 0.75 in.</p>
                 </div>
+                <div class="form-row">
+                  <lightning-input type="checkbox"
+                    label="Footer flush to edge" checked={draftBrand.footerFlushToEdge}
+                    data-field="footerFlushToEdge" onchange={handleBrandCheckboxChange}></lightning-input>
+                  <p class="field-hint">Same as above, for the footer.</p>
+                </div>
+              </div>
+
+              <!-- Left/right PDF page margins -->
+              <div class="form-section" style="margin-top:24px">
+                <div class="section-label-row">
+                  <span class="section-label">Page Margins (Left &amp; Right)</span>
+                </div>
+                <p class="field-hint" style="margin-bottom:10px">
+                  The left/right @page margin for PDFs rendered with this brand. A template's own Page Margins (Settings tab) override these.
+                </p>
+                <div class="form-row form-row-2">
+                  <lightning-input type="number" step="0.05" min="0" max="5"
+                    label="Left margin (inches)" value={draftBrand.pageMarginLeftIn}
+                    data-field="pageMarginLeftIn" onchange={handleBrandNumberChange}></lightning-input>
+                  <lightning-input type="number" step="0.05" min="0" max="5"
+                    label="Right margin (inches)" value={draftBrand.pageMarginRightIn}
+                    data-field="pageMarginRightIn" onchange={handleBrandNumberChange}></lightning-input>
+                </div>
+                <p class="field-hint">Leave blank to use the renderer's own default margin — this is new, additive control and never narrows an existing document's margins unless set.</p>
               </div>
             </div>
           </template>
@@ -2370,6 +2654,61 @@
           <footer class="modal-footer">
             <button class="btn-cancel" onclick={handleRecipientModalClose}>Cancel</button>
             <button class="btn-activate-template" onclick={handleRecipientModalSave}>Save Recipient</button>
+          </footer>
+        </div>
+      </section>
+    </template>
+
+    <!-- ── Brand Rule Modal ───────────────────────────────────────────────── -->
+    <template if:true={showBrandRuleModal}>
+      <section role="dialog" class="modal-backdrop">
+        <div class="modal-container modal-container_recipient">
+          <header class="modal-header">
+            <h2 class="modal-title">Brand Rule</h2>
+            <button class="modal-close" onclick={handleBrandRuleModalClose}>✕</button>
+          </header>
+          <div class="modal-body">
+            <div class="form-row-2">
+              <lightning-combobox
+                label="Brand *"
+                value={editingBrandRule.brandId}
+                options={brandOptions}
+                onchange={handleBrandRuleBrandChange}
+                placeholder="Select a brand…"
+              ></lightning-combobox>
+              <lightning-input
+                type="number"
+                label="Display Order"
+                value={editingBrandRule.displayOrder}
+                data-field="displayOrder"
+                onchange={handleBrandRuleFieldChange}
+                field-level-help="Evaluation order among this template's rules; first match wins."
+              ></lightning-input>
+            </div>
+            <div class="form-row">
+              <lightning-input
+                label="Condition *"
+                value={editingBrandRule.condition}
+                data-field="condition"
+                onchange={handleBrandRuleFieldChange}
+                placeholder="e.g. Brand_Type__c == 'ANHWP' or Account.Industry == 'Healthcare'"
+                maxlength="255"
+              ></lightning-input>
+              <p class="modal-hint">Same syntax as a component's "Show when" condition: field comparisons like <code>Status__c == 'Active'</code>, numeric comparisons like <code>Amount &gt; 1000</code>, or just a field name. Use each brand's Brand Tag (Identity tab) for <code>ActiveBrand</code> comparisons elsewhere.</p>
+            </div>
+            <div class="form-row">
+              <lightning-input
+                label="Description (optional)"
+                value={editingBrandRule.description}
+                data-field="description"
+                onchange={handleBrandRuleFieldChange}
+                placeholder="e.g. ANHWP-branded invoices"
+              ></lightning-input>
+            </div>
+          </div>
+          <footer class="modal-footer">
+            <button class="btn-cancel" onclick={handleBrandRuleModalClose}>Cancel</button>
+            <button class="btn-activate-template" onclick={handleBrandRuleModalSave}>Save Brand Rule</button>
           </footer>
         </div>
       </section>

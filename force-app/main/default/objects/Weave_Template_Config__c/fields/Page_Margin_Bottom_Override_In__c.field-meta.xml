@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Page_Margin_Bottom_Override_In__c</fullName>
+    <label>Page Margin Bottom Override (in)</label>
+    <inlineHelpText>Per-template override for the bottom @page margin. Leave blank to inherit the resolved brand's footer reservation height, then the platform default.</inlineHelpText>
+    <precision>4</precision>
+    <scale>2</scale>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>Number</type>
+    <unique>false</unique>
+</CustomField>

@@ -15,11 +15,9 @@ public with sharing class WeavePdfService {
             : WeaveEmailTemplateRenderer.renderEmail(templateId, recordId);
 
         String pageSizeProp = resolvePageSizeProperty(templateId);
-        String pageNumberBox = resolvePageNumberBox(templateId);
-        Decimal[] furniture = resolveFurnitureHeights(templateId);
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(rendered.htmlBody, rendered.subject, isCanvas, pageSizeProp, pageNumberBox, furniture[0], furniture[1]));
+            : Blob.toPdf(wrapForPdfResolved(rendered.htmlBody, rendered.subject, isCanvas, pageSizeProp, templateId, rendered.resolvedBrandId));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = sanitizeTitle(rendered.subject);
@@ -39,21 +37,22 @@ public with sharing class WeavePdfService {
         if (String.isBlank(title)) title = 'Combined Document';
 
         List<String> htmlParts = new List<String>();
+        Id firstResolvedBrandId;
         for (Integer i = 0; i < templateIds.size(); i++) {
             Boolean isCanvas = isDocumentTemplate(templateIds[i]);
             WeaveEmailTemplateRenderer.RenderedEmailDTO rendered = isCanvas
                 ? WeaveEmailTemplateRenderer.renderCanvas(templateIds[i], recordIds[i])
                 : WeaveEmailTemplateRenderer.renderEmail(templateIds[i], recordIds[i]);
+            if (i == 0) firstResolvedBrandId = rendered.resolvedBrandId;
             if (i > 0) htmlParts.add('<div style="page-break-before:always;"></div>');
             htmlParts.add(rendered.htmlBody != null ? rendered.htmlBody : '');
         }
 
         String pageSizeProp = templateIds.isEmpty() ? '' : resolvePageSizeProperty(templateIds[0]);
-        String pageNumberBox = templateIds.isEmpty() ? '' : resolvePageNumberBox(templateIds[0]);
-        Decimal[] furniture = resolveFurnitureHeights(templateIds.isEmpty() ? null : templateIds[0]);
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp, pageNumberBox, furniture[0], furniture[1]));
+            : Blob.toPdf(wrapForPdfResolved(String.join(htmlParts, '\n'), title, false, pageSizeProp,
+                templateIds.isEmpty() ? null : templateIds[0], firstResolvedBrandId));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = sanitizeTitle(title);
@@ -95,6 +94,8 @@ public with sharing class WeavePdfService {
         }
 
         List<String> htmlParts = new List<String>();
+        Id firstResolvedBrandId;
+        Id firstTemplateId;
         for (Weave_Packet_Item__c item : packet.Packet_Items__r) {
             if (item.Template__c == null) continue;
             Id itemRecordId = resolveItemRecord(item, sourceRecordId);
@@ -105,19 +106,20 @@ public with sharing class WeavePdfService {
                 ? WeaveEmailTemplateRenderer.renderCanvas(item.Template__c, itemRecordId)
                 : WeaveEmailTemplateRenderer.renderEmail(item.Template__c, itemRecordId);
 
+            if (firstTemplateId == null) {
+                firstTemplateId = item.Template__c;
+                firstResolvedBrandId = rendered.resolvedBrandId;
+            }
             if (!htmlParts.isEmpty()) htmlParts.add('<div style="page-break-before:always;"></div>');
             htmlParts.add(rendered.htmlBody != null ? rendered.htmlBody : '');
         }
 
         if (htmlParts.isEmpty()) throw WeaveErrors.fail('No renderable items found in packet.');
 
-        Id firstTemplateId = packet.Packet_Items__r.isEmpty() ? null : packet.Packet_Items__r[0].Template__c;
         String pageSizeProp = firstTemplateId != null ? resolvePageSizeProperty(firstTemplateId) : '';
-        String pageNumberBox = firstTemplateId != null ? resolvePageNumberBox(firstTemplateId) : '';
-        Decimal[] furniture = resolveFurnitureHeights(firstTemplateId);
         Blob pdfBlob = Test.isRunningTest()
             ? Blob.valueOf('PDF_TEST')
-            : Blob.toPdf(wrapForPdf(String.join(htmlParts, '\n'), title, false, pageSizeProp, pageNumberBox, furniture[0], furniture[1]));
+            : Blob.toPdf(wrapForPdfResolved(String.join(htmlParts, '\n'), title, false, pageSizeProp, firstTemplateId, firstResolvedBrandId));
 
         ContentVersion cv = new ContentVersion();
         cv.Title = sanitizeTitle(title);
@@ -216,13 +218,18 @@ public with sharing class WeavePdfService {
     private static String resolvePageSizeProperty(Id templateId) {
         try {
             List<Weave_Template_Config__c> rows = [
-                SELECT Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c, Canvas_Orientation__c
+                SELECT Pdf_Page_Size__c, Pdf_Page_Width_In__c, Pdf_Page_Height_In__c,
+                       Page_Orientation__c, Canvas_Orientation__c
                 FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
             ];
             if (rows.isEmpty()) return '';
             Weave_Template_Config__c t = rows[0];
             String size   = (String) t.get('Pdf_Page_Size__c');
-            String orient = (String) t.get('Canvas_Orientation__c');
+            // Page_Orientation__c is the single source of truth; Canvas_Orientation__c is a
+            // deprecated fallback for any row the backfill script has not reached yet.
+            String orient = String.isNotBlank((String) t.get('Page_Orientation__c'))
+                ? (String) t.get('Page_Orientation__c')
+                : (String) t.get('Canvas_Orientation__c');
             Boolean landscape = orient == 'Landscape';
             Decimal w, h;
             if (String.isBlank(size) || size == 'Letter') { w = 8.5; h = 11.0; }
@@ -250,16 +257,19 @@ public with sharing class WeavePdfService {
     @TestVisible
     private static String resolvePageNumberBox(Id templateId) {
         if (templateId == null) return '';
+        return resolvePageNumberBox(templateId, resolveDefaultBrandId(templateId));
+    }
+
+    @TestVisible
+    private static String resolvePageNumberBox(Id templateId, Id resolvedBrandId) {
+        if (resolvedBrandId == null) return '';
         try {
-            List<Weave_Template_Config__c> rows = [
-                SELECT Brand__c, Brand__r.Page_Number_Enabled__c, Brand__r.Page_Number_Format__c,
-                       Brand__r.Page_Number_Position__c
-                FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
+            List<Weave_Brand__c> brands = [
+                SELECT Page_Number_Enabled__c, Page_Number_Format__c, Page_Number_Position__c
+                FROM Weave_Brand__c WHERE Id = :resolvedBrandId WITH USER_MODE LIMIT 1
             ];
-            if (rows.isEmpty() || rows[0].Brand__c == null) return '';
-            Weave_Brand__c brand = rows[0].Brand__r;
-            if (brand == null || brand.Page_Number_Enabled__c != true) return '';
-            return buildPageNumberBox(brand.Page_Number_Format__c, brand.Page_Number_Position__c);
+            if (brands.isEmpty() || brands[0].Page_Number_Enabled__c != true) return '';
+            return buildPageNumberBox(brands[0].Page_Number_Format__c, brands[0].Page_Number_Position__c);
         } catch (Exception e) { return ''; }
     }
 
@@ -322,28 +332,157 @@ public with sharing class WeavePdfService {
      * The page-furniture heights a brand asks for, in inches: {header, footer}.
      * Blank or non-positive values fall back to WeavePageFurniture's defaults, which is also
      * what a template with no brand gets.
+     *
+     * Legacy, templateId-only form: re-derives the template's *default* brand (Config.Brand__c)
+     * itself. Once Brand Rules exist that is no longer necessarily the brand actually rendered
+     * for a given record — callers that already know the resolved brand (from
+     * RenderedEmailDTO.resolvedBrandId) should use the two-argument overload instead so PDF
+     * furniture always matches the brand the email/canvas path resolved.
      */
     @TestVisible
     private static Decimal[] resolveFurnitureHeights(Id templateId) {
+        return resolveFurnitureHeights(templateId, resolveDefaultBrandId(templateId));
+    }
+
+    @TestVisible
+    private static Decimal[] resolveFurnitureHeights(Id templateId, Id resolvedBrandId) {
         Decimal headerIn = WeavePageFurniture.DEFAULT_HEADER_HEIGHT_IN;
         Decimal footerIn = WeavePageFurniture.DEFAULT_FOOTER_HEIGHT_IN;
-        if (templateId == null) return new Decimal[]{ headerIn, footerIn };
+        Decimal topOverride, bottomOverride;
+        if (templateId != null) {
+            try {
+                List<Weave_Template_Config__c> rows = [
+                    SELECT Page_Margin_Top_Override_In__c, Page_Margin_Bottom_Override_In__c
+                    FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
+                ];
+                if (!rows.isEmpty()) {
+                    topOverride = rows[0].Page_Margin_Top_Override_In__c;
+                    bottomOverride = rows[0].Page_Margin_Bottom_Override_In__c;
+                }
+            } catch (Exception e) {
+                // Override fields not yet deployed — fall through to brand/default.
+            }
+        }
+        if (resolvedBrandId != null) {
+            try {
+                List<Weave_Brand__c> brands = [
+                    SELECT Header_Height_In__c, Footer_Height_In__c
+                    FROM Weave_Brand__c WHERE Id = :resolvedBrandId WITH USER_MODE LIMIT 1
+                ];
+                if (!brands.isEmpty()) {
+                    Decimal h = brands[0].Header_Height_In__c;
+                    Decimal f = brands[0].Footer_Height_In__c;
+                    if (h != null && h > 0) headerIn = h;
+                    if (f != null && f > 0) footerIn = f;
+                }
+            } catch (Exception e) {
+                // Height fields not yet deployed — defaults are the documented fallback.
+                System.debug(LoggingLevel.WARN, 'Furniture height fields unavailable (using defaults): ' + e.getMessage());
+            }
+        }
+        if (topOverride != null && topOverride > 0) headerIn = topOverride;
+        if (bottomOverride != null && bottomOverride > 0) footerIn = bottomOverride;
+        return new Decimal[]{ headerIn, footerIn };
+    }
+
+    /** The template's configured default brand (Config.Brand__c) — the pre-Brand-Rules notion of "the" brand. */
+    private static Id resolveDefaultBrandId(Id templateId) {
+        if (templateId == null) return null;
         try {
             List<Weave_Template_Config__c> rows = [
-                SELECT Brand__c, Brand__r.Header_Height_In__c, Brand__r.Footer_Height_In__c
-                FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
+                SELECT Brand__c FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
             ];
-            if (rows.isEmpty() || rows[0].Brand__c == null) return new Decimal[]{ headerIn, footerIn };
-            Weave_Brand__c brand = rows[0].Brand__r;
-            Decimal h = (Decimal) brand.get('Header_Height_In__c');
-            Decimal f = (Decimal) brand.get('Footer_Height_In__c');
-            if (h != null && h > 0) headerIn = h;
-            if (f != null && f > 0) footerIn = f;
+            return rows.isEmpty() ? null : rows[0].Brand__c;
         } catch (Exception e) {
-            // Height fields not yet deployed — defaults are the documented fallback.
-            System.debug(LoggingLevel.WARN, 'Furniture height fields unavailable (using defaults): ' + e.getMessage());
+            return null;
         }
-        return new Decimal[]{ headerIn, footerIn };
+    }
+
+    /**
+     * Left/right @page margins, in inches: {left, right}. Either entry is null when nothing —
+     * template override, resolved brand, or hardcoded default — asks for one, which leaves the
+     * renderer's own default margin untouched exactly as before this field existed.
+     */
+    @TestVisible
+    private static Decimal[] resolveSideMargins(Id templateId, Id resolvedBrandId) {
+        Decimal leftOverride, rightOverride;
+        if (templateId != null) {
+            try {
+                List<Weave_Template_Config__c> rows = [
+                    SELECT Page_Margin_Left_Override_In__c, Page_Margin_Right_Override_In__c
+                    FROM Weave_Template_Config__c WHERE Id = :templateId WITH USER_MODE LIMIT 1
+                ];
+                if (!rows.isEmpty()) {
+                    leftOverride = rows[0].Page_Margin_Left_Override_In__c;
+                    rightOverride = rows[0].Page_Margin_Right_Override_In__c;
+                }
+            } catch (Exception e) {
+                // Override fields not yet deployed.
+            }
+        }
+        Decimal leftIn, rightIn;
+        if (resolvedBrandId != null) {
+            try {
+                List<Weave_Brand__c> brands = [
+                    SELECT Page_Margin_Left_In__c, Page_Margin_Right_In__c
+                    FROM Weave_Brand__c WHERE Id = :resolvedBrandId WITH USER_MODE LIMIT 1
+                ];
+                if (!brands.isEmpty()) {
+                    leftIn = positiveOrNull(brands[0].Page_Margin_Left_In__c);
+                    rightIn = positiveOrNull(brands[0].Page_Margin_Right_In__c);
+                }
+            } catch (Exception e) {
+                // Margin fields not yet deployed.
+            }
+        }
+        if (positiveOrNull(leftOverride) != null) leftIn = leftOverride;
+        if (positiveOrNull(rightOverride) != null) rightIn = rightOverride;
+        return new Decimal[]{ leftIn, rightIn };
+    }
+
+    /** Whether the resolved brand wants its header/footer flush with the true page edge (default true). */
+    @TestVisible
+    private static Boolean[] resolveFlushToEdge(Id resolvedBrandId) {
+        Boolean headerFlush = true;
+        Boolean footerFlush = true;
+        if (resolvedBrandId != null) {
+            try {
+                List<Weave_Brand__c> brands = [
+                    SELECT Header_Flush_To_Edge__c, Footer_Flush_To_Edge__c
+                    FROM Weave_Brand__c WHERE Id = :resolvedBrandId WITH USER_MODE LIMIT 1
+                ];
+                if (!brands.isEmpty()) {
+                    if (brands[0].Header_Flush_To_Edge__c != null) headerFlush = brands[0].Header_Flush_To_Edge__c;
+                    if (brands[0].Footer_Flush_To_Edge__c != null) footerFlush = brands[0].Footer_Flush_To_Edge__c;
+                }
+            } catch (Exception e) {
+                // Flush-to-edge fields not yet deployed — default true stands.
+            }
+        }
+        return new Boolean[]{ headerFlush, footerFlush };
+    }
+
+    private static Decimal positiveOrNull(Decimal d) {
+        return (d != null && d > 0) ? d : null;
+    }
+
+    /**
+     * Single production entry point for wrapping rendered HTML into a PDF-ready document.
+     * templateId + resolvedBrandId (from RenderedEmailDTO) are the one place margins, furniture
+     * heights, flush-to-edge and page numbering are resolved together, so the PDF always matches
+     * the brand the email/canvas path actually rendered — including when Brand Rules pick a
+     * brand other than the template's configured default.
+     */
+    private static String wrapForPdfResolved(
+        String htmlBody, String title, Boolean isCanvas, String pageSizeProp,
+        Id templateId, Id resolvedBrandId
+    ) {
+        String pageNumberBox = resolvePageNumberBox(templateId, resolvedBrandId);
+        Decimal[] furniture = resolveFurnitureHeights(templateId, resolvedBrandId);
+        Decimal[] sideMargins = resolveSideMargins(templateId, resolvedBrandId);
+        Boolean[] flush = resolveFlushToEdge(resolvedBrandId);
+        return wrapForPdf(htmlBody, title, isCanvas, pageSizeProp, pageNumberBox,
+            furniture[0], furniture[1], flush[0], flush[1], sideMargins[0], sideMargins[1]);
     }
 
     /**
@@ -364,12 +503,35 @@ public with sharing class WeavePdfService {
      */
     @TestVisible
     private static String furnitureCss(Boolean hasHeader, Boolean hasFooter, Decimal headerIn, Decimal footerIn) {
+        return furnitureCss(hasHeader, hasFooter, headerIn, footerIn, true, true);
+    }
+
+    /**
+     * headerFlush / footerFlush: when true (the brand default), the header/footer div's own
+     * margin/padding is zeroed so authored content can sit flush with the true page edge — the
+     * visible "white space above the header" a brand otherwise has to fight comes from the div's
+     * inherited box model, not from the @page margin math. A brand with intentionally-spaced
+     * header/footer HTML opts out per-edge via Weave_Brand__c.Header_Flush_To_Edge__c /
+     * Footer_Flush_To_Edge__c.
+     */
+    @TestVisible
+    private static String furnitureCss(Boolean hasHeader, Boolean hasFooter, Decimal headerIn, Decimal footerIn, Boolean headerFlush, Boolean footerFlush) {
         String css = '';
         if (hasHeader) {
-            css += '.' + WeavePageFurniture.HEADER_CLASS + '{position:running(' + HEADER_RUNNING + ');}';
+            css += '.' + WeavePageFurniture.HEADER_CLASS + '{position:running(' + HEADER_RUNNING + ');'
+                + (headerFlush != false ? 'margin:0;padding:0;' : '') + '}';
+            // Child-margin-collapse guard: a flush header's own first child can still poke its
+            // top margin through the (now zeroed) div box, so neutralize that one too.
+            if (headerFlush != false) {
+                css += '.' + WeavePageFurniture.HEADER_CLASS + '>*:first-child{margin-top:0;}';
+            }
         }
         if (hasFooter) {
-            css += '.' + WeavePageFurniture.FOOTER_CLASS + '{position:running(' + FOOTER_RUNNING + ');}';
+            css += '.' + WeavePageFurniture.FOOTER_CLASS + '{position:running(' + FOOTER_RUNNING + ');'
+                + (footerFlush != false ? 'margin:0;padding:0;' : '') + '}';
+            if (footerFlush != false) {
+                css += '.' + WeavePageFurniture.FOOTER_CLASS + '>*:last-child{margin-bottom:0;}';
+            }
         }
         return css;
     }
@@ -425,10 +587,25 @@ public with sharing class WeavePdfService {
     // in inches. Only consulted when the body actually carries the matching furniture div.
     @TestVisible
     private static String wrapForPdf(String htmlBody, String title, Boolean isCanvas, String pageSizeProp, String pageNumberBox, Decimal headerIn, Decimal footerIn) {
+        return wrapForPdf(htmlBody, title, isCanvas, pageSizeProp, pageNumberBox, headerIn, footerIn, true, true, null, null);
+    }
+
+    // headerFlush / footerFlush: see furnitureCss(). marginLeftIn / marginRightIn: resolved
+    // left/right @page margins in inches, or null to leave the renderer's own default alone —
+    // see resolveSideMargins().
+    @TestVisible
+    private static String wrapForPdf(
+        String htmlBody, String title, Boolean isCanvas, String pageSizeProp, String pageNumberBox,
+        Decimal headerIn, Decimal footerIn, Boolean headerFlush, Boolean footerFlush,
+        Decimal marginLeftIn, Decimal marginRightIn
+    ) {
         String safeTitle = title != null ? title.escapeHtml4() : 'Document';
         String safeBody = htmlBody != null ? htmlBody : '';
         String sizeProp = String.isBlank(pageSizeProp) ? '' : pageSizeProp;
         String numberBox = String.isBlank(pageNumberBox) ? '' : pageNumberBox;
+        String sideMargins = '';
+        if (marginLeftIn != null) sideMargins += 'margin-left:' + marginLeftIn + 'in;';
+        if (marginRightIn != null) sideMargins += 'margin-right:' + marginRightIn + 'in;';
 
         String baseFonts = 'font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#222;';
 
@@ -441,8 +618,8 @@ public with sharing class WeavePdfService {
         Boolean hasHeader = WeavePageFurniture.hasPinnedHeader(safeBody);
         Boolean hasFooter = WeavePageFurniture.hasPinnedFooter(safeBody);
         Boolean hasNumbers = String.isNotBlank(numberBox);
-        String furnitureCss = furnitureCss(hasHeader, hasFooter, headerIn, footerIn);
-        String furnitureMargins = furniturePageMargins(hasHeader, hasFooter, headerIn, footerIn, hasNumbers);
+        String furnitureCss = furnitureCss(hasHeader, hasFooter, headerIn, footerIn, headerFlush, footerFlush);
+        String furnitureMargins = furniturePageMargins(hasHeader, hasFooter, headerIn, footerIn, hasNumbers) + sideMargins;
         String furnitureBoxes = furnitureMarginBoxes(hasHeader, hasFooter);
         // The running footer owns @bottom-center. A number box aimed at the same corner would
         // replace it, so it moves one corner over rather than silently eating the footer.
