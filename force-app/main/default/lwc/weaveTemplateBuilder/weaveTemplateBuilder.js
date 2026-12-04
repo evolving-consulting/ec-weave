@@ -220,9 +220,12 @@ function emptyTemplate() {
     deletedQueryIds: [], deletedComponentIds: [], deletedRecipientIds: [], deletedActionIds: [],
     attachments: [], deletedAttachmentIds: [],
     imageSources: [], deletedImageSourceIds: [],
+    brandRules: [], deletedBrandRuleIds: [],
     canvasPageSize: 'Letter', canvasOrientation: 'Portrait', templateOutputType: 'Email',
     documentFormat: 'PDF', pdfPageSize: 'Letter', pdfPageWidthIn: null, pdfPageHeightIn: null,
-    signerRoles: null
+    signerRoles: null,
+    pageOrientation: 'Portrait', pageMarginTopOverrideIn: null, pageMarginRightOverrideIn: null,
+    pageMarginBottomOverrideIn: null, pageMarginLeftOverrideIn: null
   };
 }
 
@@ -363,6 +366,9 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track showActionModal = false;
   @track editingAction = {};
   @track editingActionKey = null;
+  @track showBrandRuleModal = false;
+  @track editingBrandRule = {};
+  @track editingBrandRuleKey = null;
   @track updateableFields = [];
   @track _actionFocusedField = null;
   @track templateImages = [];
@@ -1049,6 +1055,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get isTab_body()       { return this.activeTab === 'body'; }
   get isTab_recipients() { return this.activeTab === 'recipients'; }
   get isTab_actions()    { return this.activeTab === 'actions'; }
+  get isTab_brandRules() { return this.activeTab === 'brandRules'; }
   get isTab_preview()    { return this.activeTab === 'preview'; }
 
   get tabClass_settings()   { return 'editor-tab' + (this.activeTab === 'settings'   ? ' editor-tab_active' : ''); }
@@ -1056,7 +1063,10 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get tabClass_body()       { return 'editor-tab' + (this.activeTab === 'body'       ? ' editor-tab_active' : ''); }
   get tabClass_recipients() { return 'editor-tab' + (this.activeTab === 'recipients' ? ' editor-tab_active' : ''); }
   get tabClass_actions()    { return 'editor-tab' + (this.activeTab === 'actions'    ? ' editor-tab_active' : ''); }
+  get tabClass_brandRules() { return 'editor-tab' + (this.activeTab === 'brandRules' ? ' editor-tab_active' : ''); }
   get tabClass_preview()    { return 'editor-tab' + (this.activeTab === 'preview'    ? ' editor-tab_active' : ''); }
+
+  get hasBrandRules() { return (this.draftTemplate.brandRules || []).length > 0; }
 
   get componentEditorIsRich() { return this.componentEditorMode === 'rich'; }
   get componentEditorIsHtml() { return this.componentEditorMode === 'html'; }
@@ -1358,8 +1368,9 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
               : null;
             return { ...s, localKey: lk, _linkedQueryLocalKey: linkedQ ? linkedQ.localKey : null };
           }),
+          brandRules: (dto.brandRules || []).map(r => ({ ...r, localKey: r.localKey || nextKey() })),
           deletedQueryIds: [], deletedComponentIds: [], deletedRecipientIds: [], deletedActionIds: [],
-          deletedAttachmentIds: [], deletedImageSourceIds: []
+          deletedAttachmentIds: [], deletedImageSourceIds: [], deletedBrandRuleIds: []
         };
         this.selectedAttachmentRuleKey = null;
         this.selectedImageSourceKey = null;
@@ -1717,8 +1728,9 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
               : null;
             return { ...s, localKey: lk, _linkedQueryLocalKey: linkedQ ? linkedQ.localKey : null };
           }),
+          brandRules: (dto.brandRules || []).map(r => ({ ...r, localKey: r.localKey || nextKey() })),
           deletedQueryIds: [], deletedComponentIds: [], deletedRecipientIds: [], deletedActionIds: [],
-          deletedAttachmentIds: [], deletedImageSourceIds: []
+          deletedAttachmentIds: [], deletedImageSourceIds: [], deletedBrandRuleIds: []
         };
         this.selectedAttachmentRuleKey = null;
         this.selectedImageSourceKey = null;
@@ -2210,6 +2222,74 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const updated = this.draftTemplate.recipients.filter(x => x.localKey !== key);
     const deletedIds = r?.id ? [...this.draftTemplate.deletedRecipientIds, r.id] : [...this.draftTemplate.deletedRecipientIds];
     this.draftTemplate = { ...this.draftTemplate, recipients: updated, deletedRecipientIds: deletedIds };
+    this.isDirty = true;
+  }
+
+  // ── Brand Rules ────────────────────────────────────────────────────────────
+
+  handleAddBrandRule() {
+    const newR = {
+      id: null, localKey: nextKey(), brandId: null, brandName: null,
+      condition: '', displayOrder: (this.draftTemplate.brandRules || []).length + 1, description: ''
+    };
+    this.draftTemplate = { ...this.draftTemplate, brandRules: [...(this.draftTemplate.brandRules || []), newR] };
+    this.isDirty = true;
+    this.editingBrandRule = { ...newR };
+    this.editingBrandRuleKey = newR.localKey;
+    this.showBrandRuleModal = true;
+  }
+
+  handleEditBrandRule(event) {
+    const key = event.currentTarget.dataset.key;
+    const r = (this.draftTemplate.brandRules || []).find(x => x.localKey === key);
+    if (r) {
+      this.editingBrandRule = { ...r };
+      this.editingBrandRuleKey = key;
+      this.showBrandRuleModal = true;
+    }
+  }
+
+  handleBrandRuleFieldChange(event) {
+    const field = event.target.dataset.field;
+    const value = event.detail.value;
+    this.editingBrandRule = { ...this.editingBrandRule, [field]: value };
+  }
+
+  handleBrandRuleBrandChange(event) {
+    const brandId = event.detail.value || null;
+    const brand = brandId ? (this.brands || []).find(b => b.id === brandId) : null;
+    this.editingBrandRule = {
+      ...this.editingBrandRule,
+      brandId,
+      brandName: brand ? (brand.displayName || brand.name) : null
+    };
+  }
+
+  handleBrandRuleModalSave() {
+    if (!this.editingBrandRule.brandId) { this.showToast('Error', 'A Brand is required.', 'error'); return; }
+    if (!this.editingBrandRule.condition) { this.showToast('Error', 'A Condition is required.', 'error'); return; }
+    const updated = (this.draftTemplate.brandRules || []).map(r =>
+      r.localKey === this.editingBrandRuleKey ? { ...this.editingBrandRule } : r
+    );
+    this.draftTemplate = { ...this.draftTemplate, brandRules: updated };
+    this.isDirty = true;
+    this.showBrandRuleModal = false;
+    this.editingBrandRule = {};
+  }
+
+  handleBrandRuleModalClose() {
+    this.showBrandRuleModal = false;
+    this.editingBrandRule = {};
+  }
+
+  handleDeleteBrandRule(event) {
+    const key = event.currentTarget.dataset.key;
+    const r = (this.draftTemplate.brandRules || []).find(x => x.localKey === key);
+    const updated = (this.draftTemplate.brandRules || []).filter(x => x.localKey !== key);
+    const deletedIds = r?.id
+      ? [...(this.draftTemplate.deletedBrandRuleIds || []), r.id]
+      : [...(this.draftTemplate.deletedBrandRuleIds || [])];
+    this.draftTemplate = { ...this.draftTemplate, brandRules: updated, deletedBrandRuleIds: deletedIds };
     this.isDirty = true;
   }
 

@@ -252,6 +252,7 @@
             <button class={tabClass_body} data-tab="body" onclick={handleTabClick}>Body Builder</button>
             <button class={tabClass_recipients} data-tab="recipients" onclick={handleTabClick}>Recipients</button>
             <button class={tabClass_actions} data-tab="actions" onclick={handleTabClick}>Actions</button>
+            <button class={tabClass_brandRules} data-tab="brandRules" onclick={handleTabClick}>Brand Rules</button>
             <button class={tabClass_preview} data-tab="preview" onclick={handleTabClick}>Preview</button>
           </div>
 
@@ -613,6 +614,35 @@
               </template>
               <template if:false={hasActions}>
                 <p class="tab-empty">No post-send actions configured.</p>
+              </template>
+            </div>
+          </template>
+
+          <!-- Brand Rules -->
+          <template if:true={isTab_brandRules}>
+            <div class="tab-panel">
+              <div class="tab-panel-header">
+                <h3 class="tab-section-title">Brand Rules</h3>
+                <button class="btn-add-item" onclick={handleAddBrandRule}>+ Add Brand Rule</button>
+              </div>
+              <p class="tab-panel-desc">Conditionally pick this template's brand based on a field on the record being rendered. Rules are evaluated in order; the first match wins. With no match, or no rules, the Default Brand set in Settings is used.</p>
+              <template if:true={hasBrandRules}>
+                <div class="item-list">
+                  <template for:each={draftTemplate.brandRules} for:item="r">
+                    <div key={r.localKey} class="item-card">
+                      <span class="item-card__badge">{r.displayOrder}</span>
+                      <span class="item-card__name">{r.brandName}</span>
+                      <span class="item-card__meta">{r.condition}</span>
+                      <div class="item-card__actions">
+                        <button class="action-link edit-link" data-key={r.localKey} onclick={handleEditBrandRule}>Edit</button>
+                        <button class="action-link delete-link" data-key={r.localKey} onclick={handleDeleteBrandRule}>Delete</button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </template>
+              <template if:false={hasBrandRules}>
+                <p class="tab-empty">No brand rules configured. This template always uses the Default Brand.</p>
               </template>
             </div>
           </template>
@@ -1420,6 +1450,12 @@
                 </div>
                 <lightning-textarea label="Description (internal notes)" value={draftBrand.description}
                   data-field="description" onchange={handleBrandFieldChange}></lightning-textarea>
+                <template if:true={draftBrand.apiName}>
+                  <div class="form-row">
+                    <p class="field-hint">Brand Tag — use this when writing Brand Rule conditions or section visibility conditions (e.g. <code>ActiveBrand == '{draftBrand.apiName}'</code>).</p>
+                    <button class="merge-chip" data-tag={draftBrand.apiName} onclick={handleBrandTagCopy} title="Copy brand tag">{draftBrand.apiName}</button>
+                  </div>
+                </template>
               </div>
             </div>
           </template>
@@ -2507,6 +2543,61 @@
           <footer class="modal-footer">
             <button class="btn-cancel" onclick={handleRecipientModalClose}>Cancel</button>
             <button class="btn-activate-template" onclick={handleRecipientModalSave}>Save Recipient</button>
+          </footer>
+        </div>
+      </section>
+    </template>
+
+    <!-- ── Brand Rule Modal ───────────────────────────────────────────────── -->
+    <template if:true={showBrandRuleModal}>
+      <section role="dialog" class="modal-backdrop">
+        <div class="modal-container modal-container_recipient">
+          <header class="modal-header">
+            <h2 class="modal-title">Brand Rule</h2>
+            <button class="modal-close" onclick={handleBrandRuleModalClose}>✕</button>
+          </header>
+          <div class="modal-body">
+            <div class="form-row-2">
+              <lightning-combobox
+                label="Brand *"
+                value={editingBrandRule.brandId}
+                options={brandOptions}
+                onchange={handleBrandRuleBrandChange}
+                placeholder="Select a brand…"
+              ></lightning-combobox>
+              <lightning-input
+                type="number"
+                label="Display Order"
+                value={editingBrandRule.displayOrder}
+                data-field="displayOrder"
+                onchange={handleBrandRuleFieldChange}
+                field-level-help="Evaluation order among this template's rules; first match wins."
+              ></lightning-input>
+            </div>
+            <div class="form-row">
+              <lightning-input
+                label="Condition *"
+                value={editingBrandRule.condition}
+                data-field="condition"
+                onchange={handleBrandRuleFieldChange}
+                placeholder="e.g. Brand_Type__c == 'ANHWP' or Account.Industry == 'Healthcare'"
+                maxlength="255"
+              ></lightning-input>
+              <p class="modal-hint">Same syntax as a component's "Show when" condition: field comparisons like <code>Status__c == 'Active'</code>, numeric comparisons like <code>Amount &gt; 1000</code>, or just a field name. Use each brand's Brand Tag (Identity tab) for <code>ActiveBrand</code> comparisons elsewhere.</p>
+            </div>
+            <div class="form-row">
+              <lightning-input
+                label="Description (optional)"
+                value={editingBrandRule.description}
+                data-field="description"
+                onchange={handleBrandRuleFieldChange}
+                placeholder="e.g. ANHWP-branded invoices"
+              ></lightning-input>
+            </div>
+          </div>
+          <footer class="modal-footer">
+            <button class="btn-cancel" onclick={handleBrandRuleModalClose}>Cancel</button>
+            <button class="btn-activate-template" onclick={handleBrandRuleModalSave}>Save Brand Rule</button>
           </footer>
         </div>
       </section>
