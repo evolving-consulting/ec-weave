@@ -189,6 +189,56 @@ public with sharing class WeaveTemplateBuilderController {
         return WeaveBrandService.getBrandRules(templateId);
     }
 
+    // ── CTA Buttons ──────────────────────────────────────────────────────────
+
+    @AuraEnabled
+    public static List<WeaveBuilderDTOs.WeaveCtaDTO> getCTAs(Id templateId) {
+        return WeaveTemplateBuilderService.getCTAs(templateId);
+    }
+
+    @AuraEnabled
+    public static WeaveBuilderDTOs.WeaveCtaDTO saveCTA(Id templateId, String ctaJson) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
+        WeaveBuilderDTOs.WeaveCtaDTO dto =
+            (WeaveBuilderDTOs.WeaveCtaDTO) JSON.deserialize(ctaJson, WeaveBuilderDTOs.WeaveCtaDTO.class);
+        return WeaveTemplateBuilderService.saveCTA(templateId, dto);
+    }
+
+    @AuraEnabled
+    public static void deleteCTA(Id ctaId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
+        WeaveTemplateBuilderService.deleteCTA(ctaId);
+    }
+
+    // ── Conditional Blocks ───────────────────────────────────────────────────
+
+    @AuraEnabled
+    public static List<WeaveBuilderDTOs.WeaveConditionalDTO> getConditionals(Id templateId) {
+        return WeaveTemplateBuilderService.getConditionals(templateId);
+    }
+
+    @AuraEnabled
+    public static WeaveBuilderDTOs.WeaveConditionalDTO saveConditional(Id templateId, String conditionalJson) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
+        WeaveBuilderDTOs.WeaveConditionalDTO dto =
+            (WeaveBuilderDTOs.WeaveConditionalDTO) JSON.deserialize(conditionalJson, WeaveBuilderDTOs.WeaveConditionalDTO.class);
+        return WeaveTemplateBuilderService.saveConditional(templateId, dto);
+    }
+
+    @AuraEnabled
+    public static void deleteConditional(Id conditionalId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
+        WeaveTemplateBuilderService.deleteConditional(conditionalId);
+    }
+
+    // ── Query Clone ──────────────────────────────────────────────────────────
+
+    @AuraEnabled
+    public static WeaveBuilderDTOs.WeaveBuilderQueryDTO cloneQuery(Id queryId) {
+        WeaveLicenseGate.assertAllowedForUI(WeaveLicenseGate.FEATURE_WRITE);
+        return WeaveTemplateBuilderService.cloneQuery(queryId);
+    }
+
     // ── Asset Library ─────────────────────────────────────────────────────────
 
     @AuraEnabled

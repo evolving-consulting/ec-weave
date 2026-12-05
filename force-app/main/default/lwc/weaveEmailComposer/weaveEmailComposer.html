@@ -368,13 +368,31 @@
                                             </div>
                                         </template>
 
-                                        <c-weave-rich-text-editor
-                                            label="Email Body"
-                                            value={renderedBody}
-                                            required
-                                            disabled={isLoading}
-                                            onchange={handleBodyChange}>
-                                        </c-weave-rich-text-editor>
+                                        <div class="body-mode-tabs">
+                                            <button type="button" class={bodyModeRichClass} data-mode="rich" onclick={handleBodyModeSwitch}>Rich Text</button>
+                                            <button type="button" class={bodyModePlainClass} data-mode="plain" onclick={handleBodyModeSwitch}>Plain Text</button>
+                                        </div>
+
+                                        <template if:true={isBodyModeRich}>
+                                            <c-weave-rich-text-editor
+                                                label="Email Body"
+                                                value={renderedBody}
+                                                required
+                                                disabled={isLoading}
+                                                onchange={handleBodyChange}>
+                                            </c-weave-rich-text-editor>
+                                        </template>
+
+                                        <template if:true={isBodyModePlain}>
+                                            <div class="plain-text-toolbar">
+                                                <button type="button" class="btn-ghost btn-copy-from-rich" onclick={handleCopyFromRich}>Copy from Rich Text</button>
+                                            </div>
+                                            <textarea class="plain-text-editor"
+                                                value={plainTextBody}
+                                                placeholder="Type your message in plain text..."
+                                                disabled={isLoading}
+                                                oninput={handlePlainTextInput}></textarea>
+                                        </template>
                                     </template>
                                 </section>
                             </div>

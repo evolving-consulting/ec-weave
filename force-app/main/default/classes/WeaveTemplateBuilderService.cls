@@ -678,6 +678,163 @@ public with sharing class WeaveTemplateBuilderService {
         return result;
     }
 
+    // ── CTA Buttons ──────────────────────────────────────────────────────────
+
+    public static List<WeaveBuilderDTOs.WeaveCtaDTO> getCTAs(Id templateId) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        List<WeaveBuilderDTOs.WeaveCtaDTO> results = new List<WeaveBuilderDTOs.WeaveCtaDTO>();
+        if (templateId == null) return results;
+        for (Weave_Template_CTA__c cta : [
+            SELECT Id, Name, API_Name__c, Label__c, URL__c, Background_Color__c, Text_Color__c,
+                   Border_Radius__c, Alignment__c, Font_Size__c
+            FROM Weave_Template_CTA__c
+            WHERE Weave_Template_Config__c = :templateId
+            WITH USER_MODE
+            ORDER BY Name ASC
+        ]) {
+            WeaveBuilderDTOs.WeaveCtaDTO dto = new WeaveBuilderDTOs.WeaveCtaDTO();
+            dto.id = cta.Id;
+            dto.apiName = cta.API_Name__c;
+            dto.label = cta.Label__c;
+            dto.url = cta.URL__c;
+            dto.backgroundColor = cta.Background_Color__c;
+            dto.textColor = cta.Text_Color__c;
+            dto.borderRadius = cta.Border_Radius__c != null ? Integer.valueOf(cta.Border_Radius__c) : null;
+            dto.alignment = cta.Alignment__c;
+            dto.fontSize = cta.Font_Size__c != null ? Integer.valueOf(cta.Font_Size__c) : null;
+            results.add(dto);
+        }
+        return results;
+    }
+
+    public static WeaveBuilderDTOs.WeaveCtaDTO saveCTA(Id templateId, WeaveBuilderDTOs.WeaveCtaDTO dto) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        if (templateId == null) throw new AuraHandledException('Template Id is required.');
+        if (String.isBlank(dto.apiName)) throw new AuraHandledException('API Name is required for CTA buttons.');
+        if (String.isBlank(dto.label)) throw new AuraHandledException('Label is required for CTA buttons.');
+        Weave_Template_CTA__c record = new Weave_Template_CTA__c(
+            Id = dto.id,
+            Name = dto.apiName,
+            Weave_Template_Config__c = templateId,
+            API_Name__c = dto.apiName,
+            Label__c = dto.label,
+            URL__c = dto.url,
+            Background_Color__c = String.isBlank(dto.backgroundColor) ? '#1f5f5b' : dto.backgroundColor,
+            Text_Color__c = String.isBlank(dto.textColor) ? '#ffffff' : dto.textColor,
+            Border_Radius__c = dto.borderRadius != null ? dto.borderRadius : 6,
+            Alignment__c = String.isBlank(dto.alignment) ? 'Center' : dto.alignment,
+            Font_Size__c = dto.fontSize != null ? dto.fontSize : 14
+        );
+        upsert as user record;
+        dto.id = record.Id;
+        return dto;
+    }
+
+    public static void deleteCTA(Id ctaId) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        delete as user [SELECT Id FROM Weave_Template_CTA__c WHERE Id = :ctaId WITH USER_MODE];
+    }
+
+    // ── Conditional Blocks ───────────────────────────────────────────────────
+
+    public static List<WeaveBuilderDTOs.WeaveConditionalDTO> getConditionals(Id templateId) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        List<WeaveBuilderDTOs.WeaveConditionalDTO> results = new List<WeaveBuilderDTOs.WeaveConditionalDTO>();
+        if (templateId == null) return results;
+        for (Weave_Template_Conditional__c cond : [
+            SELECT Id, Name, API_Name__c, Condition_Type__c, Field_Path__c, Operator__c,
+                   Compare_Value__c, True_Content__c, False_Content__c
+            FROM Weave_Template_Conditional__c
+            WHERE Weave_Template_Config__c = :templateId
+            WITH USER_MODE
+            ORDER BY Name ASC
+        ]) {
+            WeaveBuilderDTOs.WeaveConditionalDTO dto = new WeaveBuilderDTOs.WeaveConditionalDTO();
+            dto.id = cond.Id;
+            dto.apiName = cond.API_Name__c;
+            dto.conditionType = cond.Condition_Type__c;
+            dto.fieldPath = cond.Field_Path__c;
+            dto.operator = cond.Operator__c;
+            dto.compareValue = cond.Compare_Value__c;
+            dto.trueContent = cond.True_Content__c;
+            dto.falseContent = cond.False_Content__c;
+            results.add(dto);
+        }
+        return results;
+    }
+
+    public static WeaveBuilderDTOs.WeaveConditionalDTO saveConditional(Id templateId, WeaveBuilderDTOs.WeaveConditionalDTO dto) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        if (templateId == null) throw new AuraHandledException('Template Id is required.');
+        if (String.isBlank(dto.apiName)) throw new AuraHandledException('API Name is required for conditional blocks.');
+        if (String.isBlank(dto.conditionType)) throw new AuraHandledException('Condition Type is required.');
+        if (String.isBlank(dto.fieldPath)) throw new AuraHandledException('Field Path is required for conditional blocks.');
+        if (dto.conditionType == 'Expression') {
+            if (String.isBlank(dto.operator)) throw new AuraHandledException('Operator is required for Expression conditions.');
+            if (dto.compareValue == null) throw new AuraHandledException('Compare Value is required for Expression conditions.');
+        }
+        Weave_Template_Conditional__c record = new Weave_Template_Conditional__c(
+            Id = dto.id,
+            Name = dto.apiName,
+            Weave_Template_Config__c = templateId,
+            API_Name__c = dto.apiName,
+            Condition_Type__c = dto.conditionType,
+            Field_Path__c = dto.fieldPath,
+            Operator__c = dto.operator,
+            Compare_Value__c = dto.compareValue,
+            True_Content__c = dto.trueContent,
+            False_Content__c = dto.falseContent
+        );
+        upsert as user record;
+        dto.id = record.Id;
+        return dto;
+    }
+
+    public static void deleteConditional(Id conditionalId) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        delete as user [SELECT Id FROM Weave_Template_Conditional__c WHERE Id = :conditionalId WITH USER_MODE];
+    }
+
+    // ── Query Clone ──────────────────────────────────────────────────────────
+
+    public static WeaveBuilderDTOs.WeaveBuilderQueryDTO cloneQuery(Id queryId) {
+        WeaveTemplateSecurityService.assertCanManageTemplates();
+        List<Weave_Template_Query__c> sources = [
+            SELECT Id, Name, Query_API_Name__c, Weave_Template_Config__c, SOQL_Query__c,
+                   Parent_Lookup_Field__c, Relationship_Type__c, Parent_Query__c,
+                   Column_Config__c, Group_Config__c
+            FROM Weave_Template_Query__c
+            WHERE Id = :queryId
+            WITH USER_MODE
+            LIMIT 1
+        ];
+        if (sources.isEmpty()) throw new AuraHandledException('Query not found.');
+        Weave_Template_Query__c src = sources[0];
+        Weave_Template_Query__c clone = new Weave_Template_Query__c(
+            Name = src.Name + ' (Copy)',
+            Query_API_Name__c = src.Query_API_Name__c + '_copy',
+            Weave_Template_Config__c = src.Weave_Template_Config__c,
+            SOQL_Query__c = src.SOQL_Query__c,
+            Parent_Lookup_Field__c = src.Parent_Lookup_Field__c,
+            Relationship_Type__c = src.Relationship_Type__c,
+            Parent_Query__c = src.Parent_Query__c,
+            Column_Config__c = src.Column_Config__c,
+            Group_Config__c = src.Group_Config__c
+        );
+        insert as user clone;
+        WeaveBuilderDTOs.WeaveBuilderQueryDTO dto = new WeaveBuilderDTOs.WeaveBuilderQueryDTO();
+        dto.id = clone.Id;
+        dto.name = clone.Name;
+        dto.queryApiName = clone.Query_API_Name__c;
+        dto.soqlQuery = clone.SOQL_Query__c;
+        dto.parentLookupField = clone.Parent_Lookup_Field__c;
+        dto.relationshipType = clone.Relationship_Type__c;
+        dto.parentQueryId = clone.Parent_Query__c;
+        dto.columnConfig = clone.Column_Config__c;
+        dto.groupConfig = clone.Group_Config__c;
+        return dto;
+    }
+
     // ── Private save helpers ──────────────────────────────────────────────────
 
     private static void saveQueries(WeaveBuilderDTOs.WeaveBuilderTemplateDTO dto, Id templateId) {
@@ -693,7 +850,9 @@ public with sharing class WeaveTemplateBuilderService {
                 Weave_Template_Config__c = templateId,
                 SOQL_Query__c = q.soqlQuery,
                 Parent_Lookup_Field__c = q.parentLookupField,
-                Relationship_Type__c = String.isBlank(q.relationshipType) ? 'down' : q.relationshipType
+                Relationship_Type__c = String.isBlank(q.relationshipType) ? 'down' : q.relationshipType,
+                Column_Config__c = q.columnConfig,
+                Group_Config__c = q.groupConfig
             ));
         }
         upsert as user records;
@@ -891,7 +1050,7 @@ public with sharing class WeaveTemplateBuilderService {
         List<WeaveBuilderDTOs.WeaveBuilderQueryDTO> dtos = new List<WeaveBuilderDTOs.WeaveBuilderQueryDTO>();
         for (Weave_Template_Query__c q : [
             SELECT Id, Name, Query_API_Name__c, SOQL_Query__c, Parent_Lookup_Field__c, Relationship_Type__c,
-                   Parent_Query__c, Parent_Query__r.Query_API_Name__c
+                   Parent_Query__c, Parent_Query__r.Query_API_Name__c, Column_Config__c, Group_Config__c
             FROM Weave_Template_Query__c
             WHERE Weave_Template_Config__c = :templateId
             WITH USER_MODE
@@ -906,6 +1065,8 @@ public with sharing class WeaveTemplateBuilderService {
             dto.relationshipType = String.isBlank(q.Relationship_Type__c) ? 'down' : q.Relationship_Type__c;
             dto.parentQueryId = q.Parent_Query__c;
             dto.parentQueryLocalKey = q.Parent_Query__c != null ? q.Parent_Query__r.Query_API_Name__c : null;
+            dto.columnConfig = q.Column_Config__c;
+            dto.groupConfig = q.Group_Config__c;
             dtos.add(dto);
         }
         return dtos;

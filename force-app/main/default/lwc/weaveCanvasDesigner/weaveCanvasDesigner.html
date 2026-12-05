@@ -421,6 +421,19 @@
             <span class="insert-panel-title">Insert CTA Button</span>
             <button class="edit-panel-close" onclick={handleInsertCtaClose}>&#x2715;</button>
           </div>
+          <!-- Record picker -->
+          <template if:true={hasTemplateCtas}>
+            <p class="insert-panel-subtitle">From defined CTAs</p>
+            <div class="record-picker-list">
+              <template for:each={templateCtas} for:item="ctaRec">
+                <button key={ctaRec.id} class="record-picker-item" data-apiname={ctaRec.apiName} onclick={handleInsertCtaRecord}>
+                  <span class="record-picker-name">{ctaRec.label}</span>
+                  <span class="record-picker-tag">&#123;&#123;CTA.{ctaRec.apiName}&#125;&#125;</span>
+                </button>
+              </template>
+            </div>
+            <p class="insert-panel-divider">— or build inline —</p>
+          </template>
           <div class="form-row">
             <lightning-input
               label="Button Label"
@@ -1358,6 +1371,20 @@
           </div>
 
           <div class="ai-modal-body cond-modal-body">
+
+            <!-- Record picker -->
+            <template if:true={hasTemplateConditionals}>
+              <p class="insert-panel-subtitle">From defined conditionals</p>
+              <div class="record-picker-list">
+                <template for:each={templateConditionals} for:item="condRec">
+                  <button key={condRec.id} class="record-picker-item" data-apiname={condRec.apiName} onclick={handleInsertConditionalRecord}>
+                    <span class="record-picker-name">{condRec.apiName}</span>
+                    <span class="record-picker-tag">&#123;&#123;Conditional.{condRec.apiName}&#125;&#125;</span>
+                  </button>
+                </template>
+              </div>
+              <p class="insert-panel-divider">— or build inline —</p>
+            </template>
 
             <div class="form-row">
               <lightning-combobox

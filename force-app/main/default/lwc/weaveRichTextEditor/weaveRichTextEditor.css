@@ -10,6 +10,7 @@
     --weave-accent-light: #3b5ae6;
     --weave-focus: #2f6fe0;
     --weave-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --weave-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .rte {
@@ -30,16 +31,31 @@
     margin-right: 2px;
 }
 
+/* ── Toolbar ── */
+
 .rte-toolbar {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
+    flex-direction: column;
+    gap: 0;
     padding: 6px 8px;
     background: var(--weave-paper-2);
     border: 1px solid var(--weave-line);
     border-bottom: none;
     border-radius: 10px 10px 0 0;
+}
+
+.rte-toolbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+}
+
+.rte-toolbar-row + .rte-toolbar-row {
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--weave-line);
 }
 
 .rte-tool {
@@ -52,6 +68,11 @@
     font-size: 13px;
     line-height: 1;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    flex-shrink: 0;
 }
 
 .rte-tool:hover {
@@ -69,11 +90,237 @@
     cursor: not-allowed;
 }
 
+.rte-tool_wide {
+    width: auto;
+    min-width: 100px;
+    max-width: 140px;
+    padding: 0 10px;
+    font-size: 12px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    justify-content: space-between;
+}
+
+.rte-tool_medium {
+    width: auto;
+    min-width: 76px;
+    max-width: 110px;
+    padding: 0 8px;
+    font-size: 12px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    justify-content: space-between;
+}
+
 .rte-sep {
     width: 1px;
     height: 20px;
     background: var(--weave-line);
     margin: 0 4px;
+    flex-shrink: 0;
+}
+
+/* ── Dropdown panels ── */
+
+.rte-dropdown-wrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.rte-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 1000;
+    min-width: 140px;
+    max-height: 240px;
+    overflow-y: auto;
+    background: var(--weave-card);
+    border: 1px solid var(--weave-line);
+    border-radius: 10px;
+    box-shadow: var(--weave-shadow-card);
+    padding: 4px;
+    margin-top: 4px;
+}
+
+.rte-dropdown-item {
+    display: block;
+    width: 100%;
+    border: none;
+    background: transparent;
+    padding: 7px 12px;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 6px;
+    color: var(--weave-ink);
+    font-family: var(--weave-font-body);
+}
+
+.rte-dropdown-item:hover {
+    background: var(--weave-paper-2);
+    color: var(--weave-accent);
+}
+
+/* ── Color panels ── */
+
+.rte-color-btn {
+    position: relative;
+    flex-direction: column;
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 1;
+    gap: 1px;
+}
+
+.rte-color-indicator {
+    display: block;
+    width: 16px;
+    height: 3px;
+    border-radius: 2px;
+}
+
+.rte-highlight-icon {
+    font-weight: 700;
+    font-size: 13px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    line-height: 1;
+}
+
+.rte-color-panel {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 1000;
+    display: grid;
+    grid-template-columns: repeat(6, 28px);
+    gap: 3px;
+    padding: 8px;
+    background: var(--weave-card);
+    border: 1px solid var(--weave-line);
+    border-radius: 10px;
+    box-shadow: var(--weave-shadow-card);
+    margin-top: 4px;
+}
+
+.rte-color-swatch {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 2px solid var(--weave-line);
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.1s ease;
+}
+
+.rte-color-swatch:hover {
+    border-color: var(--weave-accent);
+    transform: scale(1.15);
+}
+
+/* ── Table grid picker ── */
+
+.rte-table-grid-wrap {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 1000;
+    background: var(--weave-card);
+    border: 1px solid var(--weave-line);
+    border-radius: 10px;
+    box-shadow: var(--weave-shadow-card);
+    padding: 10px;
+    margin-top: 4px;
+}
+
+.rte-table-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 24px);
+    gap: 2px;
+}
+
+.rte-grid-cell {
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid var(--weave-line);
+    border-radius: 3px;
+    background: var(--weave-card);
+    cursor: pointer;
+    padding: 0;
+}
+
+.rte-grid-cell:hover {
+    border-color: var(--weave-accent-light);
+}
+
+.rte-grid-cell_active {
+    background: rgba(42, 72, 196, 0.12);
+    border-color: var(--weave-accent);
+}
+
+.rte-table-grid-label {
+    text-align: center;
+    font-size: 11px;
+    color: var(--weave-muted);
+    margin-top: 6px;
+    font-weight: 600;
+}
+
+/* ── Table editing controls ── */
+
+.rte-table-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 8px;
+    background: #eef2fb;
+    border: 1px solid #cfd9f5;
+    border-top: none;
+}
+
+.rte-table-controls-label {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: var(--weave-accent);
+    margin-right: 4px;
+    text-transform: uppercase;
+}
+
+.rte-tool-sm {
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--weave-line);
+    background: var(--weave-card);
+    color: var(--weave-ink);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: var(--weave-font-body);
+    white-space: nowrap;
+}
+
+.rte-tool-sm:hover {
+    border-color: var(--weave-accent-light);
+    color: var(--weave-accent);
+}
+
+.rte-tool-sm_danger:hover {
+    border-color: #f3b4b4;
+    color: #991b1b;
+}
+
+/* ── Editor area ── */
+
+.rte-editor-wrap {
+    position: relative;
 }
 
 .rte-editor {
@@ -106,4 +353,26 @@
     background: var(--weave-paper-2);
     color: var(--weave-muted);
     cursor: not-allowed;
+}
+
+/* ── Image resize handles ── */
+
+.rte-resize-handle {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    background: var(--weave-accent);
+    border: 1px solid #fff;
+    z-index: 10;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* ── Responsive: stack toolbar items on narrow widths ── */
+
+@media (max-width: 480px) {
+    .rte-tool_wide,
+    .rte-tool_medium {
+        min-width: 60px;
+        font-size: 11px;
+    }
 }

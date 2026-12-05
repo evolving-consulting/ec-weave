@@ -95,6 +95,7 @@ export default class WeaveEmailComposer extends LightningElement {
     @track renderedSubject = '';
     @track renderedBody = '';
     @track plainTextBody = '';
+    @track bodyEditorMode = 'rich';
     @track isLoading = false;
     @track errorMessage = '';
     @track hasManualEdits = false;
@@ -851,11 +852,45 @@ export default class WeaveEmailComposer extends LightningElement {
     }
 
     handleBodyChange(event) {
-        // Store the editor's HTML as-is; normalizing on every keystroke would rewrite the
-        // editor DOM and reset the caret. The body is normalized once more at send time.
         this.renderedBody = event.detail.value;
         this.hasManualEdits = true;
         this.clearError();
+    }
+
+    // ── Body editor mode (Rich Text / Plain Text) ──
+
+    get isBodyModeRich() { return this.bodyEditorMode === 'rich'; }
+    get isBodyModePlain() { return this.bodyEditorMode === 'plain'; }
+    get bodyModeRichClass() { return 'body-mode-tab' + (this.isBodyModeRich ? ' body-mode-tab_active' : ''); }
+    get bodyModePlainClass() { return 'body-mode-tab' + (this.isBodyModePlain ? ' body-mode-tab_active' : ''); }
+
+    handleBodyModeSwitch(event) {
+        const mode = event.currentTarget.dataset.mode;
+        if (mode === this.bodyEditorMode) return;
+        this.bodyEditorMode = mode;
+        if (mode === 'plain') {
+            this.plainTextBody = this._stripHtmlToText(this.renderedBody);
+        }
+    }
+
+    handleCopyFromRich() {
+        this.plainTextBody = this._stripHtmlToText(this.renderedBody);
+    }
+
+    handlePlainTextInput(event) {
+        this.plainTextBody = event.target.value;
+        this.hasManualEdits = true;
+        this.clearError();
+    }
+
+    _stripHtmlToText(html) {
+        if (!html) return '';
+        const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+        doc.body.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+        doc.body.querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,tr').forEach(el => {
+            el.prepend(document.createTextNode('\n'));
+        });
+        return doc.body.textContent.trim();
     }
 
     async handleRegenerate() {

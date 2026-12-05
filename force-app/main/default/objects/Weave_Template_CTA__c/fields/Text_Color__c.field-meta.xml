@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Text_Color__c</fullName>
+    <defaultValue>&apos;#ffffff&apos;</defaultValue>
+    <description>Hex color for the button text.</description>
+    <label>Text Color</label>
+    <length>10</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

@@ -185,6 +185,8 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @api pdfPageWidthIn = null;  // used when pdfPageSize === 'Custom'
     @api pdfPageHeightIn = null;
     @api canvasOrientation = 'Portrait'; // 'Portrait' | 'Landscape'
+    @api templateCtas = [];
+    @api templateConditionals = [];
 
     _draftTemplate = {};
 
@@ -1229,6 +1231,21 @@ Generate the complete HTML template now.`;
         const opening = !this.showInsertCta;
         this._closeAllInsertPanels();
         this.showInsertCta = opening;
+    }
+
+    get hasTemplateCtas() { return (this.templateCtas || []).length > 0; }
+    get hasTemplateConditionals() { return (this.templateConditionals || []).length > 0; }
+
+    handleInsertCtaRecord(event) {
+        const apiName = event.currentTarget.dataset.apiname;
+        this._appendHtml('{{CTA.' + apiName + '}}');
+        this.handleInsertCtaClose();
+    }
+
+    handleInsertConditionalRecord(event) {
+        const apiName = event.currentTarget.dataset.apiname;
+        this._appendHtml('{{Conditional.' + apiName + '}}');
+        this.handleInsertConditionalClose();
     }
 
     handleInsertCtaClose() {

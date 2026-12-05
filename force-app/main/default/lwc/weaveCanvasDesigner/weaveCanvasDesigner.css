@@ -2000,3 +2000,56 @@ lightning-input-rich-text {
 .brand-preview-empty {
   margin-bottom: 12px;
 }
+
+/* ── Record picker (CTA / Conditional insert panels) ── */
+.insert-panel-subtitle {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--weave-accent, #2a48c4);
+  margin: 0 0 8px;
+}
+.record-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.record-picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--weave-card, #fbfcfc);
+  border: 1px solid var(--weave-line, #d9dedf);
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  font-family: var(--weave-font-body);
+  text-align: left;
+  width: 100%;
+}
+.record-picker-item:hover {
+  border-color: var(--weave-accent, #2a48c4);
+  background: var(--weave-accent-bg, #eef2fb);
+}
+.record-picker-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--weave-ink, #0f1d2e);
+}
+.record-picker-tag {
+  font-size: 11px;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  color: var(--weave-muted, #5b6270);
+  white-space: nowrap;
+}
+.insert-panel-divider {
+  font-size: 11px;
+  color: var(--weave-muted, #5b6270);
+  text-align: center;
+  margin: 12px 0;
+  position: relative;
+}

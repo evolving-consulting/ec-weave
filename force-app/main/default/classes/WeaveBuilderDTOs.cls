@@ -77,6 +77,31 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String description { get; set; }
     }
 
+    public class WeaveCtaDTO {
+        @AuraEnabled public Id id { get; set; }
+        @AuraEnabled public String localKey { get; set; }
+        @AuraEnabled public String apiName { get; set; }
+        @AuraEnabled public String label { get; set; }
+        @AuraEnabled public String url { get; set; }
+        @AuraEnabled public String backgroundColor { get; set; }
+        @AuraEnabled public String textColor { get; set; }
+        @AuraEnabled public Integer borderRadius { get; set; }
+        @AuraEnabled public String alignment { get; set; }
+        @AuraEnabled public Integer fontSize { get; set; }
+    }
+
+    public class WeaveConditionalDTO {
+        @AuraEnabled public Id id { get; set; }
+        @AuraEnabled public String localKey { get; set; }
+        @AuraEnabled public String apiName { get; set; }
+        @AuraEnabled public String conditionType { get; set; }
+        @AuraEnabled public String fieldPath { get; set; }
+        @AuraEnabled public String operator { get; set; }
+        @AuraEnabled public String compareValue { get; set; }
+        @AuraEnabled public String trueContent { get; set; }
+        @AuraEnabled public String falseContent { get; set; }
+    }
+
     /** One row of the read-only "Sections" tab: a query-linked component, wherever its region. */
     public class WeaveSectionSummaryDTO {
         @AuraEnabled public Id componentId { get; set; }
@@ -176,6 +201,8 @@ public with sharing class WeaveBuilderDTOs {
         @AuraEnabled public String soqlObject { get; set; }      // derived from SOQL, cached for UI
         @AuraEnabled public Id parentQueryId { get; set; }
         @AuraEnabled public String parentQueryLocalKey { get; set; }
+        @AuraEnabled public String columnConfig { get; set; }
+        @AuraEnabled public String groupConfig { get; set; }
     }
 
     public class WeaveBuilderComponentDTO {

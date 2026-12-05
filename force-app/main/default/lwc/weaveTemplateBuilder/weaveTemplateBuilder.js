@@ -29,6 +29,13 @@ import getBrandFiles from '@salesforce/apex/WeaveTemplateBuilderController.getBr
 import createBrandPublicImageLink from '@salesforce/apex/WeaveTemplateBuilderController.createBrandPublicImageLink';
 import deleteBrandFile from '@salesforce/apex/WeaveTemplateBuilderController.deleteBrandFile';
 import getSectionsSummary from '@salesforce/apex/WeaveTemplateBuilderController.getSectionsSummary';
+import getCTAs from '@salesforce/apex/WeaveTemplateBuilderController.getCTAs';
+import saveCTA from '@salesforce/apex/WeaveTemplateBuilderController.saveCTA';
+import deleteCTA from '@salesforce/apex/WeaveTemplateBuilderController.deleteCTA';
+import getConditionals from '@salesforce/apex/WeaveTemplateBuilderController.getConditionals';
+import saveConditional from '@salesforce/apex/WeaveTemplateBuilderController.saveConditional';
+import deleteConditional from '@salesforce/apex/WeaveTemplateBuilderController.deleteConditional';
+// cloneQuery server method available via WeaveTemplateBuilderController.cloneQuery — used by composer, not builder (builder clones locally)
 import getAssets from '@salesforce/apex/WeaveTemplateBuilderController.getAssets';
 import saveAsset from '@salesforce/apex/WeaveTemplateBuilderController.saveAsset';
 import deleteAsset from '@salesforce/apex/WeaveTemplateBuilderController.deleteAsset';
@@ -177,6 +184,25 @@ const IMAGE_SORT_OPTIONS = [
   { label: 'Title A-Z', value: 'Title A-Z' },
   { label: 'Newest', value: 'Newest' },
   { label: 'Oldest', value: 'Oldest' }
+];
+
+const CTA_ALIGNMENT_OPTIONS = [
+  { label: 'Left', value: 'Left' },
+  { label: 'Center', value: 'Center' },
+  { label: 'Right', value: 'Right' }
+];
+const CONDITIONAL_TYPE_OPTIONS = [
+  { label: 'Expression', value: 'Expression' },
+  { label: 'Truthy (field has value)', value: 'Truthy' },
+  { label: 'Falsy (field is blank)', value: 'Falsy' }
+];
+const CONDITIONAL_OPERATOR_OPTIONS = [
+  { label: '== (equals)', value: '==' },
+  { label: '!= (not equals)', value: '!=' },
+  { label: '> (greater than)', value: '>' },
+  { label: '< (less than)', value: '<' },
+  { label: '>= (greater or equal)', value: '>=' },
+  { label: '<= (less or equal)', value: '<=' }
 ];
 
 let _localKeyCounter = 0;
@@ -372,6 +398,15 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track showBrandRuleModal = false;
   @track editingBrandRule = {};
   @track editingBrandRuleKey = null;
+  @track rulesSubSection = 'ctas';
+  @track ctas = [];
+  @track conditionals = [];
+  @track editingCta = null;
+  @track editingConditional = null;
+  @track isLoadingCtas = false;
+  @track isLoadingConditionals = false;
+  @track showConditionalElse = false;
+  @track expandedQueryKey = null;
   @track updateableFields = [];
   @track _actionFocusedField = null;
   @track templateImages = [];
@@ -997,11 +1032,34 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     return queries.map(q => {
       const parentKey = q.parentQueryLocalKey || '';
       const parentName = parentKey ? keyToName[parentKey] : null;
+      const isExpanded = this.expandedQueryKey === q.localKey;
+      let columns = [];
+      if (isExpanded) {
+        try { columns = q.columnConfig ? JSON.parse(q.columnConfig) : []; } catch { columns = []; }
+        if (!columns.length) {
+          const fields = this._parseFieldsFromSoql(q.soqlQuery || '');
+          columns = fields.map((f, i) => ({ field: f, header: f, visible: true, agg: 'None', showCurrency: false, fieldType: '', order: i + 1 }));
+        }
+        columns = columns.map((c, i) => ({
+          ...c, index: i,
+          isCurrency: (c.fieldType || '').toUpperCase() === 'CURRENCY'
+        }));
+      }
+      let groups = [];
+      if (isExpanded) {
+        try { groups = q.groupConfig ? JSON.parse(q.groupConfig) : []; } catch { groups = []; }
+        groups = groups.map((g, i) => ({ ...g, index: i }));
+      }
       return {
         ...q,
         isChild: !!parentName,
         parentQueryName: parentName || '',
-        cardClass: parentName ? 'item-card item-card--child' : 'item-card'
+        cardClass: parentName ? 'item-card item-card--child' : 'item-card',
+        isExpanded,
+        parsedColumns: columns,
+        hasColumns: columns.length > 0,
+        parsedGroups: groups,
+        hasGroups: groups.length > 0
       };
     });
   }
@@ -1097,8 +1155,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get isTab_body()       { return this.activeTab === 'body'; }
   get isTab_recipients() { return this.activeTab === 'recipients'; }
   get isTab_actions()    { return this.activeTab === 'actions'; }
-  get isTab_brandRules() { return this.activeTab === 'brandRules'; }
-  get isTab_sections()   { return this.activeTab === 'sections'; }
+  get isTab_rules()      { return this.activeTab === 'rules'; }
   get isTab_preview()    { return this.activeTab === 'preview'; }
 
   get tabClass_settings()   { return 'editor-tab' + (this.activeTab === 'settings'   ? ' editor-tab_active' : ''); }
@@ -1106,13 +1163,50 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get tabClass_body()       { return 'editor-tab' + (this.activeTab === 'body'       ? ' editor-tab_active' : ''); }
   get tabClass_recipients() { return 'editor-tab' + (this.activeTab === 'recipients' ? ' editor-tab_active' : ''); }
   get tabClass_actions()    { return 'editor-tab' + (this.activeTab === 'actions'    ? ' editor-tab_active' : ''); }
-  get tabClass_brandRules() { return 'editor-tab' + (this.activeTab === 'brandRules' ? ' editor-tab_active' : ''); }
-  get tabClass_sections()   { return 'editor-tab' + (this.activeTab === 'sections'   ? ' editor-tab_active' : ''); }
+  get tabClass_rules()      { return 'editor-tab' + (this.activeTab === 'rules'      ? ' editor-tab_active' : ''); }
   get tabClass_preview()    { return 'editor-tab' + (this.activeTab === 'preview'    ? ' editor-tab_active' : ''); }
 
   get hasSectionsSummary() { return (this.sectionsSummary || []).length > 0; }
 
   get hasBrandRules() { return (this.draftTemplate.brandRules || []).length > 0; }
+
+  get isRulesSubCtas() { return this.rulesSubSection === 'ctas'; }
+  get isRulesSubConditionals() { return this.rulesSubSection === 'conditionals'; }
+  get isRulesSubBrandRules() { return this.rulesSubSection === 'brandRules'; }
+  get rulesSubClass_ctas() { return 'rules-pill' + (this.rulesSubSection === 'ctas' ? ' rules-pill_active' : ''); }
+  get rulesSubClass_conditionals() { return 'rules-pill' + (this.rulesSubSection === 'conditionals' ? ' rules-pill_active' : ''); }
+  get rulesSubClass_brandRules() { return 'rules-pill' + (this.rulesSubSection === 'brandRules' ? ' rules-pill_active' : ''); }
+  get hasCtas() { return (this.ctas || []).length > 0; }
+  get hasConditionals() { return (this.conditionals || []).length > 0; }
+  get isEditingCta() { return this.editingCta != null; }
+  get isEditingConditional() { return this.editingConditional != null; }
+  get editingConditionalIsExpression() { return this.editingConditional && this.editingConditional.conditionType === 'Expression'; }
+  get ctaAlignmentOptions() { return CTA_ALIGNMENT_OPTIONS; }
+  get conditionTypeOptions() { return CONDITIONAL_TYPE_OPTIONS; }
+  get conditionalOperatorOptions() { return CONDITIONAL_OPERATOR_OPTIONS; }
+  get conditionalFieldOptions() {
+    const opts = [];
+    const parentObj = this.draftTemplate.parentObjectApiName || 'Record';
+    (this.parentFieldsForMergeTags || []).forEach(f => {
+      opts.push({ label: parentObj + ': ' + f.label, value: 'Parent.' + f.apiName });
+    });
+    (this.draftTemplate.queries || []).forEach(q => {
+      const fields = this._parseFieldsFromSoql(q.soqlQuery || '');
+      fields.forEach(f => {
+        opts.push({ label: (q.name || q.queryApiName) + ': ' + f, value: (q.queryApiName || q.name) + '.' + f });
+      });
+    });
+    return opts;
+  }
+  get ctaPreviewStyle() {
+    if (!this.editingCta) return '';
+    return 'display:inline-block;padding:10px 24px;background:' + (this.editingCta.backgroundColor || '#1f5f5b') +
+      ';color:' + (this.editingCta.textColor || '#ffffff') +
+      ';border-radius:' + (this.editingCta.borderRadius || 6) + 'px' +
+      ';font-size:' + (this.editingCta.fontSize || 14) + 'px' +
+      ';text-align:' + (this.editingCta.alignment || 'Center').toLowerCase() +
+      ';text-decoration:none;font-weight:600;font-family:var(--weave-font-body);';
+  }
 
   get componentEditorIsRich() { return this.componentEditorMode === 'rich'; }
   get componentEditorIsHtml() { return this.componentEditorMode === 'html'; }
@@ -1456,7 +1550,11 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     if (this.activeTab === 'files') this.loadTemplateFiles();
     if (this.activeTab === 'schedules') this.loadScheduledSends();
     if (this.activeTab === 'body') this.loadParentFieldsForMergeTags();
-    if (this.activeTab === 'sections') this.loadSectionsSummary();
+    if (this.activeTab === 'rules') {
+      this.loadCTAs();
+      this.loadConditionals();
+      this.loadParentFieldsForMergeTags();
+    }
     if (this.activeTab === 'signer') {
       this._parseSignerRoles();
     }
@@ -1931,6 +2029,114 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     }
   }
 
+  handleToggleQueryConfig(event) {
+    const key = event.currentTarget.dataset.key;
+    this.expandedQueryKey = this.expandedQueryKey === key ? null : key;
+  }
+
+  handleCloneQueryLocal(event) {
+    const key = event.currentTarget.dataset.key;
+    const q = this.draftTemplate.queries.find(x => x.localKey === key);
+    if (!q) return;
+    const clone = {
+      ...q, id: null, localKey: nextKey(),
+      name: q.name + ' (Copy)',
+      queryApiName: (q.queryApiName || q.name.replace(/\s+/g, '_')) + '_copy'
+    };
+    this.draftTemplate = { ...this.draftTemplate, queries: [...this.draftTemplate.queries, clone] };
+    this.isDirty = true;
+    this.showToast('Success', 'Query cloned.', 'success');
+  }
+
+  handleColumnConfigChange(event) {
+    const queryKey = event.currentTarget.dataset.querykey;
+    const colIdx = parseInt(event.currentTarget.dataset.colidx, 10);
+    const field = event.currentTarget.dataset.field;
+    let value = event.detail ? event.detail.value : event.target.value;
+    if (event.detail && typeof event.detail.checked === 'boolean') value = event.detail.checked;
+    const q = this.draftTemplate.queries.find(x => x.localKey === queryKey);
+    if (!q) return;
+    let columns = [];
+    try { columns = q.columnConfig ? JSON.parse(q.columnConfig) : []; } catch { columns = []; }
+    if (!columns.length) {
+      const fields = this._parseFieldsFromSoql(q.soqlQuery || '');
+      columns = fields.map((f, i) => ({ field: f, header: f, visible: true, agg: 'None', showCurrency: false, fieldType: '', order: i + 1 }));
+    }
+    if (columns[colIdx]) columns[colIdx] = { ...columns[colIdx], [field]: value };
+    const updatedQueries = this.draftTemplate.queries.map(x =>
+      x.localKey === queryKey ? { ...x, columnConfig: JSON.stringify(columns) } : x
+    );
+    this.draftTemplate = { ...this.draftTemplate, queries: updatedQueries };
+    this.isDirty = true;
+  }
+
+  handleAddGroupLevel(event) {
+    const queryKey = event.currentTarget.dataset.querykey;
+    const q = this.draftTemplate.queries.find(x => x.localKey === queryKey);
+    if (!q) return;
+    let groups = [];
+    try { groups = q.groupConfig ? JSON.parse(q.groupConfig) : []; } catch { groups = []; }
+    if (groups.length >= 3) { this.showToast('Info', 'Maximum 3 group levels.', 'info'); return; }
+    groups.push({ field: '', level: groups.length + 1, showName: true, subtotal: false });
+    const updatedQueries = this.draftTemplate.queries.map(x =>
+      x.localKey === queryKey ? { ...x, groupConfig: JSON.stringify(groups) } : x
+    );
+    this.draftTemplate = { ...this.draftTemplate, queries: updatedQueries };
+    this.isDirty = true;
+  }
+
+  handleGroupConfigChange(event) {
+    const queryKey = event.currentTarget.dataset.querykey;
+    const groupIdx = parseInt(event.currentTarget.dataset.groupidx, 10);
+    const field = event.currentTarget.dataset.field;
+    let value = event.detail ? event.detail.value : event.target.value;
+    if (event.detail && typeof event.detail.checked === 'boolean') value = event.detail.checked;
+    const q = this.draftTemplate.queries.find(x => x.localKey === queryKey);
+    if (!q) return;
+    let groups = [];
+    try { groups = q.groupConfig ? JSON.parse(q.groupConfig) : []; } catch { groups = []; }
+    if (groups[groupIdx]) groups[groupIdx] = { ...groups[groupIdx], [field]: value };
+    const updatedQueries = this.draftTemplate.queries.map(x =>
+      x.localKey === queryKey ? { ...x, groupConfig: JSON.stringify(groups) } : x
+    );
+    this.draftTemplate = { ...this.draftTemplate, queries: updatedQueries };
+    this.isDirty = true;
+  }
+
+  handleRemoveGroupLevel(event) {
+    const queryKey = event.currentTarget.dataset.querykey;
+    const groupIdx = parseInt(event.currentTarget.dataset.groupidx, 10);
+    const q = this.draftTemplate.queries.find(x => x.localKey === queryKey);
+    if (!q) return;
+    let groups = [];
+    try { groups = q.groupConfig ? JSON.parse(q.groupConfig) : []; } catch { groups = []; }
+    groups.splice(groupIdx, 1);
+    groups.forEach((g, i) => { g.level = i + 1; });
+    const updatedQueries = this.draftTemplate.queries.map(x =>
+      x.localKey === queryKey ? { ...x, groupConfig: JSON.stringify(groups) } : x
+    );
+    this.draftTemplate = { ...this.draftTemplate, queries: updatedQueries };
+    this.isDirty = true;
+  }
+
+  get columnAggOptions() {
+    return [
+      { label: 'None', value: 'None' },
+      { label: 'Sum', value: 'Sum' },
+      { label: 'Average', value: 'Average' },
+      { label: 'Minimum', value: 'Minimum' },
+      { label: 'Maximum', value: 'Maximum' },
+      { label: 'Count', value: 'Count' }
+    ];
+  }
+
+  get queryFieldOptionsForGroup() {
+    if (!this.expandedQueryKey) return [];
+    const q = this.draftTemplate.queries.find(x => x.localKey === this.expandedQueryKey);
+    if (!q) return [];
+    return this._parseFieldsFromSoql(q.soqlQuery || '').map(f => ({ label: f, value: f }));
+  }
+
   handleQueryModalSave() {
     if (!this.editingQuery.name) return;
     const existing = this.draftTemplate.queries.find(q => q.localKey === this.editingQueryKey);
@@ -2285,6 +2491,174 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     const deletedIds = r?.id ? [...this.draftTemplate.deletedRecipientIds, r.id] : [...this.draftTemplate.deletedRecipientIds];
     this.draftTemplate = { ...this.draftTemplate, recipients: updated, deletedRecipientIds: deletedIds };
     this.isDirty = true;
+  }
+
+  // ── Rules sub-section toggle ──────────────────────────────────────────────
+
+  handleRulesSubClick(event) {
+    this.rulesSubSection = event.currentTarget.dataset.sub;
+  }
+
+  // ── CTA Buttons CRUD ────────────────────────────────────────────────────
+
+  loadCTAs() {
+    if (!this.draftTemplate.id) { this.ctas = []; return; }
+    this.isLoadingCtas = true;
+    getCTAs({ templateId: this.draftTemplate.id })
+      .then(result => {
+        this.ctas = (result || []).map(c => ({
+          ...c,
+          chipStyle: 'background:' + (c.backgroundColor || '#1f5f5b')
+        }));
+      })
+      .catch(err => { this.showToast('Error', this.extractError(err), 'error'); })
+      .finally(() => { this.isLoadingCtas = false; });
+  }
+
+  handleAddCta() {
+    this.editingCta = {
+      id: null, apiName: '', label: '', url: '',
+      backgroundColor: '#1f5f5b', textColor: '#ffffff',
+      borderRadius: 6, alignment: 'Center', fontSize: 14
+    };
+  }
+
+  handleEditCta(event) {
+    const id = event.currentTarget.dataset.id;
+    const cta = this.ctas.find(c => c.id === id);
+    if (cta) this.editingCta = { ...cta };
+  }
+
+  handleCtaFieldChange(event) {
+    const field = event.target.dataset.field;
+    let value = event.detail ? event.detail.value : event.target.value;
+    if (field === 'borderRadius' || field === 'fontSize') value = parseInt(value, 10) || 0;
+    this.editingCta = { ...this.editingCta, [field]: value };
+  }
+
+  handleSaveCta() {
+    if (!this.editingCta.apiName) { this.showToast('Error', 'API Name is required.', 'error'); return; }
+    if (!this.editingCta.label) { this.showToast('Error', 'Label is required.', 'error'); return; }
+    this.isLoadingCtas = true;
+    saveCTA({ templateId: this.draftTemplate.id, dto: this.editingCta })
+      .then(() => {
+        this.showToast('Success', 'CTA button saved.', 'success');
+        this.editingCta = null;
+        this.loadCTAs();
+      })
+      .catch(err => {
+        this.showToast('Error', this.extractError(err), 'error');
+        this.isLoadingCtas = false;
+      });
+  }
+
+  handleCancelCta() { this.editingCta = null; }
+
+  handleDeleteCta(event) {
+    const id = event.currentTarget.dataset.id;
+    this.isLoadingCtas = true;
+    deleteCTA({ ctaId: id })
+      .then(() => {
+        this.showToast('Success', 'CTA deleted.', 'success');
+        this.loadCTAs();
+      })
+      .catch(err => {
+        this.showToast('Error', this.extractError(err), 'error');
+        this.isLoadingCtas = false;
+      });
+  }
+
+  handleCopyCtaTag(event) {
+    const apiName = event.currentTarget.dataset.apiname;
+    const tag = '{{CTA.' + apiName + '}}';
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(tag).then(() => { this.showToast('Copied', tag, 'success'); });
+    }
+  }
+
+  // ── Conditional Blocks CRUD ────────────────────────────────────────────
+
+  loadConditionals() {
+    if (!this.draftTemplate.id) { this.conditionals = []; return; }
+    this.isLoadingConditionals = true;
+    getConditionals({ templateId: this.draftTemplate.id })
+      .then(result => { this.conditionals = result || []; })
+      .catch(err => { this.showToast('Error', this.extractError(err), 'error'); })
+      .finally(() => { this.isLoadingConditionals = false; });
+  }
+
+  handleAddConditional() {
+    this.editingConditional = {
+      id: null, apiName: '', conditionType: 'Expression',
+      fieldPath: '', operator: '==', compareValue: '',
+      trueContent: '', falseContent: ''
+    };
+    this.showConditionalElse = false;
+  }
+
+  handleEditConditional(event) {
+    const id = event.currentTarget.dataset.id;
+    const c = this.conditionals.find(x => x.id === id);
+    if (c) {
+      this.editingConditional = { ...c };
+      this.showConditionalElse = !!c.falseContent;
+    }
+  }
+
+  handleConditionalFieldChange(event) {
+    const field = event.target.dataset.field;
+    const value = event.detail ? event.detail.value : event.target.value;
+    this.editingConditional = { ...this.editingConditional, [field]: value };
+  }
+
+  handleConditionalTrueContentChange(event) {
+    this.editingConditional = { ...this.editingConditional, trueContent: event.detail.value };
+  }
+
+  handleConditionalFalseContentChange(event) {
+    this.editingConditional = { ...this.editingConditional, falseContent: event.detail.value };
+  }
+
+  handleToggleConditionalElse() { this.showConditionalElse = !this.showConditionalElse; }
+
+  handleSaveConditional() {
+    if (!this.editingConditional.apiName) { this.showToast('Error', 'API Name is required.', 'error'); return; }
+    if (!this.editingConditional.fieldPath) { this.showToast('Error', 'Field is required.', 'error'); return; }
+    this.isLoadingConditionals = true;
+    saveConditional({ templateId: this.draftTemplate.id, dto: this.editingConditional })
+      .then(() => {
+        this.showToast('Success', 'Conditional block saved.', 'success');
+        this.editingConditional = null;
+        this.loadConditionals();
+      })
+      .catch(err => {
+        this.showToast('Error', this.extractError(err), 'error');
+        this.isLoadingConditionals = false;
+      });
+  }
+
+  handleCancelConditional() { this.editingConditional = null; }
+
+  handleDeleteConditional(event) {
+    const id = event.currentTarget.dataset.id;
+    this.isLoadingConditionals = true;
+    deleteConditional({ conditionalId: id })
+      .then(() => {
+        this.showToast('Success', 'Conditional deleted.', 'success');
+        this.loadConditionals();
+      })
+      .catch(err => {
+        this.showToast('Error', this.extractError(err), 'error');
+        this.isLoadingConditionals = false;
+      });
+  }
+
+  handleCopyConditionalTag(event) {
+    const apiName = event.currentTarget.dataset.apiname;
+    const tag = '{{Conditional.' + apiName + '}}';
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(tag).then(() => { this.showToast('Copied', tag, 'success'); });
+    }
   }
 
   // ── Brand Rules ────────────────────────────────────────────────────────────

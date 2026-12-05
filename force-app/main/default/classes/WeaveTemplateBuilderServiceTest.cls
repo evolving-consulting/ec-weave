@@ -386,4 +386,177 @@ private class WeaveTemplateBuilderServiceTest {
 
         System.assert(threw, 'Should throw when Dynamic Segment recipient has no segmentId.');
     }
+
+    // ── CTA CRUD ──────────────────────────────────────────────────────────────
+
+    @IsTest
+    static void saveCTA_createAndUpdate() {
+        Weave_Template_Config__c tmpl = createTemplate('Account');
+        User u = WeaveTestHelper.getTestUser();
+
+        WeaveBuilderDTOs.WeaveCtaDTO dto = new WeaveBuilderDTOs.WeaveCtaDTO();
+        dto.apiName = 'TestBtn';
+        dto.label = 'Click Me';
+        dto.url = 'https://example.com';
+        dto.backgroundColor = '#1f5f5b';
+        dto.textColor = '#ffffff';
+        dto.borderRadius = 8;
+        dto.alignment = 'Center';
+        dto.fontSize = 14;
+
+        Test.startTest();
+        WeaveBuilderDTOs.WeaveCtaDTO saved;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveCTA(tmpl.Id, dto);
+        }
+        Test.stopTest();
+
+        System.assertNotEquals(null, saved.id, 'CTA should be persisted.');
+        System.assertEquals('TestBtn', saved.apiName);
+        System.assertEquals('Click Me', saved.label);
+
+        // Update
+        saved.label = 'Updated';
+        WeaveBuilderDTOs.WeaveCtaDTO updated;
+        System.runAs(u) {
+            updated = WeaveTemplateBuilderService.saveCTA(tmpl.Id, saved);
+        }
+        System.assertEquals('Updated', updated.label);
+    }
+
+    @IsTest
+    static void deleteCTA_removesRecord() {
+        Weave_Template_Config__c tmpl = createTemplate('Account');
+        User u = WeaveTestHelper.getTestUser();
+
+        WeaveBuilderDTOs.WeaveCtaDTO dto = new WeaveBuilderDTOs.WeaveCtaDTO();
+        dto.apiName = 'DelBtn';
+        dto.label = 'Delete Me';
+        dto.url = '#';
+
+        WeaveBuilderDTOs.WeaveCtaDTO saved;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveCTA(tmpl.Id, dto);
+        }
+
+        Test.startTest();
+        System.runAs(u) {
+            WeaveTemplateBuilderService.deleteCTA(saved.id);
+        }
+        Test.stopTest();
+
+        List<Weave_Template_CTA__c> remaining = [SELECT Id FROM Weave_Template_CTA__c WHERE Id = :saved.id];
+        System.assertEquals(0, remaining.size(), 'CTA should be deleted.');
+    }
+
+    @IsTest
+    static void getCTAs_returnsRecords() {
+        Weave_Template_Config__c tmpl = createTemplate('Account');
+        User u = WeaveTestHelper.getTestUser();
+
+        WeaveBuilderDTOs.WeaveCtaDTO dto = new WeaveBuilderDTOs.WeaveCtaDTO();
+        dto.apiName = 'ListBtn';
+        dto.label = 'List Me';
+        dto.url = '#';
+        System.runAs(u) {
+            WeaveTemplateBuilderService.saveCTA(tmpl.Id, dto);
+        }
+
+        Test.startTest();
+        List<WeaveBuilderDTOs.WeaveCtaDTO> results;
+        System.runAs(u) {
+            results = WeaveTemplateBuilderService.getCTAs(tmpl.Id);
+        }
+        Test.stopTest();
+
+        System.assertEquals(1, results.size());
+        System.assertEquals('ListBtn', results[0].apiName);
+    }
+
+    // ── Conditional CRUD ──────────────────────────────────────────────────────
+
+    @IsTest
+    static void saveConditional_createAndUpdate() {
+        Weave_Template_Config__c tmpl = createTemplate('Account');
+        User u = WeaveTestHelper.getTestUser();
+
+        WeaveBuilderDTOs.WeaveConditionalDTO dto = new WeaveBuilderDTOs.WeaveConditionalDTO();
+        dto.apiName = 'TestCond';
+        dto.conditionType = 'Truthy';
+        dto.fieldPath = 'Website';
+        dto.trueContent = '<p>Has website</p>';
+        dto.falseContent = '<p>No website</p>';
+
+        Test.startTest();
+        WeaveBuilderDTOs.WeaveConditionalDTO saved;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveConditional(tmpl.Id, dto);
+        }
+        Test.stopTest();
+
+        System.assertNotEquals(null, saved.id, 'Conditional should be persisted.');
+        System.assertEquals('TestCond', saved.apiName);
+        System.assertEquals('Truthy', saved.conditionType);
+
+        // Update
+        saved.conditionType = 'Falsy';
+        WeaveBuilderDTOs.WeaveConditionalDTO updated;
+        System.runAs(u) {
+            updated = WeaveTemplateBuilderService.saveConditional(tmpl.Id, saved);
+        }
+        System.assertEquals('Falsy', updated.conditionType);
+    }
+
+    @IsTest
+    static void deleteConditional_removesRecord() {
+        Weave_Template_Config__c tmpl = createTemplate('Account');
+        User u = WeaveTestHelper.getTestUser();
+
+        WeaveBuilderDTOs.WeaveConditionalDTO dto = new WeaveBuilderDTOs.WeaveConditionalDTO();
+        dto.apiName = 'DelCond';
+        dto.conditionType = 'Expression';
+        dto.fieldPath = 'AnnualRevenue';
+        dto.operator = '>';
+        dto.compareValue = '1000';
+        dto.trueContent = '<p>High revenue</p>';
+
+        WeaveBuilderDTOs.WeaveConditionalDTO saved;
+        System.runAs(u) {
+            saved = WeaveTemplateBuilderService.saveConditional(tmpl.Id, dto);
+        }
+
+        Test.startTest();
+        System.runAs(u) {
+            WeaveTemplateBuilderService.deleteConditional(saved.id);
+        }
+        Test.stopTest();
+
+        List<Weave_Template_Conditional__c> remaining = [SELECT Id FROM Weave_Template_Conditional__c WHERE Id = :saved.id];
+        System.assertEquals(0, remaining.size(), 'Conditional should be deleted.');
+    }
+
+    @IsTest
+    static void getConditionals_returnsRecords() {
+        Weave_Template_Config__c tmpl = createTemplate('Account');
+        User u = WeaveTestHelper.getTestUser();
+
+        WeaveBuilderDTOs.WeaveConditionalDTO dto = new WeaveBuilderDTOs.WeaveConditionalDTO();
+        dto.apiName = 'ListCond';
+        dto.conditionType = 'Truthy';
+        dto.fieldPath = 'Name';
+        dto.trueContent = 'Yes';
+        System.runAs(u) {
+            WeaveTemplateBuilderService.saveConditional(tmpl.Id, dto);
+        }
+
+        Test.startTest();
+        List<WeaveBuilderDTOs.WeaveConditionalDTO> results;
+        System.runAs(u) {
+            results = WeaveTemplateBuilderService.getConditionals(tmpl.Id);
+        }
+        Test.stopTest();
+
+        System.assertEquals(1, results.size());
+        System.assertEquals('ListCond', results[0].apiName);
+    }
 }

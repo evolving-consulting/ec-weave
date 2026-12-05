@@ -244,6 +244,7 @@
           <div class="editor-tabs">
             <button class={tabClass_settings} data-tab="settings" onclick={handleTabClick}>Settings</button>
             <button class={tabClass_queries} data-tab="queries" onclick={handleTabClick}>Queries</button>
+            <button class={tabClass_rules} data-tab="rules" onclick={handleTabClick}>Rules</button>
             <button class={tabClass_files} data-tab="files" onclick={handleTabClick}>Files</button>
             <template if:false={isEmailTemplate}>
               <button class={tabClass_signer} data-tab="signer" onclick={handleTabClick}>Signer</button>
@@ -252,8 +253,6 @@
             <button class={tabClass_body} data-tab="body" onclick={handleTabClick}>Body Builder</button>
             <button class={tabClass_recipients} data-tab="recipients" onclick={handleTabClick}>Recipients</button>
             <button class={tabClass_actions} data-tab="actions" onclick={handleTabClick}>Actions</button>
-            <button class={tabClass_brandRules} data-tab="brandRules" onclick={handleTabClick}>Brand Rules</button>
-            <button class={tabClass_sections} data-tab="sections" onclick={handleTabClick}>Sections</button>
             <button class={tabClass_preview} data-tab="preview" onclick={handleTabClick}>Preview</button>
           </div>
 
@@ -558,10 +557,79 @@
                         <code class="item-card__soql">{q.soqlQuery}</code>
                       </div>
                       <div class="item-card__actions">
+                        <button class="action-link" data-key={q.localKey} onclick={handleToggleQueryConfig}>Configure</button>
+                        <button class="action-link" data-key={q.localKey} onclick={handleCloneQueryLocal}>Clone</button>
                         <button class="action-link edit-link" data-key={q.localKey} onclick={handleEditQuery}>Edit</button>
                         <button class="action-link delete-link" data-key={q.localKey} onclick={handleDeleteQuery}>Delete</button>
                       </div>
                     </div>
+                    <!-- Expandable column/grouping config -->
+                    <template if:true={q.isExpanded}>
+                      <div class="query-config-panel">
+                        <div class="query-config-section">
+                          <p class="query-config-heading">Column Configuration</p>
+                          <template if:true={q.hasColumns}>
+                            <div class="col-config-list">
+                              <div class="col-config-header">
+                                <span class="col-config-cell col-config-cell_field">Field</span>
+                                <span class="col-config-cell col-config-cell_header">Display Label</span>
+                                <span class="col-config-cell col-config-cell_agg">Aggregation</span>
+                                <span class="col-config-cell col-config-cell_toggle">$</span>
+                                <span class="col-config-cell col-config-cell_toggle">Visible</span>
+                              </div>
+                              <template for:each={q.parsedColumns} for:item="col">
+                                <div key={col.field} class="col-config-row">
+                                  <span class="col-config-cell col-config-cell_field">
+                                    <code>{col.field}</code>
+                                    <template if:true={col.isCurrency}>
+                                      <span class="col-type-badge">Currency</span>
+                                    </template>
+                                  </span>
+                                  <span class="col-config-cell col-config-cell_header">
+                                    <lightning-input variant="label-hidden" value={col.header} data-querykey={q.localKey} data-colidx={col.index} data-field="header" onchange={handleColumnConfigChange}></lightning-input>
+                                  </span>
+                                  <span class="col-config-cell col-config-cell_agg">
+                                    <lightning-combobox variant="label-hidden" value={col.agg} options={columnAggOptions} data-querykey={q.localKey} data-colidx={col.index} data-field="agg" onchange={handleColumnConfigChange}></lightning-combobox>
+                                  </span>
+                                  <span class="col-config-cell col-config-cell_toggle">
+                                    <template if:true={col.isCurrency}>
+                                      <lightning-input type="toggle" variant="label-hidden" checked={col.showCurrency} data-querykey={q.localKey} data-colidx={col.index} data-field="showCurrency" onchange={handleColumnConfigChange} message-toggle-active="" message-toggle-inactive=""></lightning-input>
+                                    </template>
+                                  </span>
+                                  <span class="col-config-cell col-config-cell_toggle">
+                                    <lightning-input type="toggle" variant="label-hidden" checked={col.visible} data-querykey={q.localKey} data-colidx={col.index} data-field="visible" onchange={handleColumnConfigChange} message-toggle-active="" message-toggle-inactive=""></lightning-input>
+                                  </span>
+                                </div>
+                              </template>
+                            </div>
+                          </template>
+                          <template if:false={q.hasColumns}>
+                            <p class="field-hint">Save the query with a SOQL SELECT to auto-populate columns.</p>
+                          </template>
+                        </div>
+
+                        <div class="query-config-section">
+                          <div class="query-config-heading-row">
+                            <p class="query-config-heading">Grouping</p>
+                            <button class="btn-link" data-querykey={q.localKey} onclick={handleAddGroupLevel}>+ Add Group Level</button>
+                          </div>
+                          <template if:true={q.hasGroups}>
+                            <template for:each={q.parsedGroups} for:item="grp">
+                              <div key={grp.level} class="group-config-row">
+                                <span class="group-level-badge">L{grp.level}</span>
+                                <lightning-combobox variant="label-hidden" value={grp.field} options={queryFieldOptionsForGroup} data-querykey={q.localKey} data-groupidx={grp.index} data-field="field" onchange={handleGroupConfigChange} placeholder="Group by field…"></lightning-combobox>
+                                <lightning-input type="checkbox" label="Show heading" checked={grp.showName} data-querykey={q.localKey} data-groupidx={grp.index} data-field="showName" onchange={handleGroupConfigChange}></lightning-input>
+                                <lightning-input type="checkbox" label="Subtotal" checked={grp.subtotal} data-querykey={q.localKey} data-groupidx={grp.index} data-field="subtotal" onchange={handleGroupConfigChange}></lightning-input>
+                                <button class="action-link delete-link" data-querykey={q.localKey} data-groupidx={grp.index} onclick={handleRemoveGroupLevel}>Remove</button>
+                              </div>
+                            </template>
+                          </template>
+                          <template if:false={q.hasGroups}>
+                            <p class="field-hint">No grouping. Click "+ Add Group Level" to group rows by a field.</p>
+                          </template>
+                        </div>
+                      </div>
+                    </template>
                   </template>
                 </div>
               </template>
@@ -588,6 +656,8 @@
                 pdf-page-height-in={draftTemplate.pdfPageHeightIn}
                 canvas-orientation={draftTemplate.canvasOrientation}
                 oncomponentschanged={handleCanvasComponentsChanged}
+                template-ctas={ctas}
+                template-conditionals={conditionals}
                 oncomponentedit={handleEditComponent}
                 oncomponentdelete={handleDeleteComponent}
                 oneditbrand={handleEditBrandFromCanvas}
@@ -666,73 +736,227 @@
             </div>
           </template>
 
-          <!-- Brand Rules -->
-          <template if:true={isTab_brandRules}>
+          <!-- Rules (CTA Buttons / Conditionals / Brand Rules) -->
+          <template if:true={isTab_rules}>
             <div class="tab-panel">
-              <div class="tab-panel-header">
-                <h3 class="tab-section-title">Brand Rules</h3>
-                <button class="btn-add-item" onclick={handleAddBrandRule}>+ Add Brand Rule</button>
+              <div class="rules-sub-tabs">
+                <button class={rulesSubClass_ctas} data-sub="ctas" onclick={handleRulesSubClick}>CTA Buttons</button>
+                <button class={rulesSubClass_conditionals} data-sub="conditionals" onclick={handleRulesSubClick}>Conditionals</button>
+                <button class={rulesSubClass_brandRules} data-sub="brandRules" onclick={handleRulesSubClick}>Brand Rules</button>
               </div>
-              <p class="tab-panel-desc">Conditionally pick this template's brand based on a field on the record being rendered. Rules are evaluated in order; the first match wins. With no match, or no rules, the Default Brand set in Settings is used.</p>
-              <template if:true={hasBrandRules}>
-                <div class="item-list">
-                  <template for:each={draftTemplate.brandRules} for:item="r">
-                    <div key={r.localKey} class="item-card">
-                      <span class="item-card__badge">{r.displayOrder}</span>
-                      <span class="item-card__name">{r.brandName}</span>
-                      <span class="item-card__meta">{r.condition}</span>
-                      <div class="item-card__actions">
-                        <button class="action-link edit-link" data-key={r.localKey} onclick={handleEditBrandRule}>Edit</button>
-                        <button class="action-link delete-link" data-key={r.localKey} onclick={handleDeleteBrandRule}>Delete</button>
-                      </div>
-                    </div>
+
+              <!-- ── CTA Buttons sub-section ───────────────────────────── -->
+              <template if:true={isRulesSubCtas}>
+                <div class="tab-panel-header">
+                  <h3 class="tab-section-title">CTA Buttons</h3>
+                  <template if:true={templateHasId}>
+                    <button class="btn-add-item" onclick={handleAddCta}>+ Add CTA</button>
                   </template>
                 </div>
-              </template>
-              <template if:false={hasBrandRules}>
-                <p class="tab-empty">No brand rules configured. This template always uses the Default Brand.</p>
-              </template>
-            </div>
-          </template>
+                <p class="tab-panel-desc">Define reusable call-to-action buttons. Insert them into the Body Builder with <code>&#123;&#123;CTA.ApiName&#125;&#125;</code>.</p>
 
-          <!-- Sections: read-only summary of dynamic content in this template -->
-          <template if:true={isTab_sections}>
-            <div class="tab-panel">
-              <div class="tab-panel-header">
-                <h3 class="tab-section-title">Sections</h3>
-              </div>
-              <p class="tab-panel-desc">Every query-linked component in this template, across Header/Body/Footer — so you can see what this template's dynamic content is without opening the canvas. A query already in this template can be reused from any region when adding a new Related Table component.</p>
-              <template if:true={isLoadingSections}>
-                <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
-              </template>
-              <template if:true={hasSectionsSummary}>
-                <table class="slds-table slds-table_cell-buffer slds-table_bordered">
-                  <thead>
-                    <tr class="slds-line-height_reset">
-                      <th scope="col"><span class="slds-truncate">COMPONENT</span></th>
-                      <th scope="col"><span class="slds-truncate">TYPE</span></th>
-                      <th scope="col"><span class="slds-truncate">REGION</span></th>
-                      <th scope="col"><span class="slds-truncate">LINKED QUERY</span></th>
-                      <th scope="col"><span class="slds-truncate">GROUPING</span></th>
-                      <th scope="col"><span class="slds-truncate">AGGREGATES</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <template for:each={sectionsSummary} for:item="s">
-                      <tr key={s.componentId} class="slds-hint-parent">
-                        <td>{s.componentName}</td>
-                        <td>{s.componentType}</td>
-                        <td>{s.region}</td>
-                        <td>{s.linkedQueryApiName}</td>
-                        <td>{s.groupingLabel}</td>
-                        <td>{s.aggregatesLabel}</td>
-                      </tr>
+                <template if:true={isLoadingCtas}>
+                  <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+                </template>
+
+                <!-- CTA edit panel -->
+                <template if:true={isEditingCta}>
+                  <div class="edit-panel">
+                    <div class="edit-panel-header">
+                      <p class="edit-panel-title">CTA Button</p>
+                      <button class="edit-panel-close" onclick={handleCancelCta}>&#x2715;</button>
+                    </div>
+                    <div class="form-row-2">
+                      <lightning-input label="API Name *" value={editingCta.apiName} data-field="apiName" onchange={handleCtaFieldChange} placeholder="e.g. ViewInvoice" maxlength="80"></lightning-input>
+                      <lightning-input label="Label *" value={editingCta.label} data-field="label" onchange={handleCtaFieldChange} placeholder="e.g. View Invoice"></lightning-input>
+                    </div>
+                    <div class="form-row">
+                      <lightning-textarea label="URL" value={editingCta.url} data-field="url" onchange={handleCtaFieldChange} placeholder="https://example.com/{{Parent.Id}}" max-length="32768"></lightning-textarea>
+                      <p class="field-hint">Supports merge tags like &#123;&#123;Parent.Id&#125;&#125;.</p>
+                    </div>
+                    <div class="form-row-2">
+                      <lightning-input label="Background Color" value={editingCta.backgroundColor} data-field="backgroundColor" onchange={handleCtaFieldChange} placeholder="#1f5f5b" maxlength="10"></lightning-input>
+                      <lightning-input label="Text Color" value={editingCta.textColor} data-field="textColor" onchange={handleCtaFieldChange} placeholder="#ffffff" maxlength="10"></lightning-input>
+                    </div>
+                    <div class="form-row-2">
+                      <lightning-input type="number" label="Border Radius (px)" value={editingCta.borderRadius} data-field="borderRadius" onchange={handleCtaFieldChange} min="0" max="999"></lightning-input>
+                      <lightning-input type="number" label="Font Size (px)" value={editingCta.fontSize} data-field="fontSize" onchange={handleCtaFieldChange} min="8" max="72"></lightning-input>
+                    </div>
+                    <div class="form-row">
+                      <lightning-combobox label="Alignment" value={editingCta.alignment} options={ctaAlignmentOptions} onchange={handleCtaFieldChange} data-field="alignment"></lightning-combobox>
+                    </div>
+                    <div class="form-row">
+                      <p class="field-hint">Preview:</p>
+                      <div class="cta-preview-wrap">
+                        <span style={ctaPreviewStyle}>{editingCta.label}</span>
+                      </div>
+                    </div>
+                    <div class="form-actions">
+                      <button class="btn-cancel" onclick={handleCancelCta}>Cancel</button>
+                      <button class="btn-primary" onclick={handleSaveCta}>Save CTA</button>
+                    </div>
+                  </div>
+                </template>
+
+                <!-- CTA list -->
+                <template if:true={hasCtas}>
+                  <div class="item-list">
+                    <template for:each={ctas} for:item="cta">
+                      <div key={cta.id} class="item-card">
+                        <span class="cta-color-chip" style={cta.chipStyle}></span>
+                        <div class="item-card__info">
+                          <span class="item-card__name">{cta.label}</span>
+                          <span class="item-card__meta">{cta.apiName}</span>
+                        </div>
+                        <div class="item-card__actions">
+                          <button class="action-link" data-apiname={cta.apiName} onclick={handleCopyCtaTag} title="Copy merge tag">Copy Tag</button>
+                          <button class="action-link edit-link" data-id={cta.id} onclick={handleEditCta}>Edit</button>
+                          <button class="action-link delete-link" data-id={cta.id} onclick={handleDeleteCta}>Delete</button>
+                        </div>
+                      </div>
                     </template>
-                  </tbody>
-                </table>
+                  </div>
+                </template>
+                <template if:false={hasCtas}>
+                  <template if:false={isLoadingCtas}>
+                    <template if:false={isEditingCta}>
+                      <div class="rules-empty">
+                        <svg width="44" height="44" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="14" width="32" height="18" rx="4" stroke="#00CFD8" stroke-width="2"/><rect x="14" y="20" width="16" height="6" rx="3" fill="#00CFD8" fill-opacity=".2" stroke="#00CFD8" stroke-width="1.5"/></svg>
+                        <p class="rules-empty__title">No CTA buttons yet</p>
+                        <p class="rules-empty__body">Create styled call-to-action buttons and insert them into your template body.</p>
+                        <template if:true={templateHasId}>
+                          <button class="btn-primary" onclick={handleAddCta}>Add CTA Button</button>
+                        </template>
+                        <template if:false={templateHasId}>
+                          <p class="rules-empty__body">Save the template first.</p>
+                        </template>
+                      </div>
+                    </template>
+                  </template>
+                </template>
               </template>
-              <template if:false={hasSectionsSummary}>
-                <p class="tab-empty">No dynamic (query-linked) components in this template yet.</p>
+
+              <!-- ── Conditionals sub-section ──────────────────────────── -->
+              <template if:true={isRulesSubConditionals}>
+                <div class="tab-panel-header">
+                  <h3 class="tab-section-title">Conditional Blocks</h3>
+                  <template if:true={templateHasId}>
+                    <button class="btn-add-item" onclick={handleAddConditional}>+ Add Conditional</button>
+                  </template>
+                </div>
+                <p class="tab-panel-desc">Define conditional content blocks. Insert them with <code>&#123;&#123;Conditional.ApiName&#125;&#125;</code>. Each block evaluates a field condition and renders its True or False content.</p>
+
+                <template if:true={isLoadingConditionals}>
+                  <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+                </template>
+
+                <!-- Conditional edit panel -->
+                <template if:true={isEditingConditional}>
+                  <div class="edit-panel">
+                    <div class="edit-panel-header">
+                      <p class="edit-panel-title">Conditional Block</p>
+                      <button class="edit-panel-close" onclick={handleCancelConditional}>&#x2715;</button>
+                    </div>
+                    <div class="form-row-2">
+                      <lightning-input label="API Name *" value={editingConditional.apiName} data-field="apiName" onchange={handleConditionalFieldChange} placeholder="e.g. ShowDiscount" maxlength="80"></lightning-input>
+                      <lightning-combobox label="Condition Type" value={editingConditional.conditionType} options={conditionTypeOptions} data-field="conditionType" onchange={handleConditionalFieldChange}></lightning-combobox>
+                    </div>
+                    <div class="form-row">
+                      <lightning-combobox label="Field *" value={editingConditional.fieldPath} options={conditionalFieldOptions} data-field="fieldPath" onchange={handleConditionalFieldChange} placeholder="Select a field…"></lightning-combobox>
+                      <p class="field-hint">Parent record fields and all query fields are available.</p>
+                    </div>
+                    <template if:true={editingConditionalIsExpression}>
+                      <div class="form-row-2">
+                        <lightning-combobox label="Operator" value={editingConditional.operator} options={conditionalOperatorOptions} data-field="operator" onchange={handleConditionalFieldChange}></lightning-combobox>
+                        <lightning-input label="Compare Value" value={editingConditional.compareValue} data-field="compareValue" onchange={handleConditionalFieldChange} placeholder="e.g. 0"></lightning-input>
+                      </div>
+                    </template>
+                    <div class="form-row">
+                      <label class="cond-content-label">True Content (shown when condition is true)</label>
+                      <c-weave-rich-text-editor value={editingConditional.trueContent} onchange={handleConditionalTrueContentChange} placeholder="Content when condition is met…"></c-weave-rich-text-editor>
+                    </div>
+                    <div class="form-row">
+                      <button class="btn-link" onclick={handleToggleConditionalElse}>
+                        <template if:true={showConditionalElse}>Hide Else Content</template>
+                        <template if:false={showConditionalElse}>+ Add Else Content</template>
+                      </button>
+                    </div>
+                    <template if:true={showConditionalElse}>
+                      <div class="form-row">
+                        <label class="cond-content-label">False Content (shown when condition is false)</label>
+                        <c-weave-rich-text-editor value={editingConditional.falseContent} onchange={handleConditionalFalseContentChange} placeholder="Content when condition is not met…"></c-weave-rich-text-editor>
+                      </div>
+                    </template>
+                    <div class="form-actions">
+                      <button class="btn-cancel" onclick={handleCancelConditional}>Cancel</button>
+                      <button class="btn-primary" onclick={handleSaveConditional}>Save Conditional</button>
+                    </div>
+                  </div>
+                </template>
+
+                <!-- Conditional list -->
+                <template if:true={hasConditionals}>
+                  <div class="item-list">
+                    <template for:each={conditionals} for:item="cond">
+                      <div key={cond.id} class="item-card">
+                        <span class="cond-type-badge">{cond.conditionType}</span>
+                        <div class="item-card__info">
+                          <span class="item-card__name">{cond.apiName}</span>
+                          <span class="item-card__meta">{cond.fieldPath}</span>
+                        </div>
+                        <div class="item-card__actions">
+                          <button class="action-link" data-apiname={cond.apiName} onclick={handleCopyConditionalTag} title="Copy merge tag">Copy Tag</button>
+                          <button class="action-link edit-link" data-id={cond.id} onclick={handleEditConditional}>Edit</button>
+                          <button class="action-link delete-link" data-id={cond.id} onclick={handleDeleteConditional}>Delete</button>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+                <template if:false={hasConditionals}>
+                  <template if:false={isLoadingConditionals}>
+                    <template if:false={isEditingConditional}>
+                      <div class="rules-empty">
+                        <svg width="44" height="44" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M22 8L36 22L22 36L8 22L22 8Z" stroke="#00CFD8" stroke-width="2" fill="#00CFD8" fill-opacity=".1"/><path d="M22 16V28M16 22H28" stroke="#00CFD8" stroke-width="1.5"/></svg>
+                        <p class="rules-empty__title">No conditional blocks yet</p>
+                        <p class="rules-empty__body">Create conditions that show or hide content based on record field values.</p>
+                        <template if:true={templateHasId}>
+                          <button class="btn-primary" onclick={handleAddConditional}>Add Conditional</button>
+                        </template>
+                        <template if:false={templateHasId}>
+                          <p class="rules-empty__body">Save the template first.</p>
+                        </template>
+                      </div>
+                    </template>
+                  </template>
+                </template>
+              </template>
+
+              <!-- ── Brand Rules sub-section ───────────────────────────── -->
+              <template if:true={isRulesSubBrandRules}>
+                <div class="tab-panel-header">
+                  <h3 class="tab-section-title">Brand Rules</h3>
+                  <button class="btn-add-item" onclick={handleAddBrandRule}>+ Add Brand Rule</button>
+                </div>
+                <p class="tab-panel-desc">Conditionally pick this template's brand based on a field on the record being rendered. Rules are evaluated in order; the first match wins. With no match, or no rules, the Default Brand set in Settings is used.</p>
+                <template if:true={hasBrandRules}>
+                  <div class="item-list">
+                    <template for:each={draftTemplate.brandRules} for:item="r">
+                      <div key={r.localKey} class="item-card">
+                        <span class="item-card__badge">{r.displayOrder}</span>
+                        <span class="item-card__name">{r.brandName}</span>
+                        <span class="item-card__meta">{r.condition}</span>
+                        <div class="item-card__actions">
+                          <button class="action-link edit-link" data-key={r.localKey} onclick={handleEditBrandRule}>Edit</button>
+                          <button class="action-link delete-link" data-key={r.localKey} onclick={handleDeleteBrandRule}>Delete</button>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+                <template if:false={hasBrandRules}>
+                  <p class="tab-empty">No brand rules configured. This template always uses the Default Brand.</p>
+                </template>
               </template>
             </div>
           </template>

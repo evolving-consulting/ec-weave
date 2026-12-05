@@ -15,6 +15,11 @@ public with sharing class WeaveEmailTemplateRenderer {
         Transaction-scoped; set per render call (like activeBrand). */
     private static Boolean showCurrencySymbol = true;
 
+    /** CTA button records for the template being rendered. Transaction-scoped. */
+    private static Map<String, Weave_Template_CTA__c> activeCtas;
+    /** Conditional block records for the template being rendered. Transaction-scoped. */
+    private static Map<String, Weave_Template_Conditional__c> activeConditionals;
+
     /** Aggregate values for {{Agg.Query.FN.Field}} tags in the component being rendered,
         keyed by aggKey(). Reset per component by beginAggScope(). */
     private static Map<String, Object> aggValues = new Map<String, Object>();
@@ -43,6 +48,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         SObject parentRecord = loadParentRecord(template, components, recordId);
 
         showCurrencySymbol = template.Show_Currency_Symbol__c != false;
+        loadCtasAndConditionals(templateId);
         GenericMergeFieldResolver.MergeContext context = buildContext(parentRecord, template.Parent_Object_API_Name__c);
         context.renderHtmlFormattedFields = true;
 
@@ -199,6 +205,9 @@ public with sharing class WeaveEmailTemplateRenderer {
         html = processAggTags(html);
         // {{Images.apiName}} tags expand to a record-image figure grid (raw HTML, before merge resolution)
         html = processImageSections(html);
+        // {{CTA.ApiName}} / {{Conditional.ApiName}} expand to their stored HTML before merge resolution
+        html = resolveCtaTags(html);
+        html = resolveConditionalTags(html, context);
         // {{Brand.*}} tags are valid in component HTML, not only in the brand header/footer
         if (activeBrand != null && html.contains('{{Brand.')) html = resolveBrandMergeTags(html, activeBrand);
         html = GenericMergeFieldResolver.resolveConditionals(html, context);
@@ -394,6 +403,46 @@ public with sharing class WeaveEmailTemplateRenderer {
             }
         } catch (Exception e) {
             // Weave_Template_Brand_Rule__c not yet deployed to this org.
+        }
+        // CTA URLs may contain merge tags (e.g. {{Parent.Website}}) stored on the CTA record
+        try {
+            for (Weave_Template_CTA__c cta : [
+                SELECT URL__c FROM Weave_Template_CTA__c
+                WHERE Weave_Template_Config__c = :template.Id
+                WITH USER_MODE
+            ]) {
+                if (String.isNotBlank(cta.URL__c)) {
+                    for (String path : GenericMergeFieldResolver.extractPlaceholders(cta.URL__c)) {
+                        if (path.startsWith('Parent.')) paths.add(path.substringAfter('Parent.'));
+                        else if (!path.contains('.') && GenericDynamicQueryService.isValidFieldPath(parentObjApi, path))
+                            paths.add(path);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // Weave_Template_CTA__c not yet deployed to this org.
+        }
+        // Conditional records can reference parent fields that appear nowhere else in the template
+        try {
+            for (Weave_Template_Conditional__c cond : [
+                SELECT Field_Path__c, True_Content__c, False_Content__c FROM Weave_Template_Conditional__c
+                WHERE Weave_Template_Config__c = :template.Id
+                WITH USER_MODE
+            ]) {
+                addConditionPath(paths, parentObjApi, cond.Field_Path__c);
+                // True/false content may also contain merge tags
+                for (String content : new String[]{ cond.True_Content__c, cond.False_Content__c }) {
+                    if (String.isNotBlank(content)) {
+                        for (String path : GenericMergeFieldResolver.extractPlaceholders(content)) {
+                            if (path.startsWith('Parent.')) paths.add(path.substringAfter('Parent.'));
+                            else if (!path.contains('.') && GenericDynamicQueryService.isValidFieldPath(parentObjApi, path))
+                                paths.add(path);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // Weave_Template_Conditional__c not yet deployed to this org.
         }
         return paths;
     }
@@ -1663,6 +1712,7 @@ public with sharing class WeaveEmailTemplateRenderer {
 
         SObject parentRecord = loadParentRecord(template, components, recordId);
         showCurrencySymbol = template.Show_Currency_Symbol__c != false;
+        loadCtasAndConditionals(templateId);
         GenericMergeFieldResolver.MergeContext context = buildContext(parentRecord, template.Parent_Object_API_Name__c);
         context.renderHtmlFormattedFields = true;
 
@@ -1793,6 +1843,104 @@ public with sharing class WeaveEmailTemplateRenderer {
     }
 
     private static String escHtml(String s) { return s != null ? s.escapeHtml4() : ''; }
+
+    // ── CTA & Conditional resolution ─────────────────────────────────────────
+
+    private static void loadCtasAndConditionals(Id templateId) {
+        activeCtas = new Map<String, Weave_Template_CTA__c>();
+        activeConditionals = new Map<String, Weave_Template_Conditional__c>();
+        for (Weave_Template_CTA__c cta : [
+            SELECT Id, API_Name__c, Label__c, URL__c, Background_Color__c, Text_Color__c,
+                Border_Radius__c, Alignment__c, Font_Size__c
+            FROM Weave_Template_CTA__c
+            WHERE Weave_Template_Config__c = :templateId
+            WITH USER_MODE
+        ]) {
+            activeCtas.put(cta.API_Name__c.toLowerCase(), cta);
+        }
+        for (Weave_Template_Conditional__c cond : [
+            SELECT Id, API_Name__c, Condition_Type__c, Field_Path__c, Operator__c,
+                Compare_Value__c, True_Content__c, False_Content__c
+            FROM Weave_Template_Conditional__c
+            WHERE Weave_Template_Config__c = :templateId
+            WITH USER_MODE
+        ]) {
+            activeConditionals.put(cond.API_Name__c.toLowerCase(), cond);
+        }
+    }
+
+    private static final Pattern CTA_TAG_PATTERN = Pattern.compile('\\{\\{CTA\\.([A-Za-z_][A-Za-z0-9_]*)\\}\\}');
+
+    private static String resolveCtaTags(String html) {
+        if (String.isBlank(html) || activeCtas == null || activeCtas.isEmpty() || !html.contains('{{CTA.')) return html;
+        Matcher m = CTA_TAG_PATTERN.matcher(html);
+        while (m.find()) {
+            String apiName = m.group(1);
+            Weave_Template_CTA__c cta = activeCtas.get(apiName.toLowerCase());
+            if (cta != null) {
+                html = html.replace(m.group(0), buildCtaHtml(cta));
+            }
+        }
+        return html;
+    }
+
+    private static String buildCtaHtml(Weave_Template_CTA__c cta) {
+        String bgColor = String.isNotBlank(cta.Background_Color__c) ? cta.Background_Color__c : '#1f5f5b';
+        String textColor = String.isNotBlank(cta.Text_Color__c) ? cta.Text_Color__c : '#ffffff';
+        Integer borderRadius = cta.Border_Radius__c != null ? cta.Border_Radius__c.intValue() : 6;
+        Integer fontSize = cta.Font_Size__c != null ? cta.Font_Size__c.intValue() : 14;
+        String align = String.isNotBlank(cta.Alignment__c) ? cta.Alignment__c.toLowerCase() : 'center';
+        String label = String.isNotBlank(cta.Label__c) ? cta.Label__c.escapeHtml4() : '';
+        String url = String.isNotBlank(cta.URL__c) ? cta.URL__c : '#';
+
+        return '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 '
+            + (align == 'center' ? 'auto' : (align == 'right' ? '0 0 auto' : 'auto 0 0'))
+            + ';" align="' + align + '"><tr><td style="background-color:' + bgColor
+            + ';border-radius:' + borderRadius + 'px;padding:10px 24px;text-align:center;">'
+            + '<a href="' + url + '" target="_blank" style="color:' + textColor
+            + ';font-size:' + fontSize + 'px;font-weight:600;text-decoration:none;display:inline-block;">'
+            + label + '</a></td></tr></table>';
+    }
+
+    private static final Pattern COND_TAG_PATTERN = Pattern.compile('\\{\\{Conditional\\.([A-Za-z_][A-Za-z0-9_]*)\\}\\}');
+
+    private static String resolveConditionalTags(String html, GenericMergeFieldResolver.MergeContext context) {
+        if (String.isBlank(html) || activeConditionals == null || activeConditionals.isEmpty() || !html.contains('{{Conditional.')) return html;
+        Matcher m = COND_TAG_PATTERN.matcher(html);
+        while (m.find()) {
+            String apiName = m.group(1);
+            Weave_Template_Conditional__c cond = activeConditionals.get(apiName.toLowerCase());
+            if (cond != null) {
+                Boolean result = evaluateConditionalRecord(cond, context);
+                String content = result
+                    ? (String.isNotBlank(cond.True_Content__c) ? cond.True_Content__c : '')
+                    : (String.isNotBlank(cond.False_Content__c) ? cond.False_Content__c : '');
+                html = html.replace(m.group(0), content);
+            }
+        }
+        return html;
+    }
+
+    private static Boolean evaluateConditionalRecord(Weave_Template_Conditional__c cond, GenericMergeFieldResolver.MergeContext context) {
+        if (String.isBlank(cond.Condition_Type__c) || String.isBlank(cond.Field_Path__c)) return false;
+        String condType = cond.Condition_Type__c;
+        if (condType == 'Truthy') {
+            Object val = GenericMergeFieldResolver.resolveValue(cond.Field_Path__c, context);
+            return val != null && String.isNotBlank(String.valueOf(val));
+        }
+        if (condType == 'Falsy') {
+            Object val = GenericMergeFieldResolver.resolveValue(cond.Field_Path__c, context);
+            return val == null || String.isBlank(String.valueOf(val));
+        }
+        // Expression: build "Field Operator Value" and delegate
+        String expr = cond.Field_Path__c;
+        if (String.isNotBlank(cond.Operator__c) && cond.Compare_Value__c != null) {
+            String cv = cond.Compare_Value__c;
+            Boolean isNumeric = cv.isNumeric() || (cv.contains('.') && cv.replaceAll('[0-9.]', '').length() == 0);
+            expr += ' ' + cond.Operator__c + ' ' + (isNumeric ? cv : '\'' + cv + '\'');
+        }
+        return GenericMergeFieldResolver.evaluateCondition(expr, context);
+    }
 
     // ── Rendered Email DTO ────────────────────────────────────────────────────
 
