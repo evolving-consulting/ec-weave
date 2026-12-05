@@ -1052,6 +1052,7 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       }
       return {
         ...q,
+        configKey: q.localKey + '_config',
         isChild: !!parentName,
         parentQueryName: parentName || '',
         cardClass: parentName ? 'item-card item-card--child' : 'item-card',

@@ -565,7 +565,7 @@
                     </div>
                     <!-- Expandable column/grouping config -->
                     <template if:true={q.isExpanded}>
-                      <div class="query-config-panel">
+                      <div key={q.configKey} class="query-config-panel">
                         <div class="query-config-section">
                           <p class="query-config-heading">Column Configuration</p>
                           <template if:true={q.hasColumns}>
