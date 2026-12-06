@@ -576,7 +576,6 @@
                                     <code>{col.field}</code>
                                     <template if:true={col.isCurrency}>
                                       <span class="col-type-badge">Currency</span>
-                                      <lightning-input class="currency-toggle" type="toggle" variant="label-hidden" checked={col.showCurrency} data-querykey={q.localKey} data-colidx={col.index} data-field="showCurrency" onchange={handleColumnConfigChange} message-toggle-active="$" message-toggle-inactive="$"></lightning-input>
                                     </template>
                                   </span>
                                   <span class="col-config-cell col-config-cell_header">
@@ -637,6 +636,16 @@
             <div class="tab-panel">
               <div class="tab-panel-header">
                 <h3 class="tab-section-title">Body Builder</h3>
+                <lightning-input
+                  type="toggle"
+                  label="Show Currency Symbol ($)"
+                  checked={draftTemplate.showCurrencySymbol}
+                  data-field="showCurrencySymbol"
+                  onchange={handleCheckboxChange}
+                  class="body-builder-toggle"
+                  message-toggle-active=""
+                  message-toggle-inactive=""
+                ></lightning-input>
               </div>
               <c-weave-canvas-designer
                 draft-template={draftTemplate}

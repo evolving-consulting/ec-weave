@@ -2260,7 +2260,7 @@
 .col-config-cell { min-width: 0; }
 .col-config-cell_field { font-size: 13px; display: flex; align-items: center; gap: 6px; }
 .col-config-cell_field code { font-size: 12px; color: var(--weave-ink); }
-.col-config-cell_field .currency-toggle { flex: 0 0 auto; }
+.body-builder-toggle { flex: 0 0 auto; }
 .col-config-cell_toggle { text-align: center; }
 .col-config-cell_order { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .btn-icon_sm {
