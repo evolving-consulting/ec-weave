@@ -181,6 +181,7 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @api templateImageSources = [];
     @api templateAttachments = [];
     @api templateAssets = [];
+    @api templateBrandRules = [];
 
     _draftTemplate = {};
 
@@ -606,6 +607,28 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get aiCtaCount() { return (this.templateCtas || []).length; }
 
     get aiConditionalCount() { return (this.templateConditionals || []).length; }
+    get aiConditionalSummaries() {
+        return (this.templateConditionals || []).map(c => {
+            let summary = c.apiName || '?';
+            if (c.conditionType === 'Truthy' || c.conditionType === 'truthy') {
+                summary += ` — shows when ${c.fieldPath || 'field'} has a value`;
+            } else if (c.conditionType === 'Falsy' || c.conditionType === 'falsy') {
+                summary += ` — shows when ${c.fieldPath || 'field'} is blank`;
+            } else {
+                summary += ` — ${c.fieldPath || 'field'} ${c.operator || '=='} '${c.compareValue || ''}'`;
+            }
+            return { key: c.apiName || c.id, summary };
+        });
+    }
+
+    get hasBrandRules() { return (this.templateBrandRules || []).length > 0; }
+    get aiBrandRuleCount() { return (this.templateBrandRules || []).length; }
+    get aiBrandRuleSummaries() {
+        return (this.templateBrandRules || []).map((r, i) => ({
+            key: r.localKey || `br-${i}`,
+            summary: `${r.brandName || 'Brand'} — ${r.condition || 'no condition'}`
+        }));
+    }
 
     get signerRolesParsed() {
         try { return JSON.parse(this.templateSignerRoles || '[]'); }
@@ -829,6 +852,17 @@ export default class WeaveCanvasDesigner extends LightningElement {
             }
         }
 
+        // Brand rules
+        let brandRuleSection = '';
+        const brandRules = this.templateBrandRules || [];
+        if (brandRules.length > 0) {
+            brandRuleSection = '\n\nBRAND RULES (the template picks a brand dynamically based on the record — rules are evaluated in order, first match wins):';
+            for (const r of brandRules) {
+                brandRuleSection += `\n  ${r.displayOrder || '-'}. ${r.brandName || 'Brand'} — when ${r.condition || 'always'}`;
+            }
+            brandRuleSection += '\n  The active brand determines the header, footer, colors, and logo injected around the body. Design the body to work with any of the brands above.';
+        }
+
         // Auto-include ALL conditionals
         let condSection = '';
         const conds = this.templateConditionals || [];
@@ -971,7 +1005,7 @@ CONDITIONAL SYNTAX (use to show or hide content based on field values):
 • Rules: Use field paths exactly as listed in AVAILABLE PARENT FIELDS. Conditionals can wrap any HTML. Do NOT nest conditionals inside each other.
 
 AVAILABLE PARENT FIELDS (${objectName}):
-${parentFieldLines}${querySection}${ctaSection}${imageSection}${gallerySection}${globalSection}${brandSection}${condSection}${signerSection}${assetSection}${attachSection}${pdfRules}
+${parentFieldLines}${querySection}${ctaSection}${imageSection}${gallerySection}${globalSection}${brandSection}${brandRuleSection}${condSection}${signerSection}${assetSection}${attachSection}${pdfRules}
 
 Generate the complete HTML template now.`;
     }

@@ -626,8 +626,19 @@
                     <details class="ai-data-section">
                       <summary class="ai-data-summary">Conditionals ({aiConditionalCount})</summary>
                       <div class="ai-data-list">
-                        <template for:each={templateConditionals} for:item="cond">
-                          <p key={cond.apiName} class="ai-data-line">{cond.apiName} — {cond.conditionSummary}</p>
+                        <template for:each={aiConditionalSummaries} for:item="cond">
+                          <p key={cond.key} class="ai-data-line">{cond.summary}</p>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <template if:true={hasBrandRules}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">Brand Rules ({aiBrandRuleCount})</summary>
+                      <div class="ai-data-list">
+                        <template for:each={aiBrandRuleSummaries} for:item="br">
+                          <p key={br.key} class="ai-data-line">{br.summary}</p>
                         </template>
                       </div>
                     </details>
