@@ -1576,7 +1576,11 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     this.errorMessage = null;
     if (this.activeTab === 'files') this.loadTemplateFiles();
     if (this.activeTab === 'schedules') this.loadScheduledSends();
-    if (this.activeTab === 'body') this.loadParentFieldsForMergeTags();
+    if (this.activeTab === 'body') {
+      this.loadParentFieldsForMergeTags();
+      if (!this.ctas.length) this.loadCTAs();
+      if (!this.conditionals.length) this.loadConditionals();
+    }
     if (this.activeTab === 'rules') {
       this.loadCTAs();
       this.loadConditionals();
