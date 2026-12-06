@@ -1054,6 +1054,8 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
         try { groups = q.groupConfig ? JSON.parse(q.groupConfig) : []; } catch { groups = []; }
         groups = groups.map((g, i) => ({ ...g, index: i }));
       }
+      const isParentQuery = q.relationshipType === 'self' || q.queryApiName === 'ParentRecord';
+      const sectionTag = isParentQuery ? '' : '{{Section.' + (q.queryApiName || (q.name || 'Query').replace(/\s+/g, '_')) + '}}';
       return {
         ...q,
         configKey: q.localKey + '_config',
@@ -1064,7 +1066,8 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
         parsedColumns: columns,
         hasColumns: columns.length > 0,
         parsedGroups: groups,
-        hasGroups: groups.length > 0
+        hasGroups: groups.length > 0,
+        sectionTag
       };
     });
   }
@@ -2019,6 +2022,15 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     this.editingQueryKey = this.editingQuery.localKey;
     this.loadRelatedObjectsForQueryEditor(parentObj);
     this.showQueryModal = true;
+  }
+
+  handleCopyQueryTag(event) {
+    const tag = event.currentTarget.dataset.tag;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(tag).then(() => {
+        this.showToast('Copied', tag, 'success');
+      });
+    }
   }
 
   handleEditQuery(event) {

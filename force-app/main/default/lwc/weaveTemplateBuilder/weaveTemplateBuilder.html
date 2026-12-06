@@ -547,6 +547,9 @@
                         <code class="item-card__soql">{q.soqlQuery}</code>
                       </div>
                       <div class="item-card__actions">
+                        <template if:true={q.sectionTag}>
+                          <button class="action-link" data-tag={q.sectionTag} onclick={handleCopyQueryTag} title={q.sectionTag}>Copy Tag</button>
+                        </template>
                         <button class="action-link" data-key={q.localKey} onclick={handleToggleQueryConfig}>Configure</button>
                         <button class="action-link" data-key={q.localKey} onclick={handleCloneQueryLocal}>Clone</button>
                         <button class="action-link edit-link" data-key={q.localKey} onclick={handleEditQuery}>Edit</button>
@@ -564,7 +567,6 @@
                                 <span class="col-config-cell col-config-cell_field">Field</span>
                                 <span class="col-config-cell col-config-cell_header">Display Label</span>
                                 <span class="col-config-cell col-config-cell_agg">Aggregation</span>
-                                <span class="col-config-cell col-config-cell_toggle">$</span>
                                 <span class="col-config-cell col-config-cell_toggle">Visible</span>
                                 <span class="col-config-cell col-config-cell_order">Order</span>
                               </div>
@@ -574,6 +576,7 @@
                                     <code>{col.field}</code>
                                     <template if:true={col.isCurrency}>
                                       <span class="col-type-badge">Currency</span>
+                                      <lightning-input class="currency-toggle" type="toggle" variant="label-hidden" checked={col.showCurrency} data-querykey={q.localKey} data-colidx={col.index} data-field="showCurrency" onchange={handleColumnConfigChange} message-toggle-active="$" message-toggle-inactive="$"></lightning-input>
                                     </template>
                                   </span>
                                   <span class="col-config-cell col-config-cell_header">
@@ -581,11 +584,6 @@
                                   </span>
                                   <span class="col-config-cell col-config-cell_agg">
                                     <lightning-combobox variant="label-hidden" value={col.agg} options={columnAggOptions} data-querykey={q.localKey} data-colidx={col.index} data-field="agg" onchange={handleColumnConfigChange}></lightning-combobox>
-                                  </span>
-                                  <span class="col-config-cell col-config-cell_toggle">
-                                    <template if:true={col.isCurrency}>
-                                      <lightning-input type="toggle" variant="label-hidden" checked={col.showCurrency} data-querykey={q.localKey} data-colidx={col.index} data-field="showCurrency" onchange={handleColumnConfigChange} message-toggle-active="" message-toggle-inactive=""></lightning-input>
-                                    </template>
                                   </span>
                                   <span class="col-config-cell col-config-cell_toggle">
                                     <lightning-input type="toggle" variant="label-hidden" checked={col.visible} data-querykey={q.localKey} data-colidx={col.index} data-field="visible" onchange={handleColumnConfigChange} message-toggle-active="" message-toggle-inactive=""></lightning-input>

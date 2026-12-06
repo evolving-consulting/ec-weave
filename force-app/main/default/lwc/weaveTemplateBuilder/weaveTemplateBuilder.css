@@ -2248,7 +2248,7 @@
 
 .col-config-list { display: flex; flex-direction: column; gap: 0; }
 .col-config-header, .col-config-row {
-    display: grid; grid-template-columns: 1.5fr 1.2fr 1fr 60px 60px 70px;
+    display: grid; grid-template-columns: 1.8fr 1.2fr 1fr 60px 70px;
     gap: 8px; align-items: center; padding: 6px 0;
 }
 .col-config-header {
@@ -2260,6 +2260,7 @@
 .col-config-cell { min-width: 0; }
 .col-config-cell_field { font-size: 13px; display: flex; align-items: center; gap: 6px; }
 .col-config-cell_field code { font-size: 12px; color: var(--weave-ink); }
+.col-config-cell_field .currency-toggle { flex: 0 0 auto; }
 .col-config-cell_toggle { text-align: center; }
 .col-config-cell_order { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .btn-icon_sm {
