@@ -406,6 +406,8 @@ export default class WeaveTemplateBuilder extends LightningElement {
   @track isLoadingCtas = false;
   @track isLoadingConditionals = false;
   @track showConditionalElse = false;
+  @track condMergeTagSearch = '';
+  _activeCondTarget = 'true';
   @track expandedQueryKey = null;
   @track updateableFields = [];
   @track _actionFocusedField = null;
@@ -1187,14 +1189,16 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get conditionalOperatorOptions() { return CONDITIONAL_OPERATOR_OPTIONS; }
   get conditionalFieldOptions() {
     const opts = [];
-    const parentObj = this.draftTemplate.parentObjectApiName || 'Record';
-    (this.parentFieldsForMergeTags || []).forEach(f => {
-      opts.push({ label: parentObj + ': ' + f.label, value: 'Parent.' + f.apiName });
-    });
     (this.draftTemplate.queries || []).forEach(q => {
+      const tagPrefix = (q.relationshipType === 'self' || q.queryApiName === 'ParentRecord')
+        ? 'Parent'
+        : (q.queryApiName || (q.name || 'Query').replace(/\s+/g, '_'));
+      const groupLabel = (q.relationshipType === 'self' || q.queryApiName === 'ParentRecord')
+        ? 'Parent Record'
+        : (q.name || q.queryApiName);
       const fields = this._parseFieldsFromSoql(q.soqlQuery || '');
       fields.forEach(f => {
-        opts.push({ label: (q.name || q.queryApiName) + ': ' + f, value: (q.queryApiName || q.name) + '.' + f });
+        opts.push({ label: groupLabel + ': ' + f, value: tagPrefix + '.' + f });
       });
     });
     return opts;
@@ -1213,42 +1217,38 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
   get componentEditorIsHtml() { return this.componentEditorMode === 'html'; }
   get componentEditorToggleLabel() { return this.componentEditorMode === 'rich' ? '< > HTML' : 'Rich Text'; }
 
-  get mergeTagGroups() {
-    const term = (this.mergeTagSearch || '').toLowerCase();
+  _buildMergeTagGroups(term, { queriesOnly = false } = {}) {
     const groups = [];
 
-    // Global tags — same on every template, no parent record needed.
-    const globalFields = filterGlobalTags(term)
-      .map(g => ({ apiName: g.label, label: g.label, tag: g.tag }));
-    if (globalFields.length > 0) {
-      groups.push({
-        key: 'global',
-        label: 'Global',
-        prefix: '',
-        fields: globalFields,
-        hasFields: true
-      });
+    if (!queriesOnly) {
+      const globalFields = filterGlobalTags(term)
+        .map(g => ({ apiName: g.label, label: g.label, tag: g.tag }));
+      if (globalFields.length > 0) {
+        groups.push({
+          key: 'global',
+          label: 'Global',
+          prefix: '',
+          fields: globalFields,
+          hasFields: true
+        });
+      }
+
+      const parentFields = this.parentFieldsForMergeTags.filter(f =>
+        !term || f.label.toLowerCase().includes(term) || f.apiName.toLowerCase().includes(term)
+      );
+      if (parentFields.length > 0 || !term) {
+        groups.push({
+          key: 'parent',
+          label: 'Parent — ' + (this.draftTemplate.parentObjectApiName || ''),
+          prefix: 'Parent',
+          fields: parentFields,
+          hasFields: parentFields.length > 0
+        });
+      }
     }
 
-    // Parent fields
-    const parentFields = this.parentFieldsForMergeTags.filter(f =>
-      !term || f.label.toLowerCase().includes(term) || f.apiName.toLowerCase().includes(term)
-    );
-    if (parentFields.length > 0 || !term) {
-      groups.push({
-        key: 'parent',
-        label: 'Parent — ' + (this.draftTemplate.parentObjectApiName || ''),
-        prefix: 'Parent',
-        fields: parentFields,
-        hasFields: parentFields.length > 0
-      });
-    }
-
-    // Query fields (for related records — single-record lookups)
     (this.draftTemplate.queries || []).forEach(q => {
       const rawFields = this._parseFieldsFromSoql(q.soqlQuery || '');
-      // Self-relationship (parent record) queries use the 'Parent' prefix so {{Parent.Field}} resolves.
-      // Other query names may contain spaces — use queryApiName (no spaces) as the resolver-safe prefix.
       const tagPrefix = (q.relationshipType === 'self' || q.queryApiName === 'ParentRecord')
         ? 'Parent'
         : (q.queryApiName || (q.name || 'Query').replace(/\s+/g, '_'));
@@ -1266,7 +1266,6 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       }
     });
 
-    // Build tag property on parent group now that prefix is known
     groups.forEach(g => {
       if (!g.fields[0]?.tag) {
         g.fields = g.fields.map(f => ({
@@ -1276,6 +1275,33 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       }
     });
 
+    return groups;
+  }
+
+  get mergeTagGroups() {
+    return this._buildMergeTagGroups((this.mergeTagSearch || '').toLowerCase());
+  }
+
+  get condMergeTagGroups() {
+    const term = (this.condMergeTagSearch || '').toLowerCase();
+    const groups = [];
+
+    const sectionFields = [];
+    (this.draftTemplate.queries || []).forEach(q => {
+      const isParent = q.relationshipType === 'self' || q.queryApiName === 'ParentRecord';
+      if (isParent) return;
+      const apiName = q.queryApiName || (q.name || 'Query').replace(/\s+/g, '_');
+      const label = 'Section: ' + (q.name || apiName);
+      if (!term || label.toLowerCase().includes(term)) {
+        sectionFields.push({ apiName: label, label, tag: '{{Section.' + apiName + '}}' });
+      }
+    });
+    if (sectionFields.length > 0) {
+      groups.push({ key: 'sections', label: 'Sections (full query tables)', prefix: '', fields: sectionFields, hasFields: true });
+    }
+
+    const queryGroups = this._buildMergeTagGroups(term, { queriesOnly: true });
+    groups.push(...queryGroups);
     return groups;
   }
 
@@ -2135,6 +2161,11 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     if (!this.expandedQueryKey) return [];
     const q = this.draftTemplate.queries.find(x => x.localKey === this.expandedQueryKey);
     if (!q) return [];
+    let fields = [];
+    try { fields = q.columnConfig ? JSON.parse(q.columnConfig) : []; } catch { fields = []; }
+    if (fields.length) {
+      return fields.map(c => ({ label: c.header || c.field, value: c.field }));
+    }
     return this._parseFieldsFromSoql(q.soqlQuery || '').map(f => ({ label: f, value: f }));
   }
 
@@ -2595,6 +2626,9 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       trueContent: '', falseContent: ''
     };
     this.showConditionalElse = false;
+    this.condMergeTagSearch = '';
+    this._activeCondTarget = 'true';
+    this.loadParentFieldsForMergeTags();
   }
 
   handleEditConditional(event) {
@@ -2603,6 +2637,9 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
     if (c) {
       this.editingConditional = { ...c };
       this.showConditionalElse = !!c.falseContent;
+      this.condMergeTagSearch = '';
+      this._activeCondTarget = 'true';
+      this.loadParentFieldsForMergeTags();
     }
   }
 
@@ -2622,11 +2659,36 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
 
   handleToggleConditionalElse() { this.showConditionalElse = !this.showConditionalElse; }
 
+  handleConditionalEditorFocus(event) {
+    const target = event.currentTarget.dataset.condTarget;
+    if (target) this._activeCondTarget = target;
+  }
+
+  handleCondMergeTagSearch(event) {
+    this.condMergeTagSearch = event.target.value;
+  }
+
+  handleInsertCondMergeTag(event) {
+    event.stopPropagation();
+    const tag = event.currentTarget.dataset.tag;
+    const selector = `c-weave-rich-text-editor[data-cond-target="${this._activeCondTarget}"]`;
+    const rt = this.template.querySelector(selector);
+    if (rt) {
+      rt.insertTextAtCursor(tag);
+    } else {
+      const prop = this._activeCondTarget === 'false' ? 'falseContent' : 'trueContent';
+      this.editingConditional = {
+        ...this.editingConditional,
+        [prop]: (this.editingConditional[prop] || '') + tag
+      };
+    }
+  }
+
   handleSaveConditional() {
     if (!this.editingConditional.apiName) { this.showToast('Error', 'API Name is required.', 'error'); return; }
     if (!this.editingConditional.fieldPath) { this.showToast('Error', 'Field is required.', 'error'); return; }
     this.isLoadingConditionals = true;
-    saveConditional({ templateId: this.draftTemplate.id, dto: this.editingConditional })
+    saveConditional({ templateId: this.draftTemplate.id, conditionalJson: JSON.stringify(this.editingConditional) })
       .then(() => {
         this.showToast('Success', 'Conditional block saved.', 'success');
         this.editingConditional = null;

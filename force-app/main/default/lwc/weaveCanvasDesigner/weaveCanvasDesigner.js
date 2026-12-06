@@ -4,7 +4,7 @@ import getTemplateFiles from '@salesforce/apex/WeaveTemplateBuilderController.ge
 import createPublicImageLink from '@salesforce/apex/WeaveTemplateBuilderController.createPublicImageLink';
 import getAssets from '@salesforce/apex/WeaveTemplateBuilderController.getAssets';
 import loadBrand from '@salesforce/apex/WeaveTemplateBuilderController.loadBrand';
-import { GLOBAL_TAG_GROUPS, GLOBAL_TAGS, filterGlobalTagGroups } from 'c/weaveGlobalTags';
+import { GLOBAL_TAGS, filterGlobalTagGroups } from 'c/weaveGlobalTags';
 
 const COPY_RESET_MS = 2000;
 
@@ -147,14 +147,6 @@ function wantsSubtotalWithoutTotals(groups, cols) {
         && !(cols || []).some(c => c.agg && c.agg !== 'none');
 }
 
-/** Recomputes the AI config's warning flag after a column or toggle change. */
-function withSubtotalWarning(qc) {
-    return {
-        ...qc,
-        showSubtotalNoTotalsWarning: wantsSubtotalWithoutTotals(qc.groups, qc.columns)
-    };
-}
-
 /** "No grouping" plus every field the query selects, minus fields other levels already use. */
 function buildGroupFieldOptions(cols, groups, levelIndex) {
     const usedElsewhere = new Set(
@@ -173,9 +165,6 @@ function recomputeFirstLast(cols) {
     return cols.map((c, i) => ({ ...c, isFirst: i === 0, isLast: i === cols.length - 1 }));
 }
 
-let _ctaSeq = 0;
-let _aiCondSeq = 0;
-
 export default class WeaveCanvasDesigner extends LightningElement {
     @api parentFields;
     @api previewRecordId;
@@ -187,6 +176,11 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @api canvasOrientation = 'Portrait'; // 'Portrait' | 'Landscape'
     @api templateCtas = [];
     @api templateConditionals = [];
+    @api templateSignerRoles = '';
+    @api templateSignerFormFields = [];
+    @api templateImageSources = [];
+    @api templateAttachments = [];
+    @api templateAssets = [];
 
     _draftTemplate = {};
 
@@ -230,7 +224,6 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @track showInsertConditional = false;
     @track showInsertGlobal = false;
     @track globalTagSearch = '';
-    @track aiGlobalTags = [];
     @track condType = 'truthy';
     @track condFieldPath = '';
     @track condOperator = '==';
@@ -259,15 +252,7 @@ export default class WeaveCanvasDesigner extends LightningElement {
     @track pdfConstraintsExpanded = false;
     @track sfRulesExpanded = false;
     @track aiDescription = '';
-    @track aiParentFieldOptions = [];
-    @track aiQueryConfigs = [];
-    @track aiCtas = [];
-    @track aiGalleries = [];
-    @track aiConditionals = [];
-    @track aiCondTagSearch = '';
     @track promptCopied = false;
-    @track showQueryRef = false;
-    @track qrefConfigs = [];
     @track aiBrandConfig = { primaryColor: '', secondaryColor: '', headerDescription: '', footerDescription: '', logoUrl: '' };
     @track showAiBrandLogoPicker = false;
 
@@ -443,29 +428,6 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get showSubtotalNoTotalsWarning() {
         return wantsSubtotalWithoutTotals(this.mergeGroupLevels, this.mergeColumns);
     }
-    /** aiQueryConfigs enriched with per-level field options for the repeatable group-level list. */
-    get aiQueryConfigsView() {
-        return this.aiQueryConfigs.map(qc => ({
-            ...qc,
-            groupLevelRows: (qc.groups || []).map((g, i) => ({
-                ...g,
-                idx: i,
-                qid: qc.queryId,
-                noField: !g.field,
-                fieldOptions: buildGroupFieldOptions(qc.columns, qc.groups, i)
-            })),
-            canAddGroupLevel: (qc.groups || []).length < MAX_GROUP_LEVELS
-                && (qc.groups || []).length < qc.columns.length
-        }));
-    }
-
-    get hasAiCtas() { return this.aiCtas.length > 0; }
-    get hasAiGalleries() { return this.aiGalleries.length > 0; }
-    get hasBrandConfig() {
-        const b = this.aiBrandConfig;
-        return !!(b.primaryColor || b.secondaryColor || b.headerDescription || b.footerDescription || b.logoUrl);
-    }
-
     get hasBrandLinked() {
         const bd = this.brandDetails;
         return !!(bd && (bd.logoUrl || bd.headerHtml || bd.footerHtml || bd.primaryColor || bd.secondaryColor));
@@ -502,18 +464,6 @@ export default class WeaveCanvasDesigner extends LightningElement {
     }
 
     get hasGlobalTagMatches() { return this.globalTagGroups.length > 0; }
-
-    /** Checkbox rows for the AI wizard's Select Data step. */
-    get aiGlobalTagOptions() {
-        const chosen = new Set(this.aiGlobalTags || []);
-        return GLOBAL_TAGS.map(t => ({
-            key: t.key,
-            tag: t.tag,
-            label: t.label + ' — ' + t.tag,
-            checked: chosen.has(t.tag)
-        }));
-    }
-
 
     get condTypeOptions() {
         return [
@@ -605,21 +555,91 @@ export default class WeaveCanvasDesigner extends LightningElement {
 
     get isAiStep1() { return this.aiStep === 1; }
     get isAiStep2() { return this.aiStep === 2; }
-    get isAiStep3() { return this.aiStep === 3; }
-    get isAiStep4() { return this.aiStep === 4; }
-    get isAiStep5() { return this.aiStep === 5; }
 
     get aiStepClass1() { return 'ai-step-dot' + (this.aiStep === 1 ? ' ai-step-dot_active' : (this.aiStep > 1 ? ' ai-step-dot_done' : '')); }
-    get aiStepClass2() { return 'ai-step-dot' + (this.aiStep === 2 ? ' ai-step-dot_active' : (this.aiStep > 2 ? ' ai-step-dot_done' : '')); }
-    get aiStepClass3() { return 'ai-step-dot' + (this.aiStep === 3 ? ' ai-step-dot_active' : (this.aiStep > 3 ? ' ai-step-dot_done' : '')); }
-    get aiStepClass4() { return 'ai-step-dot' + (this.aiStep === 4 ? ' ai-step-dot_active' : (this.aiStep > 4 ? ' ai-step-dot_done' : '')); }
-    get aiStepClass5() { return 'ai-step-dot' + (this.aiStep === 5 ? ' ai-step-dot_active' : ''); }
+    get aiStepClass2() { return 'ai-step-dot' + (this.aiStep === 2 ? ' ai-step-dot_active' : ''); }
 
-    get aiCondFilteredTags() {
-        const term = (this.aiCondTagSearch || '').toLowerCase();
-        return this.availableFieldTags.filter(t => !term || t.label.toLowerCase().includes(term));
+    // ── AI data reference (Step 1 panel) ─────────────────────────────────────
+
+    get aiParentFieldList() {
+        const parentObj = this._draftTemplate.parentObjectApiName;
+        const parentQuery = (this._draftTemplate.queries || []).find(q =>
+            q.relationshipType === 'self' ||
+            (parentObj && q.soqlObject === parentObj)
+        );
+        const fields = parentQuery ? extractSoqlFields(parentQuery.soqlQuery || '') : [];
+        return fields.length > 0
+            ? fields.filter(f => f !== 'Id')
+            : (this.parentFields || []).filter(f => f.value !== 'Id').map(f => f.value);
     }
-    get hasAiCondFilteredTags() { return this.aiCondFilteredTags.length > 0; }
+    get aiParentFieldCount() { return this.aiParentFieldList.length; }
+
+    get childQueries() {
+        const parentObj = this._draftTemplate.parentObjectApiName;
+        return (this._draftTemplate.queries || []).filter(q => {
+            if (q.relationshipType === 'self') return false;
+            const apiName = (q.queryApiName || '').toLowerCase();
+            if (apiName === 'parentrecord' || apiName === 'parent_record') return false;
+            if (parentObj && q.soqlObject === parentObj) return false;
+            return true;
+        });
+    }
+    get hasChildQueries() { return this.childQueries.length > 0; }
+    get aiChildQueryCount() { return this.childQueries.length; }
+    get aiChildQuerySummaries() {
+        return this.childQueries.map(q => {
+            let cols = [];
+            try { cols = JSON.parse(q.columnConfig || '[]'); } catch { cols = []; }
+            let grps = [];
+            try { grps = JSON.parse(q.groupConfig || '[]'); } catch { grps = []; }
+            const aggCount = cols.filter(c => c.agg && c.agg !== 'None' && c.agg !== 'none').length;
+            return {
+                name: q.name,
+                object: q.soqlObject || '?',
+                columnCount: cols.length || extractSoqlFields(q.soqlQuery || '').length,
+                hasGroups: grps.some(g => g.field),
+                hasAggs: aggCount > 0
+            };
+        });
+    }
+
+    get aiCtaCount() { return (this.templateCtas || []).length; }
+
+    get aiConditionalCount() { return (this.templateConditionals || []).length; }
+
+    get signerRolesParsed() {
+        try { return JSON.parse(this.templateSignerRoles || '[]'); }
+        catch { return []; }
+    }
+    get hasSignerRoles() { return this.signerRolesParsed.length > 0; }
+    get aiSignerCount() { return this.signerRolesParsed.length; }
+    get aiSignerSummaries() {
+        return this.signerRolesParsed.map(s => ({ role: s.role || s.name || 'Unknown', order: s.order || 1 }));
+    }
+
+    get aiImageCount() { return this.templateImages.length; }
+
+    get hasImageSources() { return (this.templateImageSources || []).length > 0; }
+    get aiGalleryCount() { return (this.templateImageSources || []).length; }
+    get aiGallerySummaries() {
+        return (this.templateImageSources || []).filter(s => s.imageApiName).map(s => ({
+            apiName: s.imageApiName,
+            source: s.imageSource || 'unknown'
+        }));
+    }
+
+    get hasAttachments() { return (this.templateAttachments || []).length > 0; }
+    get aiAttachmentCount() { return (this.templateAttachments || []).length; }
+    get aiAttachmentSummaries() {
+        return (this.templateAttachments || []).map((a, i) => ({
+            key: a.id || `att-${i}`,
+            source: a.attachmentSource || 'unknown'
+        }));
+    }
+
+    get brandDisplayName() {
+        return this._draftTemplate.brandName || this.brandDetails?.displayName || '';
+    }
 
     // ── PDF / output type computed ────────────────────────────────────────────
 
@@ -653,143 +673,6 @@ export default class WeaveCanvasDesigner extends LightningElement {
     get pdfConstraintsChevron() { return this.pdfConstraintsExpanded ? '▴' : '▾'; }
     get sfRulesChevron() { return this.sfRulesExpanded ? '▴' : '▾'; }
 
-    // ── AI prompt computed ────────────────────────────────────────────────────
-
-    get hasQrefConfigs() { return this.qrefConfigs.length > 0; }
-
-    /** qrefConfigs enriched with per-level field options for the repeatable group-level list. */
-    get qrefConfigsView() {
-        return this.qrefConfigs.map(qc => ({
-            ...qc,
-            groupLevelRows: (qc.groups || []).map((g, i) => ({
-                ...g,
-                idx: i,
-                qid: qc.queryId,
-                noField: !g.field,
-                fieldOptions: buildGroupFieldOptions(qc.columns, qc.groups, i)
-            })),
-            canAddGroupLevel: (qc.groups || []).length < MAX_GROUP_LEVELS
-                && (qc.groups || []).length < qc.columns.length
-        }));
-    }
-
-    /**
-     * Plain-text reference of every query on this template: object, relationship, the
-     * stored SOQL, the exact merge tags the renderer expects, and — for child lists — the
-     * ready-to-paste table HTML for the grouping and totals chosen in the modal.
-     */
-    get queryReferenceText() {
-        const t = this._draftTemplate || {};
-        const out = [];
-
-        out.push(`WEAVE QUERY REFERENCE \u2014 ${t.name || 'Untitled template'}`);
-        out.push(`Parent object: ${t.parentObjectApiName || '(not set)'}`);
-        out.push('');
-        out.push('PARENT RECORD FIELDS \u2014 usable anywhere in the body:');
-        const pFields = this.parentFields || [];
-        if (pFields.length) {
-            pFields.forEach(f => out.push(
-                `  {{Parent.${f.value}}}${f.label && f.label !== f.value ? '   // ' + f.label : ''}`
-            ));
-        } else {
-            out.push('  (no parent fields loaded)');
-        }
-
-        if (!this.qrefConfigs.length) {
-            out.push('');
-            out.push('QUERIES: none configured on this template.');
-            return out.join('\n');
-        }
-
-        this.qrefConfigs.forEach(qc => {
-            out.push('');
-            out.push('\u2500'.repeat(64));
-            out.push(`QUERY: ${qc.queryName}`);
-            out.push(`  API name:     ${qc.queryId}`);
-            out.push(`  Object:       ${qc.soqlObject || '(not set)'}`);
-            out.push(`  Relationship: ${qc.relationshipType || '(not set)'}${qc.isSingle ? '  (single record)' : '  (child list \u2014 repeats)'}`);
-            if (qc.parentLookupField) out.push(`  Parent lookup field: ${qc.parentLookupField}`);
-            out.push(`  SOQL: ${qc.soql}`);
-            out.push('');
-
-            if (!qc.fields.length) {
-                out.push('  (no fields found in this query\u2019s SELECT clause)');
-                return;
-            }
-
-            if (qc.isSingle) {
-                out.push('  Field tags \u2014 use directly anywhere in the body:');
-                qc.fields.forEach(f => out.push(`    {{${qc.prefix}.${f}}}`));
-                return;
-            }
-
-            const cols = (qc.columns || []).filter(c => c.selected);
-            const aggCols = cols.filter(c => c.agg && c.agg !== 'none');
-
-            out.push(`  Section tag: {{Section.${qc.queryId}}}`);
-            out.push('    Place it immediately before the repeating <tr>\u2026</tr> (or block).');
-            out.push('    The renderer repeats that markup once per row and removes the tag.');
-            out.push('');
-            out.push('  Field tags INSIDE the repeating row \u2014 no prefix:');
-            cols.forEach(c => out.push(
-                `    {{${c.field}}}${c.header && c.header !== c.field ? '   // column "' + c.header + '"' : ''}`
-            ));
-
-            if (aggCols.length) {
-                out.push('');
-                out.push('  Grand totals \u2014 use OUTSIDE the repeating row (e.g. in <tfoot>):');
-                aggCols.forEach(c => out.push(`    {{Agg.${qc.queryId}.${c.agg}.${c.field}}}`));
-                out.push(`    {{Agg.${qc.queryId}.COUNT}}    // row count`);
-            } else {
-                out.push('');
-                out.push(`  Grand totals: none selected. Format is {{Agg.${qc.queryId}.SUM|AVG|MIN|MAX.Field}},`);
-                out.push(`    or {{Agg.${qc.queryId}.COUNT}} for the row count.`);
-            }
-
-            out.push('');
-            const qcLevels = activeGroupLevels(qc.groups);
-            if (qcLevels.length) {
-                out.push(`  Grouping: by ${qcLevels.map(g => g.field).join(' \u2192 ')} (outer to inner).`);
-                out.push(`    The repeating <tr> carries data-weave-group="${qcLevels.map(g => g.field).join('|')}".`);
-                qcLevels.forEach((g, i) => {
-                    const level = i + 1;
-                    out.push(`    Level ${level} (${g.field}): ` + (g.showName
-                        ? `<tr data-weave-group-level="${level}"> heading with {{${g.field}}}.`
-                        : 'no heading row shown.'));
-                    if (g.subtotal) {
-                        if (aggCols.length) {
-                            out.push(`      Subtotal: <tr data-weave-group-total data-weave-group-level="${level}">`);
-                            aggCols.forEach(c => out.push(`        {{GroupAgg.${qc.queryId}.${c.agg}.${c.field}}}`));
-                        } else {
-                            out.push('      Subtotal requested, but no column has a total selected \u2014 pick one above.');
-                        }
-                    }
-                });
-            } else {
-                out.push('  Grouping: none. Add data-weave-group="FieldApiName" (or "FieldA|FieldB" for');
-                out.push('    nested levels) to the repeating <tr>, with <tr data-weave-group-level="N">');
-                out.push('    headings and <tr data-weave-group-total data-weave-group-level="N"> subtotals.');
-            }
-
-            if (cols.length) {
-                out.push('');
-                out.push('  Ready-to-paste HTML:');
-                out.push(buildSectionTableHtml(qc.queryId, cols, qc.groups));
-            }
-        });
-
-        const galleries = (t.imageSources || []).filter(g => g.imageApiName);
-        if (galleries.length) {
-            out.push('');
-            out.push('\u2500'.repeat(64));
-            out.push('RECORD IMAGE GALLERIES \u2014 put the tag on its own line:');
-            galleries.forEach(g => out.push(
-                `  {{Images.${g.imageApiName}}}   // ${g.imageSource || ''} ${g.imageLayout || ''}`.trimEnd()
-            ));
-        }
-
-        return out.join('\n');
-    }
 
     get aiCopyBtnClass() {
         return this.promptCopied ? 'ai-copy-btn ai-copy-btn_success' : 'ai-copy-btn';
@@ -800,117 +683,127 @@ export default class WeaveCanvasDesigner extends LightningElement {
         const objectName = this._draftTemplate.parentObjectApiName || 'the parent object';
         const subject = this._draftTemplate.subjectTemplate || this._draftTemplate.name || '';
 
-        // Selected parent fields
-        const selectedParentFields = (this.aiParentFieldOptions || []).filter(f => f.checked);
-        const parentFieldLines = selectedParentFields.length
-            ? selectedParentFields.map(f => `  - ${f.label} → {{Parent.${f.value}}}`).join('\n')
-            : '  (none selected — go back to Step 2 and choose the fields to include)';
+        // Auto-include ALL parent fields
+        const parentFields = this.aiParentFieldList;
+        const parentFieldLines = parentFields.length
+            ? parentFields.map(f => `  - {{Parent.${f}}}`).join('\n')
+            : '  (no parent fields configured)';
 
-        // Query sections
-        const includedQueries = (this.aiQueryConfigs || []).filter(qc => qc.include);
+        // Auto-include ALL child queries using stored column/group configs
         let querySection = '';
-        if (includedQueries.length > 0) {
+        const queries = this.childQueries;
+        if (queries.length > 0) {
             querySection = '\n\nQUERY SECTIONS (Related Lists):';
-            for (const qc of includedQueries) {
-                querySection += `\n\n• Section "${qc.queryName}" — reference as {{Section.${qc.queryId}}}`;
-                if (qc.asTable) {
-                    const selectedCols = (qc.columns || []).filter(c => c.selected);
-                    if (selectedCols.length > 0) {
-                        querySection += '\n  Render as a table with these columns (in order):';
-                        for (const col of selectedCols) {
+            for (const q of queries) {
+                const apiName = q.queryApiName || q.name;
+                const isChildList = q.relationshipType === 'down';
+                querySection += `\n\n• Section "${q.name}" — reference as {{Section.${apiName}}}`;
+
+                let cols = [];
+                try { cols = JSON.parse(q.columnConfig || '[]'); } catch { /* use SOQL fallback */ }
+                if (!cols.length) {
+                    const fields = extractSoqlFields(q.soqlQuery || '');
+                    cols = fields.map((f, i) => ({ field: f, header: f, visible: true, agg: 'None', order: i + 1 }));
+                }
+                const visibleCols = cols.filter(c => c.visible !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
+
+                if (isChildList && visibleCols.length > 0) {
+                    querySection += '\n  Render as a table with these columns (in order):';
+                    for (const col of visibleCols) {
+                        const header = col.header && col.header !== col.field ? col.header : col.field;
+                        querySection += `\n    - Column header: "${header}" → field: {{${col.field}}}`;
+                        if (col.showCurrency) querySection += ' (show currency symbol)';
+                    }
+                    const aggCols = visibleCols.filter(c => c.agg && c.agg !== 'None' && c.agg !== 'none');
+                    if (aggCols.length > 0) {
+                        querySection += '\n  End this table with a <tfoot> totals row ' +
+                            '(one <td> per column, empty where no total is listed):';
+                        for (const col of aggCols) {
                             const header = col.header && col.header !== col.field ? col.header : col.field;
-                            querySection += `\n    - Column header: "${header}" → field: {{${col.field}}}`;
-                        }
-                        const aggCols = selectedCols.filter(c => c.agg && c.agg !== 'none');
-                        if (aggCols.length > 0) {
-                            querySection += '\n  End this table with a <tfoot> totals row ' +
-                                '(one <td> per column, empty where no total is listed):';
-                            for (const col of aggCols) {
-                                const header = col.header && col.header !== col.field ? col.header : col.field;
-                                querySection += `\n    - Column "${header}" → {{Agg.${qc.queryId}.${col.agg}.${col.field}}}`;
-                            }
+                            querySection += `\n    - Column "${header}" → {{Agg.${apiName}.${col.agg}.${col.field}}}`;
                         }
                     }
-                    const qcLevels = activeGroupLevels(qc.groups);
-                    if (qcLevels.length) {
-                        querySection += `\n  Group the rows by ${qcLevels.map(g => g.field).join(' then ')} ` +
-                            `(outer to inner): put data-weave-group="${qcLevels.map(g => g.field).join('|')}" ` +
+
+                    let grps = [];
+                    try { grps = JSON.parse(q.groupConfig || '[]'); } catch { grps = []; }
+                    const activeLevels = grps.filter(g => g.field);
+                    if (activeLevels.length) {
+                        querySection += `\n  Group the rows by ${activeLevels.map(g => g.field).join(' then ')} ` +
+                            `(outer to inner): put data-weave-group="${activeLevels.map(g => g.field).join('|')}" ` +
                             'on the repeating <tr> itself.';
-                        const subCols = selectedCols.filter(c => c.agg && c.agg !== 'none');
-                        for (let i = 0; i < qcLevels.length; i++) {
-                            const g = qcLevels[i];
+                        for (let i = 0; i < activeLevels.length; i++) {
+                            const g = activeLevels[i];
                             const level = i + 1;
                             querySection += g.showName
                                 ? `\n  Level ${level} (${g.field}): add <tr data-weave-group-level="${level}"> ` +
                                   `before the data row with a single full-width <td> containing {{${g.field}}}.`
                                 : `\n  Level ${level} (${g.field}): no heading row.`;
-                            if (g.subtotal && subCols.length > 0) {
+                            if (g.subtotal && aggCols.length > 0) {
                                 querySection += `\n    After the data row, add one <tr data-weave-group-total ` +
                                     `data-weave-group-level="${level}"> subtotal row (one <td> per column, ` +
                                     'empty where no subtotal is listed):';
-                                for (const col of subCols) {
-                                    const header = col.header && col.header !== col.field
-                                        ? col.header : col.field;
+                                for (const col of aggCols) {
+                                    const header = col.header && col.header !== col.field ? col.header : col.field;
                                     querySection += `\n      - Column "${header}" → ` +
-                                        `{{GroupAgg.${qc.queryId}.${col.agg}.${col.field}}}`;
+                                        `{{GroupAgg.${apiName}.${col.agg}.${col.field}}}`;
                                 }
                             }
                         }
                     }
-                } else {
-                    querySection += '\n  Include records (not as a full table).';
+                } else if (!isChildList) {
+                    querySection += '\n  Single/lookup record — merge its fields directly with no table.';
+                    const fields = extractSoqlFields(q.soqlQuery || '');
+                    if (fields.length) {
+                        querySection += '\n  Fields:';
+                        for (const f of fields) { querySection += `\n    - {{${apiName}.${f}}}`; }
+                    }
                 }
             }
         }
 
-        // CTA buttons
+        // Auto-include ALL CTA buttons
         let ctaSection = '';
-        const ctasToInclude = (this.aiCtas || []).filter(c => c.label?.trim());
-        if (ctasToInclude.length > 0) {
-            ctaSection = '\n\nCTA BUTTONS TO INCLUDE:';
-            for (const cta of ctasToInclude) {
-                ctaSection += `\n  - Label: "${cta.label}" → href: ${cta.href || '#'}`;
+        const ctas = this.templateCtas || [];
+        if (ctas.length > 0) {
+            ctaSection = '\n\nCTA BUTTONS (configured on template — place each tag where the button should appear):';
+            for (const cta of ctas) {
+                ctaSection += `\n  - "${cta.label}" → {{CTA.${cta.apiName}}}`;
+                if (cta.backgroundColor || cta.textColor) {
+                    ctaSection += ` (bg: ${cta.backgroundColor || '#1f5f5b'}, text: ${cta.textColor || '#ffffff'}, align: ${cta.alignment || 'Center'})`;
+                }
             }
+            ctaSection += '\n  Each tag is replaced at render time with a fully-styled button — emit the tag verbatim on its own line.';
         }
 
-        // Images
+        // Auto-include ALL images with public URLs
         let imageSection = '';
-        const selectedImages = (this.templateImages || []).filter(img => img.aiSelected && img.publicUrl);
-        if (selectedImages.length > 0) {
-            imageSection = '\n\nIMAGES TO INCLUDE:';
-            for (const img of selectedImages) {
+        const pubImages = (this.templateImages || []).filter(img => img.publicUrl);
+        if (pubImages.length > 0) {
+            imageSection = '\n\nTEMPLATE IMAGES (available for use — reference by URL):';
+            for (const img of pubImages) {
                 imageSection += `\n  - "${img.name}" → ${img.publicUrl}`;
             }
         }
 
-        // Record image galleries (expand at send time via {{Images.apiName}})
+        // Auto-include ALL record image galleries
         let gallerySection = '';
-        const selectedGalleries = (this.aiGalleries || []).filter(g => g.selected);
-        if (selectedGalleries.length > 0) {
-            gallerySection = '\n\nRECORD IMAGE GALLERIES TO INCLUDE:';
-            for (const g of selectedGalleries) {
-                gallerySection += `\n  - Place the tag {{Images.${g.apiName}}} on its own line where these images should appear.`;
+        const galleries = (this.templateImageSources || []).filter(s => s.imageApiName);
+        if (galleries.length > 0) {
+            gallerySection = '\n\nRECORD IMAGE GALLERIES (place tag on its own line):';
+            for (const g of galleries) {
+                gallerySection += `\n  - {{Images.${g.imageApiName}}} — ${g.imageSource || ''} ${g.imageLayout || ''}`.trimEnd();
             }
-            gallerySection += '\n  Each tag expands at send time into a grid of the record\'s attached images (sizing, captions and order are configured on the template). Insert the tag verbatim on its own line — do not wrap it in a table cell, and do not add your own <img> tags for these.';
+            gallerySection += '\n  Each tag expands at send time into a grid of the record\'s attached images. Insert the tag verbatim on its own line — do not wrap it in a table cell, and do not add your own <img> tags for these.';
         }
 
-        // Global tags the admin ticked in the wizard
-        let globalSection = '';
-        const chosenGlobals = this.aiGlobalTags || [];
-        if (chosenGlobals.length > 0) {
-            const chosen = GLOBAL_TAGS.filter(t => chosenGlobals.includes(t.tag));
-            globalSection = '\n\nGLOBAL TAGS TO USE (resolved by Weave at render time — emit them verbatim, never invent a value):';
-            for (const t of chosen) {
-                globalSection += `\n  - ${t.tag} — ${t.label}`;
-                if (t.hint) globalSection += ` (${t.hint})`;
-            }
-            if (chosen.some(t => t.key === 'PageBreak')) {
-                globalSection += '\n  Place {{Page.Break}} on its own line, outside any table, where a new page should start.';
-            }
-            if (chosen.some(t => t.key === 'PageNumber' || t.key === 'PageCount')) {
-                globalSection += '\n  {{Page.Number}} and {{Page.Count}} only resolve inside the Brand\'s page-number format — they render blank in body content, so do not place them here.';
-            }
+        // Auto-include ALL global tags
+        let globalSection = '\n\nGLOBAL TAGS (resolved by Weave at render time — emit verbatim, never invent a value):';
+        for (const t of GLOBAL_TAGS) {
+            globalSection += `\n  - ${t.tag} — ${t.label}`;
+            if (t.hint) globalSection += ` (${t.hint})`;
         }
+        globalSection += '\n  Place {{Page.Break}} on its own line, outside any table, where a new page should start.';
+        globalSection += '\n  {{Page.Number}} and {{Page.Count}} only resolve inside the Brand\'s page-number format — they render blank in body content, so do not place them here.';
 
         // Brand details
         let brandSection = '';
@@ -936,31 +829,70 @@ export default class WeaveCanvasDesigner extends LightningElement {
             }
         }
 
+        // Auto-include ALL conditionals
         let condSection = '';
-        const activeConds = (this.aiConditionals || []).filter(c => c.fieldPath);
-        if (activeConds.length > 0) {
-            condSection = '\n\nCONDITIONAL BLOCKS TO GENERATE:';
-            activeConds.forEach((c, i) => {
-                condSection += `\n\nConditional ${i + 1}`;
-                if (c.description) condSection += `: ${c.description}`;
-                if (c.condType === 'truthy') {
-                    condSection += `\n  Syntax: {{#${c.fieldPath}}}[content when field has value]{{/${c.fieldPath}}}`;
-                } else if (c.condType === 'falsy') {
-                    condSection += `\n  Syntax: {{^${c.fieldPath}}}[content when field is empty]{{/${c.fieldPath}}}`;
+        const conds = this.templateConditionals || [];
+        if (conds.length > 0) {
+            condSection = '\n\nCONDITIONAL BLOCKS (configured on template — place each tag where the conditional content should appear):';
+            conds.forEach((c, i) => {
+                condSection += `\n\n  Conditional ${i + 1}: {{Conditional.${c.apiName}}}`;
+                if (c.conditionType === 'Truthy' || c.conditionType === 'truthy') {
+                    condSection += `\n    Shows content when ${c.fieldPath || 'field'} has a value`;
+                } else if (c.conditionType === 'Falsy' || c.conditionType === 'falsy') {
+                    condSection += `\n    Shows content when ${c.fieldPath || 'field'} is blank`;
                 } else {
-                    const op = c.operator || '==';
-                    const val = c.value || '';
-                    condSection += `\n  Syntax: {{#IF ${c.fieldPath} ${op} '${val}'}}[if-true content]${c.elseContent ? '{{:else}}[else content]' : ''}{{/IF}}`;
+                    condSection += `\n    Shows content when ${c.fieldPath || 'field'} ${c.operator || '=='} '${c.compareValue || ''}'`;
                 }
-                if (c.ifContent) condSection += `\n  Content when true: ${c.ifContent}`;
-                if (c.elseContent && c.condType === 'expression') condSection += `\n  Content when false: ${c.elseContent}`;
+                if (c.trueContent) condSection += `\n    When true: ${c.trueContent.substring(0, 100)}${c.trueContent.length > 100 ? '…' : ''}`;
+                if (c.falseContent) condSection += `\n    When false: ${c.falseContent.substring(0, 100)}${c.falseContent.length > 100 ? '…' : ''}`;
             });
-            condSection += '\n\nUse these conditional blocks in the generated HTML exactly as specified above.';
+            condSection += '\n\n  Each {{Conditional.apiName}} tag is replaced at render time — emit it verbatim on its own line.';
+        }
+
+        // Signer roles
+        let signerSection = '';
+        const roles = this.signerRolesParsed;
+        if (roles.length > 0) {
+            signerSection = '\n\nSIGNER ROLES (place signature tags where signatures should appear):';
+            for (const s of roles) {
+                const role = s.role || s.name || 'Unknown';
+                signerSection += `\n  - ${role} (order ${s.order || 1}): {{@${role}:Full}}, {{@${role}:Initials}}, {{@${role}:Date}}`;
+            }
+        }
+        const formFields = this.templateSignerFormFields || [];
+        if (formFields.length > 0) {
+            signerSection += '\n\n  SIGNER FORM FIELDS (place tags where form fields should appear):';
+            for (const ff of formFields) {
+                signerSection += `\n  - ${ff.tagLabel || ff.computedMergeTag || '?'} (${ff.fieldType || 'Text'})`;
+                if (ff.writeBack) signerSection += ` → writes to ${ff.targetFieldApiName}`;
+                if (ff.required) signerSection += ' [required]';
+            }
+        }
+
+        // Assets
+        let assetSection = '';
+        const assets = (this.templateAssets || []).filter(a => a.status === 'Active');
+        if (assets.length > 0) {
+            assetSection = '\n\nASSETS (global image library — use {{Asset.name}} tag):';
+            for (const a of assets) {
+                assetSection += `\n  - {{Asset.${a.name}}} — ${a.assetType || 'Image'}`;
+                if (a.publicUrl) assetSection += ` (${a.publicUrl})`;
+            }
+        }
+
+        // Attachments summary
+        let attachSection = '';
+        const attachments = this.templateAttachments || [];
+        if (attachments.length > 0) {
+            attachSection = '\n\nATTACHMENTS (auto-attached at send time — no tags needed in the template body):';
+            for (const a of attachments) {
+                attachSection += `\n  - Source: ${a.attachmentSource || 'unknown'}`;
+                if (a.fileTitleFilter) attachSection += `, filter: "${a.fileTitleFilter}"`;
+            }
         }
 
         const subjectLine = subject ? `\nDOCUMENT TITLE: ${subject}\n` : '';
 
-        // PDF-specific guardrails injected automatically for Document output type
         const pdfRules = this.isPdfTemplate ? `
 
 PDF RENDERING RULES (this template outputs to PDF — these rules are mandatory):
@@ -1003,7 +935,7 @@ DOCUMENT DESCRIPTION:
 ${desc}
 
 OUTPUT REQUIREMENTS:
-• All CSS must be inline style="…" on each element — no <style> blocks anywhere
+• All CSS must be inline style=“…” on each element — no <style> blocks anywhere
 • Use HTML tables for layout (no flexbox or CSS grid) — required for PDF/email rendering
 • Web-safe fonts only: Arial, Helvetica, Georgia, Times New Roman, Courier New
 • Design for ${this.pdfPageDimensions.label} with ~0.5 in margins
@@ -1017,7 +949,7 @@ WEAVE MERGE TAG SYNTAX:
 • Section reference: {{Section.QueryApiName}}
 • Inside a section, child record fields use no prefix: {{FieldApiName}}
 • Related-list totals: {{Agg.QueryApiName.SUM|AVG|MIN|MAX|COUNT.FieldApiName}} — computed over
-  that section's rows. Use only in a <tfoot> row of that section's table, never inside the
+  that section’s rows. Use only in a <tfoot> row of that section’s table, never inside the
   repeating <tr>. {{Agg.QueryApiName.COUNT}} (no field) is the row count.
 • Related-list grouping: a <tr data-weave-group="FieldApiName"> placed between
   {{Section.QueryApiName}} and the repeating <tr> is a group heading, repeated once per
@@ -1025,7 +957,7 @@ WEAVE MERGE TAG SYNTAX:
   the rows without printing a heading. Emit it only when asked for above.
 • Per-group subtotals: {{GroupAgg.QueryApiName.SUM|AVG|MIN|MAX|COUNT.FieldApiName}} — same
   functions as {{Agg.*}}, but totalling only the group block it sits in. Use it exclusively
-  inside a <tr data-weave-group-total> placed after that section's repeating <tr>.
+  inside a <tr data-weave-group-total> placed after that section’s repeating <tr>.
 • Keep merge tags verbatim — do not replace them with sample values
 
 CONDITIONAL SYNTAX (use to show or hide content based on field values):
@@ -1039,10 +971,11 @@ CONDITIONAL SYNTAX (use to show or hide content based on field values):
 • Rules: Use field paths exactly as listed in AVAILABLE PARENT FIELDS. Conditionals can wrap any HTML. Do NOT nest conditionals inside each other.
 
 AVAILABLE PARENT FIELDS (${objectName}):
-${parentFieldLines}${querySection}${ctaSection}${imageSection}${gallerySection}${globalSection}${brandSection}${condSection}${pdfRules}
+${parentFieldLines}${querySection}${ctaSection}${imageSection}${gallerySection}${globalSection}${brandSection}${condSection}${signerSection}${assetSection}${attachSection}${pdfRules}
 
 Generate the complete HTML template now.`;
     }
+
 
     // ── Mode handler ──────────────────────────────────────────────────────────
 
@@ -1098,6 +1031,16 @@ Generate the complete HTML template now.`;
         const url = this.insertImageUrl?.trim();
         if (!url) return;
         this._insertImageUrl(url);
+    }
+
+    handleCopyGlobalTag(event) {
+        event.stopPropagation();
+        const tag = event.currentTarget.dataset.tag;
+        if (!tag) return;
+        navigator.clipboard?.writeText(tag);
+        this.dispatchEvent(new ShowToastEvent({
+            title: 'Copied', message: tag + ' copied to clipboard.', variant: 'success'
+        }));
     }
 
     handleImgWidthChange(event) { this.imgWidth = event.detail.value; }
@@ -1205,24 +1148,6 @@ Generate the complete HTML template now.`;
         if (!tag) return;
         this._appendHtml(tag);
         this.handleInsertGlobalClose();
-    }
-
-    handleCopyGlobalTag(event) {
-        event.stopPropagation();
-        const tag = event.currentTarget.dataset.tag;
-        if (!tag) return;
-        navigator.clipboard?.writeText(tag);
-        this.dispatchEvent(new ShowToastEvent({
-            title: 'Copied', message: tag + ' copied to clipboard.', variant: 'success'
-        }));
-    }
-
-    handleAiGlobalTagToggle(event) {
-        const tag = event.currentTarget.dataset.tag;
-        const chosen = new Set(this.aiGlobalTags || []);
-        if (event.target.checked) chosen.add(tag);
-        else chosen.delete(tag);
-        this.aiGlobalTags = Array.from(chosen);
     }
 
     // ── Insert: CTA Button ────────────────────────────────────────────────────
@@ -1512,7 +1437,7 @@ Generate the complete HTML template now.`;
     }
 
     handleAiNext() {
-        if (this.aiStep < 5) this.aiStep += 1;
+        if (this.aiStep < 2) this.aiStep += 1;
     }
 
     handleAiBack() {
@@ -1528,72 +1453,8 @@ Generate the complete HTML template now.`;
     }
 
     _initAiModal() {
-        // Build parent field options from the parent-record query's selected fields (not ALL object fields)
-        const parentObj = this._draftTemplate.parentObjectApiName;
-        const parentQuery = (this._draftTemplate.queries || []).find(q =>
-            q.relationshipType === 'self' ||
-            (parentObj && q.soqlObject === parentObj)
-        );
-        const parentFieldApiNames = parentQuery
-            ? extractSoqlFields(parentQuery.soqlQuery || '')
-            : [];
-        // Build a lookup map from parentFields for label resolution
-        const fieldLabelMap = {};
-        (this.parentFields || []).forEach(f => { fieldLabelMap[f.value] = f.label; });
-        if (parentFieldApiNames.length > 0) {
-            this.aiParentFieldOptions = parentFieldApiNames
-                .filter(f => f !== 'Id')
-                .map(f => ({
-                    value: f,
-                    label: fieldLabelMap[f] || f,
-                    checked: false
-                }));
-        } else {
-            // Fallback: all parent fields except Id
-            this.aiParentFieldOptions = (this.parentFields || [])
-                .filter(f => f.value !== 'Id')
-                .map(f => ({ value: f.value, label: f.label, checked: false }));
-        }
-
-        // Build query configs — exclude parent-record queries (those live in Merge Fields)
-        this.aiQueryConfigs = (this._draftTemplate.queries || [])
-            .filter(q => {
-                if (q.relationshipType === 'self') return false;
-                const apiName = (q.queryApiName || '').toLowerCase();
-                if (apiName === 'parentrecord' || apiName === 'parent_record') return false;
-                if (parentObj && q.soqlObject === parentObj) return false;
-                return true;
-            })
-            .map(q => {
-                const apiName = q.queryApiName || q.name;
-                const fields = extractSoqlFields(q.soqlQuery || '');
-                return {
-                    queryId: apiName,
-                    queryName: q.name,
-                    include: false,
-                    asTable: false,
-                    canBeTable: q.relationshipType === 'down',
-                    columns: buildMergeColumns(fields),
-                    groups: [],
-                    showSubtotalNoTotalsWarning: false
-                };
-            });
-
-        this.aiCtas = [];
-        // Record image galleries configured on this template (tag = {{Images.apiName}})
-        this.aiGalleries = (this._draftTemplate.imageSources || [])
-            .filter(s => s.imageApiName)
-            .map(s => ({
-                apiName: s.imageApiName,
-                source: s.imageSource,
-                layout: s.imageLayout,
-                selected: false
-            }));
-        this.aiConditionals = [];
-        this.aiCondTagSearch = '';
         this.aiDescription = '';
 
-        // Initialize brand config — colors/logo pre-filled from brandDetails if linked
         const bd = this.brandDetails;
         this.aiBrandConfig = {
             primaryColor: bd?.primaryColor || '',
@@ -1607,138 +1468,6 @@ Generate the complete HTML template now.`;
 
     handleAiDescriptionChange(event) {
         this.aiDescription = event.detail.value;
-    }
-
-    handleAiFieldToggle(event) {
-        const field = event.target.dataset.field;
-        const checked = event.target.checked;
-        this.aiParentFieldOptions = this.aiParentFieldOptions.map(f =>
-            f.value === field ? { ...f, checked } : f
-        );
-    }
-
-    handleAiQueryToggle(event) {
-        const qid = event.target.dataset.qid;
-        const include = event.target.checked;
-        this.aiQueryConfigs = this.aiQueryConfigs.map(qc =>
-            qc.queryId === qid ? { ...qc, include } : qc
-        );
-    }
-
-    handleAiQueryAsTableToggle(event) {
-        const qid = event.target.dataset.qid;
-        const asTable = event.target.checked;
-        this.aiQueryConfigs = this.aiQueryConfigs.map(qc =>
-            qc.queryId === qid ? { ...qc, asTable } : qc
-        );
-    }
-
-    handleAiColToggle(event) {
-        const qid = event.target.dataset.qid;
-        const field = event.target.dataset.field;
-        const selected = event.target.checked;
-        this.aiQueryConfigs = this.aiQueryConfigs.map(qc => {
-            if (qc.queryId !== qid) return qc;
-            return { ...qc, columns: qc.columns.map(c => c.field === field ? { ...c, selected } : c) };
-        });
-    }
-
-    handleAiColHeaderChange(event) {
-        const qid = event.target.dataset.qid;
-        const field = event.target.dataset.field;
-        const header = event.detail.value;
-        this.aiQueryConfigs = this.aiQueryConfigs.map(qc => {
-            if (qc.queryId !== qid) return qc;
-            return { ...qc, columns: qc.columns.map(c => c.field === field ? { ...c, header } : c) };
-        });
-    }
-
-    handleAiColAggChange(event) {
-        const qid = event.target.dataset.qid;
-        const field = event.target.dataset.field;
-        const val = event.detail.value;
-        this.aiQueryConfigs = this.aiQueryConfigs.map(qc => {
-            if (qc.queryId !== qid) return qc;
-            const columns = qc.columns.map((c) => {
-                return c.field === field ? { ...c, agg: val } : c;
-            });
-            return withSubtotalWarning({ ...qc, columns });
-        });
-    }
-
-    /** Applies mutator to one group level of the aiQueryConfigs entry matching the event's data-qid/data-idx. */
-    _mutateAiGroupLevel(event, mutator) {
-        const qid = event.currentTarget.dataset.qid;
-        const idx = parseInt(event.currentTarget.dataset.idx, 10);
-        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
-            if (qc.queryId !== qid) return qc;
-            return withSubtotalWarning({
-                ...qc,
-                groups: qc.groups.map((g, i) => (i === idx ? mutator(g) : g))
-            });
-        });
-    }
-
-    handleAiGroupAdd(event) {
-        const qid = event.currentTarget.dataset.qid;
-        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
-            if (qc.queryId !== qid || qc.groups.length >= MAX_GROUP_LEVELS) return qc;
-            return { ...qc, groups: [...qc.groups, newGroupLevel()] };
-        });
-    }
-
-    handleAiGroupRemove(event) {
-        const qid = event.currentTarget.dataset.qid;
-        const idx = parseInt(event.currentTarget.dataset.idx, 10);
-        this.aiQueryConfigs = this.aiQueryConfigs.map((qc) => {
-            if (qc.queryId !== qid) return qc;
-            return withSubtotalWarning({ ...qc, groups: qc.groups.filter((g, i) => i !== idx) });
-        });
-    }
-
-    handleAiGroupFieldChange(event) {
-        const val = event.detail.value || NO_GROUP;
-        this._mutateAiGroupLevel(event, g => ({ ...g, field: val }));
-    }
-
-    handleAiGroupShowChange(event) {
-        const checked = event.target.checked;
-        this._mutateAiGroupLevel(event, g => ({ ...g, showName: checked }));
-    }
-
-    handleAiGroupSubtotalChange(event) {
-        const checked = event.target.checked;
-        this._mutateAiGroupLevel(event, g => ({ ...g, subtotal: checked }));
-    }
-
-    handleAiColMove(event) {
-        const qid = event.currentTarget.dataset.qid;
-        const idx = parseInt(event.currentTarget.dataset.idx, 10);
-        const dir = event.currentTarget.dataset.dir;
-        this.aiQueryConfigs = this.aiQueryConfigs.map(qc => {
-            if (qc.queryId !== qid) return qc;
-            const cols = [...qc.columns];
-            const swap = dir === 'up' ? idx - 1 : idx + 1;
-            if (swap < 0 || swap >= cols.length) return qc;
-            [cols[idx], cols[swap]] = [cols[swap], cols[idx]];
-            return { ...qc, columns: recomputeFirstLast(cols) };
-        });
-    }
-
-    handleAiAddCta() {
-        this.aiCtas = [...this.aiCtas, { id: ++_ctaSeq, label: '', href: '' }];
-    }
-
-    handleAiCtaChange(event) {
-        const idx = parseInt(event.target.dataset.idx, 10);
-        const field = event.target.dataset.field;
-        const value = event.detail.value;
-        this.aiCtas = this.aiCtas.map((c, i) => i === idx ? { ...c, [field]: value } : c);
-    }
-
-    handleAiRemoveCta(event) {
-        const idx = parseInt(event.currentTarget.dataset.idx, 10);
-        this.aiCtas = this.aiCtas.filter((_, i) => i !== idx);
     }
 
     handleAiBrandChange(event) {
@@ -1776,196 +1505,12 @@ Generate the complete HTML template now.`;
         }
     }
 
-    handleAiGalleryToggle(event) {
-        const apiName = event.currentTarget.dataset.gallery;
-        this.aiGalleries = this.aiGalleries.map(g =>
-            g.apiName === apiName ? { ...g, selected: event.target.checked } : g
-        );
-    }
-
-    handleAiImageToggle(event) {
-        const cvId = event.target.dataset.cvid;
-        const aiSelected = event.target.checked;
-        // If selecting and no publicUrl yet, fetch it
-        const img = this.templateImages.find(i => i.cvId === cvId);
-        if (aiSelected && img && !img.publicUrl) {
-            createPublicImageLink({ contentVersionId: cvId })
-                .then(url => {
-                    this.templateImages = this.templateImages.map(i =>
-                        i.cvId === cvId ? { ...i, publicUrl: url, aiSelected: true } : i
-                    );
-                })
-                .catch(() => {});
-        }
-        this.templateImages = this.templateImages.map(i =>
-            i.cvId === cvId ? { ...i, aiSelected } : i
-        );
-    }
-
     handleTogglePdfConstraints() {
         this.pdfConstraintsExpanded = !this.pdfConstraintsExpanded;
     }
 
     handleToggleSfRules() {
         this.sfRulesExpanded = !this.sfRulesExpanded;
-    }
-
-    // \u2500\u2500 Query reference modal \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-
-    handleOpenQueryRef() {
-        const t = this._draftTemplate || {};
-        const parentObj = t.parentObjectApiName || '';
-        this.qrefConfigs = (t.queries || []).map(q => {
-            const apiName = q.queryApiName || q.name;
-            const isParentRec = q.relationshipType === 'self'
-                || apiName === 'ParentRecord'
-                || (parentObj && q.soqlObject === parentObj);
-            const isSingle = isParentRec || q.relationshipType === 'up';
-            const fields = extractSoqlFields(q.soqlQuery || '');
-            const columns = buildMergeColumns(fields);
-            return {
-                queryId: apiName,
-                queryName: q.name,
-                soqlObject: q.soqlObject || '',
-                relationshipType: q.relationshipType || '',
-                parentLookupField: q.parentLookupField || '',
-                soql: q.soqlQuery || '(no SOQL stored)',
-                badge: `${q.soqlObject || '?'} \u00b7 ${isSingle ? 'single record' : 'child list'}`,
-                prefix: isParentRec ? 'Parent' : apiName,
-                isSingle,
-                canBeTable: !isSingle && columns.length > 0,
-                singleHint: isSingle
-                    ? 'Single record \u2014 its fields merge directly, so there is nothing to group or total.'
-                    : 'No fields found in this query\u2019s SELECT clause.',
-                fields,
-                columns,
-                groups: []
-            };
-        });
-        this.showQueryRef = true;
-    }
-
-    handleCloseQueryRef() {
-        this.showQueryRef = false;
-    }
-
-    handleQrefBackdropClick() {
-        this.showQueryRef = false;
-    }
-
-    handleQrefInnerClick(event) {
-        event.stopPropagation();
-    }
-
-    /** Applies mutator to the config whose queryId matches the event's data-qid. */
-    _updateQref(event, mutator) {
-        const qid = event.target.dataset.qid;
-        this.qrefConfigs = this.qrefConfigs.map(qc => (qc.queryId === qid ? mutator(qc) : qc));
-    }
-
-    _updateQrefColumns(event, mutator) {
-        const field = event.target.dataset.field;
-        this._updateQref(event, qc => ({
-            ...qc,
-            columns: qc.columns.map(c => (c.field === field ? mutator(c) : c))
-        }));
-    }
-
-    handleQrefGroupAdd(event) {
-        const qid = event.currentTarget.dataset.qid;
-        this.qrefConfigs = this.qrefConfigs.map(qc => {
-            if (qc.queryId !== qid || qc.groups.length >= MAX_GROUP_LEVELS) return qc;
-            return { ...qc, groups: [...qc.groups, newGroupLevel()] };
-        });
-    }
-
-    handleQrefGroupRemove(event) {
-        const qid = event.currentTarget.dataset.qid;
-        const idx = parseInt(event.currentTarget.dataset.idx, 10);
-        this.qrefConfigs = this.qrefConfigs.map(qc =>
-            (qc.queryId === qid ? { ...qc, groups: qc.groups.filter((g, i) => i !== idx) } : qc)
-        );
-    }
-
-    /** Applies mutator to one group level of the qrefConfigs entry matching data-qid/data-idx. */
-    _mutateQrefGroupLevel(event, mutator) {
-        const qid = event.currentTarget.dataset.qid;
-        const idx = parseInt(event.currentTarget.dataset.idx, 10);
-        this.qrefConfigs = this.qrefConfigs.map(qc => {
-            if (qc.queryId !== qid) return qc;
-            return { ...qc, groups: qc.groups.map((g, i) => (i === idx ? mutator(g) : g)) };
-        });
-    }
-
-    handleQrefGroupFieldChange(event) {
-        const value = event.detail.value || '';
-        this._mutateQrefGroupLevel(event, g => ({ ...g, field: value }));
-    }
-
-    handleQrefGroupShowChange(event) {
-        const checked = event.target.checked;
-        this._mutateQrefGroupLevel(event, g => ({ ...g, showName: checked }));
-    }
-
-    handleQrefGroupSubtotalChange(event) {
-        const checked = event.target.checked;
-        this._mutateQrefGroupLevel(event, g => ({ ...g, subtotal: checked }));
-    }
-
-    handleQrefColToggle(event) {
-        const checked = event.target.checked;
-        this._updateQrefColumns(event, c => ({ ...c, selected: checked }));
-    }
-
-    handleQrefColHeaderChange(event) {
-        const value = event.target.value;
-        this._updateQrefColumns(event, c => ({ ...c, header: value }));
-    }
-
-    handleQrefColAggChange(event) {
-        const value = event.detail.value;
-        this._updateQrefColumns(event, c => ({ ...c, agg: value }));
-    }
-
-    handleQrefColMove(event) {
-        const idx = parseInt(event.target.dataset.idx, 10);
-        const dir = event.target.dataset.dir;
-        const target = dir === 'up' ? idx - 1 : idx + 1;
-        this._updateQref(event, qc => {
-            if (target < 0 || target >= qc.columns.length) return qc;
-            const cols = [...qc.columns];
-            [cols[idx], cols[target]] = [cols[target], cols[idx]];
-            return { ...qc, columns: recomputeFirstLast(cols) };
-        });
-    }
-
-    handleCopyQueries() {
-        const text = this.queryReferenceText;
-        const done = () => {
-            this.dispatchEvent(new ShowToastEvent({
-                title: 'Copied',
-                message: 'Query reference copied to your clipboard.',
-                variant: 'success'
-            }));
-        };
-        try {
-            navigator.clipboard.writeText(text)
-                .then(done)
-                .catch(() => { this._fallbackCopyText(text, done); });
-        } catch {
-            this._fallbackCopyText(text, done);
-        }
-    }
-
-    _fallbackCopyText(text, done) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.cssText = 'position:fixed;opacity:0;';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        try { document.execCommand('copy'); done(); } catch { /* silent */ }
-        document.body.removeChild(ta);
     }
 
     handleCopyPrompt() {
@@ -1977,104 +1522,6 @@ Generate the complete HTML template now.`;
         } catch {
             this._fallbackCopy(prompt);
         }
-    }
-
-    // ── AI Step 3 — Conditional block handlers ────────────────────────────────
-
-    handleAiCondAdd() {
-        const id = ++_aiCondSeq;
-        this.aiConditionals = [...this.aiConditionals, {
-            id,
-            num: id,
-            description: '',
-            condType: 'truthy',
-            fieldPath: '',
-            operator: '==',
-            value: '',
-            ifContent: '',
-            elseContent: '',
-            showIfPicker: false,
-            showElsePicker: false,
-            isExpression: false
-        }];
-    }
-
-    handleAiCondRemove(event) {
-        const id = Number(event.currentTarget.dataset.id);
-        this.aiConditionals = this.aiConditionals.filter(c => c.id !== id);
-    }
-
-    _updateAiCond(id, patch) {
-        this.aiConditionals = this.aiConditionals.map(c => {
-            if (c.id !== id) return c;
-            const updated = { ...c, ...patch };
-            updated.isExpression = updated.condType === 'expression';
-            return updated;
-        });
-    }
-
-    handleAiCondDescChange(event) {
-        this._updateAiCond(Number(event.currentTarget.dataset.id), { description: event.detail.value });
-    }
-
-    handleAiCondTypeChange(event) {
-        this._updateAiCond(Number(event.currentTarget.dataset.id), { condType: event.detail.value });
-    }
-
-    handleAiCondFieldChange(event) {
-        this._updateAiCond(Number(event.currentTarget.dataset.id), { fieldPath: event.detail.value });
-    }
-
-    handleAiCondOperatorChange(event) {
-        this._updateAiCond(Number(event.currentTarget.dataset.id), { operator: event.detail.value });
-    }
-
-    handleAiCondValueChange(event) {
-        this._updateAiCond(Number(event.currentTarget.dataset.id), { value: event.detail.value });
-    }
-
-    handleAiCondIfContentChange(event) {
-        this._updateAiCond(Number(event.currentTarget.dataset.id), { ifContent: event.detail.value });
-    }
-
-    handleAiCondElseContentChange(event) {
-        this._updateAiCond(Number(event.currentTarget.dataset.id), { elseContent: event.detail.value });
-    }
-
-    handleAiCondIfPickerToggle(event) {
-        const id = Number(event.currentTarget.dataset.id);
-        this.aiConditionals = this.aiConditionals.map(c => ({
-            ...c,
-            showIfPicker: c.id === id ? !c.showIfPicker : false,
-            showElsePicker: false
-        }));
-        this.aiCondTagSearch = '';
-    }
-
-    handleAiCondElsePickerToggle(event) {
-        const id = Number(event.currentTarget.dataset.id);
-        this.aiConditionals = this.aiConditionals.map(c => ({
-            ...c,
-            showElsePicker: c.id === id ? !c.showElsePicker : false,
-            showIfPicker: false
-        }));
-        this.aiCondTagSearch = '';
-    }
-
-    handleAiCondTagSearch(event) {
-        this.aiCondTagSearch = event.target.value;
-    }
-
-    handleInsertAiCondTag(event) {
-        const tag = event.currentTarget.dataset.tag;
-        const id = Number(event.currentTarget.dataset.id);
-        const target = event.currentTarget.dataset.target;
-        this._updateAiCond(id, {
-            [target]: ((this.aiConditionals.find(c => c.id === id) || {})[target] || '') + tag,
-            showIfPicker: false,
-            showElsePicker: false
-        });
-        this.aiCondTagSearch = '';
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

@@ -2216,6 +2216,15 @@
     display: block; font-size: 12px; font-weight: 600;
     color: var(--weave-ink-2); margin-bottom: 4px;
 }
+.cond-content-cols {
+    display: flex; gap: 16px; margin-top: 8px;
+}
+.cond-content-left { flex: 1; min-width: 0; }
+.cond-content-right {
+    width: 240px; flex-shrink: 0;
+    border: 1px solid var(--weave-line); border-radius: 10px;
+    overflow: hidden; align-self: flex-start;
+}
 .rules-empty {
     text-align: center; padding: 3rem 1rem;
     display: flex; flex-direction: column; align-items: center; gap: 8px;

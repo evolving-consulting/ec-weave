@@ -648,6 +648,11 @@
                 oncomponentschanged={handleCanvasComponentsChanged}
                 template-ctas={ctas}
                 template-conditionals={conditionals}
+                template-signer-roles={draftTemplate.signerRoles}
+                template-signer-form-fields={signerFormFields}
+                template-image-sources={draftTemplate.imageSources}
+                template-attachments={draftTemplate.attachments}
+                template-assets={assets}
                 oncomponentedit={handleEditComponent}
                 oncomponentdelete={handleDeleteComponent}
                 oneditbrand={handleEditBrandFromCanvas}
@@ -861,22 +866,75 @@
                         <lightning-input label="Compare Value" value={editingConditional.compareValue} data-field="compareValue" onchange={handleConditionalFieldChange} placeholder="e.g. 0"></lightning-input>
                       </div>
                     </template>
-                    <div class="form-row">
-                      <label class="cond-content-label">True Content (shown when condition is true)</label>
-                      <c-weave-rich-text-editor value={editingConditional.trueContent} onchange={handleConditionalTrueContentChange} placeholder="Content when condition is met…"></c-weave-rich-text-editor>
-                    </div>
-                    <div class="form-row">
-                      <button class="btn-link" onclick={handleToggleConditionalElse}>
-                        <template if:true={showConditionalElse}>Hide Else Content</template>
-                        <template if:false={showConditionalElse}>+ Add Else Content</template>
-                      </button>
-                    </div>
-                    <template if:true={showConditionalElse}>
-                      <div class="form-row">
-                        <label class="cond-content-label">False Content (shown when condition is false)</label>
-                        <c-weave-rich-text-editor value={editingConditional.falseContent} onchange={handleConditionalFalseContentChange} placeholder="Content when condition is not met…"></c-weave-rich-text-editor>
+                    <div class="cond-content-cols">
+                      <div class="cond-content-left">
+                        <div class="form-row">
+                          <label class="cond-content-label">True Content (shown when condition is true)</label>
+                          <c-weave-rich-text-editor data-cond-target="true" value={editingConditional.trueContent} onchange={handleConditionalTrueContentChange} onfocusin={handleConditionalEditorFocus} placeholder="Content when condition is met…"></c-weave-rich-text-editor>
+                        </div>
+                        <div class="form-row">
+                          <button class="btn-link" onclick={handleToggleConditionalElse}>
+                            <template if:true={showConditionalElse}>Hide Else Content</template>
+                            <template if:false={showConditionalElse}>+ Add Else Content</template>
+                          </button>
+                        </div>
+                        <template if:true={showConditionalElse}>
+                          <div class="form-row">
+                            <label class="cond-content-label">False Content (shown when condition is false)</label>
+                            <c-weave-rich-text-editor data-cond-target="false" value={editingConditional.falseContent} onchange={handleConditionalFalseContentChange} onfocusin={handleConditionalEditorFocus} placeholder="Content when condition is not met…"></c-weave-rich-text-editor>
+                          </div>
+                        </template>
                       </div>
-                    </template>
+                      <div class="cond-content-right">
+                        <div class="merge-panel">
+                          <div class="merge-panel__header">
+                            <span class="merge-panel__title">Merge Tags</span>
+                            <span class="merge-panel__hint">Click to insert</span>
+                          </div>
+                          <input
+                            type="search"
+                            class="merge-panel__search"
+                            placeholder="Search fields…"
+                            value={condMergeTagSearch}
+                            oninput={handleCondMergeTagSearch}
+                          />
+                          <template if:true={isLoadingMergeTags}>
+                            <p class="merge-panel__loading">Loading fields…</p>
+                          </template>
+                          <div class="merge-panel__groups">
+                            <template for:each={condMergeTagGroups} for:item="group">
+                              <div key={group.key} class="merge-group">
+                                <p class="merge-group__label">{group.label}</p>
+                                <template if:true={group.hasFields}>
+                                  <div class="merge-group__chips">
+                                    <template for:each={group.fields} for:item="f">
+                                      <button
+                                        key={f.apiName}
+                                        class="merge-chip"
+                                        data-tag={f.tag}
+                                        onclick={handleInsertCondMergeTag}
+                                        title={f.tag}
+                                      >
+                                        {f.apiName}
+                                        <span
+                                          class="merge-chip__copy"
+                                          data-tag={f.tag}
+                                          onclick={handleCopyMergeTag}
+                                          title="Copy to clipboard"
+                                        >⎘</span>
+                                      </button>
+                                    </template>
+                                  </div>
+                                </template>
+                                <template if:false={group.hasFields}>
+                                  <p class="merge-group__empty">No matching fields</p>
+                                </template>
+                              </div>
+                            </template>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                     <div class="form-actions">
                       <button class="btn-cancel" onclick={handleCancelConditional}>Cancel</button>
                       <button class="btn-primary" onclick={handleSaveConditional}>Save Conditional</button>
