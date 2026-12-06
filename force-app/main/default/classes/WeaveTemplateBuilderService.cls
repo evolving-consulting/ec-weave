@@ -781,7 +781,8 @@ public with sharing class WeaveTemplateBuilderService {
             Condition_Type__c = dto.conditionType,
             Field_Path__c = dto.fieldPath,
             Operator__c = dto.operator,
-            Compare_Value__c = dto.compareValue,
+            // Quotes are syntax, not data: the renderer compares the bare value
+            Compare_Value__c = dto.compareValue != null ? GenericMergeFieldResolver.stripQuotes(dto.compareValue) : null,
             True_Content__c = dto.trueContent,
             False_Content__c = dto.falseContent
         );
