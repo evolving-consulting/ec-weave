@@ -19,6 +19,18 @@ public with sharing class WeaveEmailTemplateRenderer {
     private static Map<String, Weave_Template_CTA__c> activeCtas;
     /** Conditional block records for the template being rendered. Transaction-scoped. */
     private static Map<String, Weave_Template_Conditional__c> activeConditionals;
+    /** Top-level queries of the template being rendered, keyed by lower-cased Query_API_Name__c.
+        Lets a conditional whose Field_Path__c starts with a query name find that query. */
+    private static Map<String, Weave_Template_Query__c> activeQueryByKey = new Map<String, Weave_Template_Query__c>();
+    /** Rows already fetched per query (lower-cased API name) for this render, so a conditional
+        outside a section reuses the section's rows instead of issuing another SOQL. */
+    private static Map<String, List<SObject>> queryRowCache = new Map<String, List<SObject>>();
+    /** Parent record + context of the template being rendered; row-scoped conditionals need the
+        real parent because a row's merge context carries the row in its parentRecord slot. */
+    private static GenericMergeFieldResolver.MergeContext activeRenderContext;
+    private static Id activeRecordId;
+    /** Max depth for conditionals whose content contains further conditionals. */
+    private static final Integer MAX_CONDITIONAL_DEPTH = 5;
 
     /** Aggregate values for {{Agg.Query.FN.Field}} tags in the component being rendered,
         keyed by aggKey(). Reset per component by beginAggScope(). */
@@ -187,6 +199,7 @@ public with sharing class WeaveEmailTemplateRenderer {
         GenericMergeFieldResolver.MergeContext context,
         List<Weave_Template_Query__c> queries
     ) {
+        registerRenderScope(context, recordId, queries);
         // Component-level visibility: skip entirely when condition evaluates to false
         if (String.isNotBlank(c.Visibility_Condition__c)) {
             if (!GenericMergeFieldResolver.evaluateCondition(c.Visibility_Condition__c.trim(), context)) return '';
@@ -248,6 +261,9 @@ public with sharing class WeaveEmailTemplateRenderer {
             childRecords = Database.query(finalSoql);
         } catch (QueryException e) {
             throw WeaveErrors.fail('Unable to execute query for Related Table component: ' + e.getMessage());
+        }
+        if (String.isNotBlank(c.Linked_Query__r.Query_API_Name__c)) {
+            queryRowCache.put(c.Linked_Query__r.Query_API_Name__c.toLowerCase(), childRecords);
         }
         if (childRecords == null || childRecords.isEmpty()) return '';
 
@@ -1051,11 +1067,8 @@ public with sharing class WeaveEmailTemplateRenderer {
             // Past the deepest grouping level (or ungrouped entirely) — plain data rows.
             for (SObject row : rows) {
                 GenericMergeFieldResolver.MergeContext rowCtx =
-                    rowContext(row, parentObjectApiName, contextByRowId);
-                outHtml += GenericMergeFieldResolver.resolveTemplate(
-                    GenericMergeFieldResolver.resolveConditionals(parts.rowTemplate, rowCtx),
-                    rowCtx
-                );
+                    rowContext(row, queryApiName, parentObjectApiName, contextByRowId);
+                outHtml += resolveRowTemplate(parts.rowTemplate, rowCtx, new RowScope(queryApiName, row));
             }
             return outHtml;
         }
@@ -1068,11 +1081,8 @@ public with sharing class WeaveEmailTemplateRenderer {
             if (rowGroup.isEmpty()) continue;
             if (!String.isBlank(headerTemplate)) {
                 GenericMergeFieldResolver.MergeContext headerCtx =
-                    rowContext(rowGroup[0], parentObjectApiName, contextByRowId);
-                outHtml += GenericMergeFieldResolver.resolveTemplate(
-                    GenericMergeFieldResolver.resolveConditionals(headerTemplate, headerCtx),
-                    headerCtx
-                );
+                    rowContext(rowGroup[0], queryApiName, parentObjectApiName, contextByRowId);
+                outHtml += resolveRowTemplate(headerTemplate, headerCtx, new RowScope(queryApiName, rowGroup[0]));
             }
             outHtml += renderGroupLevel(
                 rowGroup, levelIndex + 1, parts, queryApiName, childObjectApiName,
@@ -1082,14 +1092,11 @@ public with sharing class WeaveEmailTemplateRenderer {
                 // Totals for this block only, then the group's own merge tags (the heading
                 // value, say) resolved against its first row.
                 GenericMergeFieldResolver.MergeContext subCtx =
-                    rowContext(rowGroup[0], parentObjectApiName, contextByRowId);
+                    rowContext(rowGroup[0], queryApiName, parentObjectApiName, contextByRowId);
                 String subtotal = processGroupAggTags(
                     subtotalTemplate, queryApiName, childObjectApiName, rowGroup
                 );
-                outHtml += GenericMergeFieldResolver.resolveTemplate(
-                    GenericMergeFieldResolver.resolveConditionals(subtotal, subCtx),
-                    subCtx
-                );
+                outHtml += resolveRowTemplate(subtotal, subCtx, new RowScope(queryApiName, rowGroup[0]));
             }
         }
         return outHtml;
@@ -1098,13 +1105,34 @@ public with sharing class WeaveEmailTemplateRenderer {
     /** Pre-built context for a row (multi-level sections), else a fresh one. */
     private static GenericMergeFieldResolver.MergeContext rowContext(
         SObject row,
+        String queryApiName,
         String parentObjectApiName,
         Map<Id, GenericMergeFieldResolver.MergeContext> contextByRowId
     ) {
-        if (contextByRowId != null && row.Id != null && contextByRowId.containsKey(row.Id)) {
-            return contextByRowId.get(row.Id);
+        GenericMergeFieldResolver.MergeContext ctx =
+            (contextByRowId != null && row.Id != null && contextByRowId.containsKey(row.Id))
+                ? contextByRowId.get(row.Id)
+                : buildContext(row, parentObjectApiName);
+        // {{queryApiName.Field}} inside a row means this row. Copy the alias map first: it
+        // starts as the shared standard-alias map and must not leak one row into the next.
+        if (String.isNotBlank(queryApiName)) {
+            ctx.aliasRecords = new Map<String, SObject>(ctx.aliasRecords);
+            ctx.aliasRecords.put(queryApiName, row);
         }
-        return buildContext(row, parentObjectApiName);
+        return ctx;
+    }
+
+    /** Row/header/subtotal template → HTML: Conditional records (row-scoped), {{#IF}} blocks, merge tags. */
+    private static String resolveRowTemplate(
+        String template,
+        GenericMergeFieldResolver.MergeContext rowCtx,
+        RowScope scope
+    ) {
+        String html = resolveConditionalTags(template, rowCtx, scope);
+        return GenericMergeFieldResolver.resolveTemplate(
+            GenericMergeFieldResolver.resolveConditionals(html, rowCtx),
+            rowCtx
+        );
     }
 
     /** Collects every top-level <tr>…</tr> block in document order (nested <tr>s don't split it). */
@@ -1447,10 +1475,7 @@ public with sharing class WeaveEmailTemplateRenderer {
             String renderedRows = '';
             if (!String.isBlank(childObjectApiName)) {
                 try {
-                    GenericDynamicQueryService.assertValidField(childObjectApiName, q.Parent_Lookup_Field__c);
-                    String soqlWithCurrency = injectSelectField(q.SOQL_Query__c, childObjectApiName, 'CurrencyIsoCode');
-                    String finalSoql = injectParentFilter(soqlWithCurrency, q.Parent_Lookup_Field__c);
-                    List<SObject> rows = Database.query(finalSoql);
+                    List<SObject> rows = fetchQueryRows(q, recordId);
                     computeAggs(q.Query_API_Name__c, childObjectApiName, rows);
                     if (rows != null && !rows.isEmpty()) {
                         renderedRows = renderGroupedRows(
@@ -1855,6 +1880,10 @@ public with sharing class WeaveEmailTemplateRenderer {
     private static void loadCtasAndConditionals(Id templateId) {
         activeCtas = new Map<String, Weave_Template_CTA__c>();
         activeConditionals = new Map<String, Weave_Template_Conditional__c>();
+        queryRowCache = new Map<String, List<SObject>>();
+        activeQueryByKey = new Map<String, Weave_Template_Query__c>();
+        activeRenderContext = null;
+        activeRecordId = null;
         for (Weave_Template_CTA__c cta : [
             SELECT Id, API_Name__c, Label__c, URL__c, Background_Color__c, Text_Color__c,
                 Border_Radius__c, Alignment__c, Font_Size__c
@@ -1909,43 +1938,224 @@ public with sharing class WeaveEmailTemplateRenderer {
     }
 
     private static final Pattern COND_TAG_PATTERN = Pattern.compile('\\{\\{Conditional\\.([A-Za-z_][A-Za-z0-9_]*)\\}\\}');
+    private static final Pattern BLOCK_COND_OPEN = Pattern.compile('\\{\\{#Conditional\\.([A-Za-z_][A-Za-z0-9_]*)\\}\\}');
+
+    /** The query row a template is being rendered for; null at component scope. */
+    private class RowScope {
+        String queryKey;
+        String queryApiName;
+        SObject row;
+        RowScope(String queryApiName, SObject row) {
+            this.queryApiName = queryApiName;
+            this.queryKey = queryApiName != null ? queryApiName.toLowerCase() : null;
+            this.row = row;
+        }
+    }
+
+    /** Remembers the parent context, record and queries of the render in progress. */
+    private static void registerRenderScope(
+        GenericMergeFieldResolver.MergeContext context,
+        Id recordId,
+        List<Weave_Template_Query__c> queries
+    ) {
+        activeRenderContext = context;
+        if (activeRecordId != recordId) queryRowCache = new Map<String, List<SObject>>();
+        activeRecordId = recordId;
+        activeQueryByKey = new Map<String, Weave_Template_Query__c>();
+        if (queries == null) return;
+        for (Weave_Template_Query__c q : queries) {
+            if (String.isNotBlank(q.Query_API_Name__c)) activeQueryByKey.put(q.Query_API_Name__c.toLowerCase(), q);
+        }
+    }
+
+    /** Runs a top-level query for the record being rendered, once per render. Throws on bad SOQL. */
+    @SuppressWarnings('PMD.ApexSOQLInjection')
+    private static List<SObject> fetchQueryRows(Weave_Template_Query__c q, Id recordId) {
+        String key = q.Query_API_Name__c != null ? q.Query_API_Name__c.toLowerCase() : null;
+        if (key != null && queryRowCache.containsKey(key)) return queryRowCache.get(key);
+        String childObjectApiName = extractObjectName(q.SOQL_Query__c);
+        GenericDynamicQueryService.assertValidField(childObjectApiName, q.Parent_Lookup_Field__c);
+        String soqlWithCurrency = injectSelectField(q.SOQL_Query__c, childObjectApiName, 'CurrencyIsoCode');
+        String finalSoql = injectParentFilter(soqlWithCurrency, q.Parent_Lookup_Field__c);
+        List<SObject> rows = Database.query(finalSoql);
+        if (rows == null) rows = new List<SObject>();
+        if (key != null) queryRowCache.put(key, rows);
+        return rows;
+    }
+
+    /** Rows of a query for conditional evaluation; empty (never an exception) when unavailable. */
+    private static List<SObject> rowsForConditional(String queryKey) {
+        if (queryRowCache.containsKey(queryKey)) return queryRowCache.get(queryKey);
+        Weave_Template_Query__c q = activeQueryByKey.get(queryKey);
+        if (q == null || activeRecordId == null
+            || String.isBlank(q.SOQL_Query__c) || String.isBlank(q.Parent_Lookup_Field__c)) {
+            return new List<SObject>();
+        }
+        try {
+            return fetchQueryRows(q, activeRecordId);
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'Conditional could not load rows for ' + queryKey + ': ' + e.getMessage());
+            queryRowCache.put(queryKey, new List<SObject>());
+            return queryRowCache.get(queryKey);
+        }
+    }
 
     private static String resolveConditionalTags(String html, GenericMergeFieldResolver.MergeContext context) {
-        if (String.isBlank(html) || activeConditionals == null || activeConditionals.isEmpty() || !html.contains('{{Conditional.')) return html;
-        Matcher m = COND_TAG_PATTERN.matcher(html);
-        while (m.find()) {
-            String apiName = m.group(1);
-            Weave_Template_Conditional__c cond = activeConditionals.get(apiName.toLowerCase());
-            if (cond != null) {
-                Boolean result = evaluateConditionalRecord(cond, context);
-                String content = result
-                    ? (String.isNotBlank(cond.True_Content__c) ? cond.True_Content__c : '')
-                    : (String.isNotBlank(cond.False_Content__c) ? cond.False_Content__c : '');
-                html = html.replace(m.group(0), content);
-            }
+        return resolveConditionalTags(html, context, null);
+    }
+
+    /**
+     * Expands {{#Conditional.X}}…{{/Conditional.X}} blocks and {{Conditional.X}} tags. Content a
+     * conditional inserts may hold further conditionals, so repeat up to MAX_CONDITIONAL_DEPTH.
+     * Unknown names render as nothing rather than leaking the raw tag.
+     */
+    private static String resolveConditionalTags(
+        String html,
+        GenericMergeFieldResolver.MergeContext context,
+        RowScope scope
+    ) {
+        if (String.isBlank(html) || !html.contains('Conditional.')) return html;
+        for (Integer depth = 0; depth < MAX_CONDITIONAL_DEPTH; depth++) {
+            Boolean hasBlock = html.contains('{{#Conditional.');
+            Boolean hasTag = html.contains('{{Conditional.');
+            if (!hasBlock && !hasTag) break;
+            if (hasBlock) html = resolveBlockConditionalTags(html, context, scope);
+            if (html.contains('{{Conditional.')) html = resolveInlineConditionalTags(html, context, scope);
         }
         return html;
     }
 
-    private static Boolean evaluateConditionalRecord(Weave_Template_Conditional__c cond, GenericMergeFieldResolver.MergeContext context) {
-        if (String.isBlank(cond.Condition_Type__c) || String.isBlank(cond.Field_Path__c)) return false;
-        String condType = cond.Condition_Type__c;
-        if (condType == 'Truthy') {
-            Object val = GenericMergeFieldResolver.resolveValue(cond.Field_Path__c, context);
-            return val != null && String.isNotBlank(String.valueOf(val));
+    private static String resolveInlineConditionalTags(
+        String html,
+        GenericMergeFieldResolver.MergeContext context,
+        RowScope scope
+    ) {
+        Matcher m = COND_TAG_PATTERN.matcher(html);
+        String out = '';
+        Integer lastEnd = 0;
+        while (m.find()) {
+            out += html.substring(lastEnd, m.start());
+            Weave_Template_Conditional__c cond = activeConditionals != null
+                ? activeConditionals.get(m.group(1).toLowerCase()) : null;
+            if (cond == null) {
+                System.debug(LoggingLevel.WARN, 'Unknown conditional: ' + m.group(1));
+            } else {
+                String content = evaluateConditionalRecord(cond, context, scope)
+                    ? cond.True_Content__c : cond.False_Content__c;
+                out += String.isNotBlank(content) ? content : '';
+            }
+            lastEnd = m.end();
         }
-        if (condType == 'Falsy') {
-            Object val = GenericMergeFieldResolver.resolveValue(cond.Field_Path__c, context);
-            return val == null || String.isBlank(String.valueOf(val));
+        return out + html.substring(lastEnd);
+    }
+
+    private static String resolveBlockConditionalTags(
+        String html,
+        GenericMergeFieldResolver.MergeContext context,
+        RowScope scope
+    ) {
+        Integer guard = 50;
+        Matcher m = BLOCK_COND_OPEN.matcher(html);
+        while (guard-- > 0 && m.find()) {
+            String apiName = m.group(1);
+            String closeTag = '{{/Conditional.' + apiName + '}}';
+            Integer closeIdx = html.indexOf(closeTag, m.end());
+            String replacement;
+            Integer blockEnd;
+            if (closeIdx < 0) {
+                // Unclosed block: drop the stray opening tag, keep the content
+                replacement = '';
+                blockEnd = m.end();
+            } else {
+                Weave_Template_Conditional__c cond = activeConditionals != null
+                    ? activeConditionals.get(apiName.toLowerCase()) : null;
+                if (cond == null) System.debug(LoggingLevel.WARN, 'Unknown block conditional: ' + apiName);
+                Boolean show = cond != null && evaluateConditionalRecord(cond, context, scope);
+                replacement = show ? html.substring(m.end(), closeIdx) : '';
+                blockEnd = closeIdx + closeTag.length();
+            }
+            html = html.substring(0, m.start()) + replacement + html.substring(blockEnd);
+            m = BLOCK_COND_OPEN.matcher(html);
         }
-        // Expression: build "Field Operator Value" and delegate
-        String expr = cond.Field_Path__c;
-        if (String.isNotBlank(cond.Operator__c) && cond.Compare_Value__c != null) {
-            String cv = cond.Compare_Value__c;
-            Boolean isNumeric = cv.isNumeric() || (cv.contains('.') && cv.replaceAll('[0-9.]', '').length() == 0);
-            expr += ' ' + cond.Operator__c + ' ' + (isNumeric ? cv : '\'' + cv + '\'');
+        return html;
+    }
+
+    /**
+     * Evaluates a Weave_Template_Conditional__c, picking the data its Field_Path__c points at:
+     *  - "<query>.Field" inside a row of that query        → that row
+     *  - "<query>.Field" anywhere else                     → true when ANY row of the query
+     *    passes (Falsy: when NO row has a value); a query with no rows is false (Falsy: true)
+     *  - "Parent.Field" / "Field"                          → the parent record (inside a row a
+     *    bare field is looked up on the row first)
+     */
+    private static Boolean evaluateConditionalRecord(
+        Weave_Template_Conditional__c cond,
+        GenericMergeFieldResolver.MergeContext context,
+        RowScope scope
+    ) {
+        if (String.isBlank(cond.Field_Path__c)) return false;
+        String path = cond.Field_Path__c.trim();
+        String condType = String.isNotBlank(cond.Condition_Type__c) ? cond.Condition_Type__c : 'Truthy';
+
+        String firstSegment = path.contains('.') ? path.substringBefore('.') : null;
+        String queryKey = (firstSegment != null && firstSegment != 'Parent'
+            && activeQueryByKey.containsKey(firstSegment.toLowerCase()))
+            ? firstSegment.toLowerCase() : null;
+
+        if (queryKey != null && (scope == null || scope.queryKey != queryKey)) {
+            Weave_Template_Query__c q = activeQueryByKey.get(queryKey);
+            Boolean anyTruthy = false;
+            for (SObject row : rowsForConditional(queryKey)) {
+                GenericMergeFieldResolver.MergeContext ctx =
+                    conditionContext(context, new RowScope(q.Query_API_Name__c, row));
+                if (condType == 'Falsy') {
+                    if (GenericMergeFieldResolver.isTruthyValue(GenericMergeFieldResolver.resolveValue(path, ctx))) {
+                        anyTruthy = true;
+                        break;
+                    }
+                } else if (testConditional(cond, condType, path, ctx)) {
+                    return true;
+                }
+            }
+            return condType == 'Falsy' ? !anyTruthy : false;
         }
-        return GenericMergeFieldResolver.evaluateCondition(expr, context);
+        return testConditional(cond, condType, path, conditionContext(context, scope));
+    }
+
+    private static Boolean testConditional(
+        Weave_Template_Conditional__c cond,
+        String condType,
+        String path,
+        GenericMergeFieldResolver.MergeContext ctx
+    ) {
+        Object val = GenericMergeFieldResolver.resolveValue(path, ctx);
+        if (condType == 'Falsy') return !GenericMergeFieldResolver.isTruthyValue(val);
+        if (condType == 'Expression' && String.isNotBlank(cond.Operator__c) && cond.Compare_Value__c != null) {
+            return GenericMergeFieldResolver.compareValue(val, cond.Operator__c.trim(), cond.Compare_Value__c);
+        }
+        return GenericMergeFieldResolver.isTruthyValue(val);
+    }
+
+    /**
+     * Context a condition is evaluated in: the real parent record (Parent.X), plus — when
+     * scoped to a row — that row as the child record and under its query's alias.
+     */
+    private static GenericMergeFieldResolver.MergeContext conditionContext(
+        GenericMergeFieldResolver.MergeContext context,
+        RowScope scope
+    ) {
+        GenericMergeFieldResolver.MergeContext base = activeRenderContext != null ? activeRenderContext : context;
+        if (scope == null) return base != null ? base : context;
+        GenericMergeFieldResolver.MergeContext ctx = new GenericMergeFieldResolver.MergeContext();
+        ctx.parentRecord = base != null ? base.parentRecord : null;
+        ctx.parentObjectApiName = base != null ? base.parentObjectApiName : null;
+        ctx.childRecord = scope.row;
+        ctx.childObjectApiName = scope.row != null ? String.valueOf(scope.row.getSObjectType()) : null;
+        ctx.aliasRecords = new Map<String, SObject>(base != null && base.aliasRecords != null
+            ? base.aliasRecords : new Map<String, SObject>());
+        if (String.isNotBlank(scope.queryApiName)) ctx.aliasRecords.put(scope.queryApiName, scope.row);
+        ctx.aliasValues = base != null && base.aliasValues != null ? base.aliasValues : new Map<String, String>();
+        return ctx;
     }
 
     // ── Rendered Email DTO ────────────────────────────────────────────────────
