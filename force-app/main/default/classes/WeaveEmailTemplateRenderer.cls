@@ -1909,9 +1909,16 @@ public with sharing class WeaveEmailTemplateRenderer {
     }
 
     private static final Pattern COND_TAG_PATTERN = Pattern.compile('\\{\\{Conditional\\.([A-Za-z_][A-Za-z0-9_]*)\\}\\}');
+    private static final Pattern BLOCK_COND_OPEN = Pattern.compile('\\{\\{#Conditional\\.([A-Za-z_][A-Za-z0-9_]*)\\}\\}');
 
     private static String resolveConditionalTags(String html, GenericMergeFieldResolver.MergeContext context) {
-        if (String.isBlank(html) || activeConditionals == null || activeConditionals.isEmpty() || !html.contains('{{Conditional.')) return html;
+        if (String.isBlank(html) || activeConditionals == null || activeConditionals.isEmpty()) return html;
+        // Block conditionals first: {{#Conditional.Name}}...{{/Conditional.Name}}
+        if (html.contains('{{#Conditional.')) {
+            html = resolveBlockConditionalTags(html, context);
+        }
+        // Single self-closing tags: {{Conditional.Name}}
+        if (!html.contains('{{Conditional.')) return html;
         Matcher m = COND_TAG_PATTERN.matcher(html);
         while (m.find()) {
             String apiName = m.group(1);
@@ -1923,6 +1930,27 @@ public with sharing class WeaveEmailTemplateRenderer {
                     : (String.isNotBlank(cond.False_Content__c) ? cond.False_Content__c : '');
                 html = html.replace(m.group(0), content);
             }
+        }
+        return html;
+    }
+
+    private static String resolveBlockConditionalTags(String html, GenericMergeFieldResolver.MergeContext context) {
+        Matcher m = BLOCK_COND_OPEN.matcher(html);
+        while (m.find()) {
+            String apiName = m.group(1);
+            String closeTag = '{{/Conditional.' + apiName + '}}';
+            Integer closeIdx = html.indexOf(closeTag, m.end());
+            if (closeIdx < 0) continue;
+            String fullBlock = html.substring(m.start(), closeIdx + closeTag.length());
+            String innerContent = html.substring(m.end(), closeIdx);
+            Weave_Template_Conditional__c cond = activeConditionals.get(apiName.toLowerCase());
+            if (cond != null) {
+                Boolean result = evaluateConditionalRecord(cond, context);
+                html = html.replace(fullBlock, result ? innerContent : '');
+            } else {
+                html = html.replace(fullBlock, '');
+            }
+            m = BLOCK_COND_OPEN.matcher(html);
         }
         return html;
     }
