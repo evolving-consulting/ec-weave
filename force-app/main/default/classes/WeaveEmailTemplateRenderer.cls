@@ -208,6 +208,12 @@ public with sharing class WeaveEmailTemplateRenderer {
         // {{CTA.ApiName}} / {{Conditional.ApiName}} expand to their stored HTML before merge resolution
         html = resolveCtaTags(html);
         html = resolveConditionalTags(html, context);
+        // Conditionals may inject {{Section.*}} / {{Agg.*}} tags — run a second pass
+        if (html.contains('{{Section.') || html.containsIgnoreCase('{{Agg.')) {
+            beginAggScope(html);
+            html = processInlineSections(html, recordId, queries, parentObjectApiName);
+            html = processAggTags(html);
+        }
         // {{Brand.*}} tags are valid in component HTML, not only in the brand header/footer
         if (activeBrand != null && html.contains('{{Brand.')) html = resolveBrandMergeTags(html, activeBrand);
         html = GenericMergeFieldResolver.resolveConditionals(html, context);
