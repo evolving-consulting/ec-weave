@@ -51,11 +51,8 @@
         </button>
       </div>
       <div class="toolbar-actions">
-        <button class="btn-copy-queries" onclick={handleOpenQueryRef} title="Preview every configured query, pick grouping and totals, then copy the exact merge tags Weave expects">
-          &#10697;&nbsp;Queries &amp; Tags
-        </button>
         <button class="btn-generate-ai" onclick={handleOpenAiModal}>
-          ✦ Generate with AI
+          ✦ AI Prompt Builder
         </button>
       </div>
     </div>
@@ -421,6 +418,19 @@
             <span class="insert-panel-title">Insert CTA Button</span>
             <button class="edit-panel-close" onclick={handleInsertCtaClose}>&#x2715;</button>
           </div>
+          <!-- Record picker -->
+          <template if:true={hasTemplateCtas}>
+            <p class="insert-panel-subtitle">From defined CTAs</p>
+            <div class="record-picker-list">
+              <template for:each={templateCtas} for:item="ctaRec">
+                <button key={ctaRec.id} class="record-picker-item" data-apiname={ctaRec.apiName} onclick={handleInsertCtaRecord}>
+                  <span class="record-picker-name">{ctaRec.label}</span>
+                  <span class="record-picker-tag">&#123;&#123;CTA.{ctaRec.apiName}&#125;&#125;</span>
+                </button>
+              </template>
+            </div>
+            <p class="insert-panel-divider">— or build inline —</p>
+          </template>
           <div class="form-row">
             <lightning-input
               label="Button Label"
@@ -536,7 +546,7 @@
           <div class="ai-modal-header">
             <div>
               <span class="ai-modal-eyebrow">AI PROMPT BUILDER</span>
-              <p class="ai-modal-title">Generate with AI</p>
+              <p class="ai-modal-title">AI Prompt Builder</p>
             </div>
             <button class="edit-panel-close ai-modal-close" onclick={handleCloseAiModal}>&#x2715;</button>
           </div>
@@ -550,22 +560,7 @@
             <div class="ai-step-connector"></div>
             <div class={aiStepClass2}>
               <span class="ai-step-num">2</span>
-              <span class="ai-step-name">Select Data</span>
-            </div>
-            <div class="ai-step-connector"></div>
-            <div class={aiStepClass3}>
-              <span class="ai-step-num">3</span>
-              <span class="ai-step-name">Conditionals</span>
-            </div>
-            <div class="ai-step-connector"></div>
-            <div class={aiStepClass4}>
-              <span class="ai-step-num">4</span>
-              <span class="ai-step-name">Brand</span>
-            </div>
-            <div class="ai-step-connector"></div>
-            <div class={aiStepClass5}>
-              <span class="ai-step-num">5</span>
-              <span class="ai-step-name">Review Prompt</span>
+              <span class="ai-step-name">Review &amp; Copy</span>
             </div>
           </div>
 
@@ -585,512 +580,201 @@
                   onchange={handleAiDescriptionChange}
                   variant="label-hidden"
                 ></lightning-textarea>
+
+                <div class="ai-data-ref">
+                  <p class="ai-data-ref-heading">Your Template Data</p>
+                  <p class="field-hint">Everything below is auto-included in the prompt. Reference specifics in your description to guide the AI.</p>
+
+                  <template if:true={hasParentFields}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">Parent Fields ({aiParentFieldCount})</summary>
+                      <div class="ai-data-items">
+                        <template for:each={aiParentFieldList} for:item="f">
+                          <span key={f} class="ai-data-item">{f}</span>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <template if:true={hasChildQueries}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">Queries ({aiChildQueryCount})</summary>
+                      <div class="ai-data-list">
+                        <template for:each={aiChildQuerySummaries} for:item="q">
+                          <p key={q.name} class="ai-data-line">
+                            <strong>{q.name}</strong> — {q.object} · {q.columnCount} columns
+                            <template if:true={q.hasGroups}> · grouped</template>
+                            <template if:true={q.hasAggs}> · totals</template>
+                          </p>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <template if:true={hasTemplateCtas}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">CTA Buttons ({aiCtaCount})</summary>
+                      <div class="ai-data-list">
+                        <template for:each={templateCtas} for:item="cta">
+                          <p key={cta.apiName} class="ai-data-line">{cta.label} — &#123;&#123;CTA.{cta.apiName}&#125;&#125;</p>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <template if:true={hasTemplateConditionals}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">Conditionals ({aiConditionalCount})</summary>
+                      <div class="ai-data-list">
+                        <template for:each={aiConditionalSummaries} for:item="cond">
+                          <p key={cond.key} class="ai-data-line">{cond.summary}</p>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <template if:true={hasBrandRules}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">Brand Rules ({aiBrandRuleCount})</summary>
+                      <div class="ai-data-list">
+                        <template for:each={aiBrandRuleSummaries} for:item="br">
+                          <p key={br.key} class="ai-data-line">{br.summary}</p>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <template if:true={hasSignerRoles}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">Signers ({aiSignerCount})</summary>
+                      <div class="ai-data-list">
+                        <template for:each={aiSignerSummaries} for:item="s">
+                          <p key={s.role} class="ai-data-line">{s.role} — &#123;&#123;@{s.role}:Full&#125;&#125;, &#123;&#123;@{s.role}:Initials&#125;&#125;, &#123;&#123;@{s.role}:Date&#125;&#125;</p>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <template if:true={hasTemplateImages}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">Images ({aiImageCount})</summary>
+                      <div class="ai-data-items">
+                        <template for:each={templateImages} for:item="img">
+                          <span key={img.cvId} class="ai-data-item">{img.name}</span>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <template if:true={hasImageSources}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">Image Galleries ({aiGalleryCount})</summary>
+                      <div class="ai-data-list">
+                        <template for:each={aiGallerySummaries} for:item="g">
+                          <p key={g.apiName} class="ai-data-line">&#123;&#123;Images.{g.apiName}&#125;&#125; — {g.source}</p>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <template if:true={hasAttachments}>
+                    <details class="ai-data-section">
+                      <summary class="ai-data-summary">Attachments ({aiAttachmentCount})</summary>
+                      <div class="ai-data-list">
+                        <template for:each={aiAttachmentSummaries} for:item="a">
+                          <p key={a.key} class="ai-data-line">{a.source}</p>
+                        </template>
+                      </div>
+                    </details>
+                  </template>
+
+                  <details class="ai-data-section">
+                    <summary class="ai-data-summary">Brand</summary>
+                    <p class="ai-data-line">
+                      <template if:true={hasBrandLinked}>{brandDisplayName} (linked)</template>
+                      <template if:false={hasBrandLinked}>No brand set — configure on Step 2 if needed</template>
+                    </p>
+                  </details>
+
+                  <details class="ai-data-section">
+                    <summary class="ai-data-summary">Global Tags</summary>
+                    <p class="ai-data-line field-hint">Dates, sender info, org info, pagination — all included automatically.</p>
+                  </details>
+                </div>
               </div>
             </template>
-
-            <!-- Step 2: Select the data -->
+            <!-- Step 2: Review & Copy -->
             <template if:true={isAiStep2}>
               <div class="ai-section">
-                <div class="ai-section-heading">
-                  <span class="ai-section-label">Select the data to include</span>
-                </div>
-
-                <!-- 2a: Merge Fields -->
-                <div class="ai-subsection">
-                  <p class="ai-subsection-title">Merge Fields</p>
-                  <template if:true={hasParentFields}>
-                    <div class="ai-fields-list">
-                      <template for:each={aiParentFieldOptions} for:item="f">
-                        <label key={f.value} class="ai-field-checkbox-label">
-                          <input type="checkbox" checked={f.checked} data-field={f.value}
-                            onchange={handleAiFieldToggle} />
-                          <span>{f.label}</span>
-                        </label>
-                      </template>
-                    </div>
-                  </template>
-                  <template if:false={hasParentFields}>
-                    <p class="field-hint">Set a parent object on the template to see available fields.</p>
-                  </template>
-                </div>
-
-                <!-- 2a-ii: Global tags -->
-                <div class="ai-subsection">
-                  <p class="ai-subsection-title">Global Tags</p>
-                  <p class="field-hint">Dates, the sending user, the org, and pagination.
-                    Ticked tags are named in the prompt so the model emits them verbatim.</p>
-                  <div class="ai-fields-list">
-                    <template for:each={aiGlobalTagOptions} for:item="gt">
-                      <label key={gt.key} class="ai-field-checkbox-label">
-                        <input type="checkbox" checked={gt.checked} data-tag={gt.tag}
-                          onchange={handleAiGlobalTagToggle} />
-                        <span>{gt.label}</span>
-                      </label>
-                    </template>
-                  </div>
-                </div>
-
-                <div class="ai-subsection">
-
-                  <!-- Query table configs -->
-                  <template if:true={hasQueries}>
-                    <div class="ai-queries-section">
-                      <p class="ai-subsection-subtitle">Related Queries</p>
-                      <template for:each={aiQueryConfigsView} for:item="qc">
-                        <div key={qc.queryId} class="ai-query-config">
-                          <label class="ai-field-checkbox-label ai-query-toggle">
-                            <input type="checkbox" checked={qc.include} data-qid={qc.queryId}
-                              onchange={handleAiQueryToggle} />
-                            <span class="ai-query-name">{qc.queryName}</span>
-                          </label>
-                          <template if:true={qc.include}>
-                            <div class="ai-query-sub">
-                              <template if:true={qc.canBeTable}>
-                                <label class="ai-field-checkbox-label">
-                                  <input type="checkbox" checked={qc.asTable} data-qid={qc.queryId}
-                                    onchange={handleAiQueryAsTableToggle} />
-                                  <span>Include as table</span>
-                                </label>
-                              </template>
-                              <template if:true={qc.asTable}>
-                                <div class="ai-column-configs">
-                                  <p class="ai-col-config-label">Group rows by (outer to inner)</p>
-                                  <template for:each={qc.groupLevelRows} for:item="lvl">
-                                    <div key={lvl.idx} class="group-config-row">
-                                      <lightning-combobox
-                                        label=""
-                                        value={lvl.field}
-                                        options={lvl.fieldOptions}
-                                        data-qid={qc.queryId}
-                                        data-idx={lvl.idx}
-                                        onchange={handleAiGroupFieldChange}
-                                        variant="label-hidden"
-                                        class="ai-group-select"
-                                      ></lightning-combobox>
-                                      <label class="merge-group-show-label">
-                                        <input type="checkbox" checked={lvl.showName}
-                                          disabled={lvl.noField} data-qid={qc.queryId} data-idx={lvl.idx}
-                                          onchange={handleAiGroupShowChange}
-                                          class="ai-group-show-input" />
-                                        <span>Show group name</span>
-                                      </label>
-                                      <label class="merge-group-show-label">
-                                        <input type="checkbox" checked={lvl.subtotal}
-                                          disabled={lvl.noField} data-qid={qc.queryId} data-idx={lvl.idx}
-                                          onchange={handleAiGroupSubtotalChange}
-                                          class="ai-group-subtotal-input" />
-                                        <span>Subtotal this level</span>
-                                      </label>
-                                      <button class="btn-icon" data-qid={qc.queryId} data-idx={lvl.idx}
-                                        onclick={handleAiGroupRemove} title="Remove level">&#x2715;</button>
-                                    </div>
-                                  </template>
-                                  <template if:true={qc.canAddGroupLevel}>
-                                    <button class="btn-link" data-qid={qc.queryId}
-                                      onclick={handleAiGroupAdd}>+ Add Group Level</button>
-                                  </template>
-                                  <template if:true={qc.showSubtotalNoTotalsWarning}>
-                                    <p class="field-warning ai-group-subtotal-warning">
-                                      No column has a total yet, so no subtotal row will be
-                                      requested — pick one on a column below.
-                                    </p>
-                                  </template>
-                                  <p class="ai-col-config-label">Columns (check to include, edit header, pick a total)</p>
-                                  <template for:each={qc.columns} for:item="col" for:index="colidx">
-                                    <div key={col.field} class="ai-col-row">
-                                      <label class="ai-field-checkbox-label">
-                                        <input type="checkbox" checked={col.selected}
-                                          data-qid={qc.queryId} data-field={col.field}
-                                          onchange={handleAiColToggle} />
-                                        <span class="ai-col-field">{col.field}</span>
-                                      </label>
-                                      <lightning-input
-                                        label=""
-                                        value={col.header}
-                                        placeholder={col.field}
-                                        data-qid={qc.queryId}
-                                        data-field={col.field}
-                                        onchange={handleAiColHeaderChange}
-                                        variant="label-hidden"
-                                        class="ai-col-header-input"
-                                      ></lightning-input>
-                                      <lightning-combobox
-                                        label=""
-                                        value={col.agg}
-                                        options={aggOptions}
-                                        data-qid={qc.queryId}
-                                        data-field={col.field}
-                                        onchange={handleAiColAggChange}
-                                        variant="label-hidden"
-                                        class="ai-col-agg-select"
-                                      ></lightning-combobox>
-                                      <div class="ai-col-order-btns">
-                                        <button class="col-order-btn" data-qid={qc.queryId}
-                                          data-idx={colidx} data-dir="up"
-                                          onclick={handleAiColMove} disabled={col.isFirst}>▲</button>
-                                        <button class="col-order-btn" data-qid={qc.queryId}
-                                          data-idx={colidx} data-dir="down"
-                                          onclick={handleAiColMove} disabled={col.isLast}>▼</button>
-                                      </div>
-                                    </div>
-                                  </template>
-                                </div>
-                              </template>
-                            </div>
-                          </template>
-                        </div>
-                      </template>
-                    </div>
-                  </template>
-                </div>
-
-                <!-- 2b: CTA Buttons -->
-                <div class="ai-subsection">
-                  <div class="ai-subsection-header">
-                    <p class="ai-subsection-title">CTA Buttons</p>
-                    <button class="btn-link" onclick={handleAiAddCta}>+ Add Button</button>
-                  </div>
-                  <template if:true={hasAiCtas}>
-                    <template for:each={aiCtas} for:item="cta" for:index="ci">
-                      <div key={cta.id} class="ai-cta-row">
-                        <lightning-input
-                          label="Label"
-                          value={cta.label}
-                          data-idx={ci}
-                          data-field="label"
-                          onchange={handleAiCtaChange}
-                          placeholder="Click Here"
-                        ></lightning-input>
-                        <lightning-input
-                          label="URL / Merge Field"
-                          value={cta.href}
-                          data-idx={ci}
-                          data-field="href"
-                          onchange={handleAiCtaChange}
-                          placeholder="https://... or &#123;&#123;Parent.Field&#125;&#125;"
-                        ></lightning-input>
-                        <button class="btn-remove-cta" data-idx={ci} onclick={handleAiRemoveCta}>&#x2715;</button>
-                      </div>
-                    </template>
-                  </template>
-                </div>
-
-                <!-- 2c: Images -->
-                <div class="ai-subsection">
-                  <p class="ai-subsection-title">Images</p>
-                  <template if:true={isLoadingImages}>
-                    <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
-                  </template>
-                  <template if:false={isLoadingImages}>
-                    <template if:true={hasTemplateImages}>
-                      <div class="ai-image-list">
-                        <template for:each={templateImages} for:item="img">
-                          <label key={img.cvId} class="ai-image-item">
-                            <input type="checkbox" checked={img.aiSelected} data-cvid={img.cvId}
-                              onchange={handleAiImageToggle} />
-                            <span class="ai-image-icon">⛶</span>
-                            <span class="ai-image-name">{img.name}</span>
-                            <template if:true={img.publicUrl}>
-                              <span class="ai-image-url-pill">URL ready</span>
-                            </template>
-                          </label>
-                        </template>
-                      </div>
-                    </template>
-                    <template if:false={hasTemplateImages}>
-                      <p class="field-hint">No images uploaded for this template.</p>
-                    </template>
-                  </template>
-                </div>
-
-                <!-- 2d: Record Image Galleries -->
-                <div class="ai-subsection">
-                  <p class="ai-subsection-title">Record Image Galleries</p>
-                  <template if:true={hasAiGalleries}>
-                    <p class="field-hint">Select a gallery and the AI will place its tag so the record's attached images appear where they belong.</p>
-                    <div class="ai-image-list">
-                      <template for:each={aiGalleries} for:item="gal">
-                        <label key={gal.apiName} class="ai-image-item">
-                          <input type="checkbox" checked={gal.selected} data-gallery={gal.apiName}
-                            onchange={handleAiGalleryToggle} />
-                          <span class="ai-image-icon">⛶</span>
-                          <span class="ai-image-name">{gal.apiName}</span>
-                          <span class="ai-image-url-pill">{gal.source}</span>
-                        </label>
-                      </template>
-                    </div>
-                  </template>
-                  <template if:false={hasAiGalleries}>
-                    <p class="field-hint">No image galleries configured. Add one in the Files tab → Record Image Galleries.</p>
-                  </template>
-                </div>
-
-              </div>
-            </template>
-
-            <!-- Step 3: Conditionals -->
-            <template if:true={isAiStep3}>
-              <div class="ai-section">
-                <div class="ai-section-heading">
-                  <span class="ai-section-label">Conditional Blocks</span>
-                  <span class="ai-optional">(Optional)</span>
-                </div>
-                <p class="ai-cond-intro">Tell the AI which parts of the document should show or hide based on field values. Add one entry per conditional — the prompt will include explicit instructions for each one.</p>
-
-                <template for:each={aiConditionals} for:item="cond">
-                  <div key={cond.id} class="ai-cond-card">
-                    <div class="ai-cond-card-header">
-                      <span class="ai-cond-card-num">Conditional {cond.num}</span>
-                      <button class="btn-remove-cond" data-id={cond.id} onclick={handleAiCondRemove} title="Remove">&#x2715;</button>
-                    </div>
-
-                    <div class="form-row">
-                      <lightning-input
-                        label="Description"
-                        value={cond.description}
-                        placeholder="e.g. Show a special discount section when Stage is Closed Won"
-                        data-id={cond.id}
-                        onchange={handleAiCondDescChange}
-                      ></lightning-input>
-                    </div>
-
-                    <div class="cond-type-field-row">
-                      <div class="cond-type-col">
-                        <lightning-combobox
-                          label="Condition Type"
-                          value={cond.condType}
-                          options={condTypeOptions}
-                          data-id={cond.id}
-                          onchange={handleAiCondTypeChange}
-                        ></lightning-combobox>
-                      </div>
-                      <div class="cond-field-col">
-                        <lightning-combobox
-                          label="Field"
-                          value={cond.fieldPath}
-                          options={conditionalFieldOptions}
-                          placeholder="Choose field..."
-                          data-id={cond.id}
-                          onchange={handleAiCondFieldChange}
-                        ></lightning-combobox>
-                      </div>
-                    </div>
-
-                    <template if:true={cond.isExpression}>
-                      <div class="cond-expr-row">
-                        <div class="cond-expr-operator">
-                          <lightning-combobox
-                            label="Operator"
-                            value={cond.operator}
-                            options={condOperatorOptions}
-                            data-id={cond.id}
-                            onchange={handleAiCondOperatorChange}
-                          ></lightning-combobox>
-                        </div>
-                        <div class="cond-expr-value">
-                          <lightning-input
-                            label="Compare Value"
-                            value={cond.value}
-                            placeholder="e.g. Closed Won"
-                            data-id={cond.id}
-                            onchange={handleAiCondValueChange}
-                          ></lightning-input>
-                        </div>
-                      </div>
-                    </template>
-
-                    <div class="cond-content-section">
-                      <div class="cond-content-header">
-                        <span class="cond-content-label">Content when true</span>
-                        <button class="btn-field-tag" data-id={cond.id} onclick={handleAiCondIfPickerToggle}>&#x23;&nbsp;Tag</button>
-                      </div>
-                      <template if:true={cond.showIfPicker}>
-                        <div class="field-tag-picker">
-                          <input type="search" class="field-tag-search" placeholder="Search tags…"
-                            value={aiCondTagSearch} oninput={handleAiCondTagSearch} />
-                          <template if:true={hasAiCondFilteredTags}>
-                            <div class="field-tag-list">
-                              <template for:each={aiCondFilteredTags} for:item="tag">
-                                <button key={tag.value} class="field-tag-item"
-                                  data-tag={tag.value} data-id={cond.id} data-target="ifContent"
-                                  onclick={handleInsertAiCondTag}>{tag.label}</button>
-                              </template>
-                            </div>
-                          </template>
-                        </div>
-                      </template>
-                      <lightning-textarea
-                        label="" variant="label-hidden"
-                        value={cond.ifContent}
-                        placeholder="HTML or text to show when true… can include merge tags like {{Parent.Name}}"
-                        data-id={cond.id}
-                        onchange={handleAiCondIfContentChange}
-                        class="cond-textarea"
-                      ></lightning-textarea>
-                    </div>
-
-                    <template if:true={cond.isExpression}>
-                      <div class="cond-content-section">
-                        <div class="cond-content-header">
-                          <span class="cond-content-label">Else content (optional)</span>
-                          <button class="btn-field-tag" data-id={cond.id} onclick={handleAiCondElsePickerToggle}>&#x23;&nbsp;Tag</button>
-                        </div>
-                        <template if:true={cond.showElsePicker}>
-                          <div class="field-tag-picker">
-                            <input type="search" class="field-tag-search" placeholder="Search tags…"
-                              value={aiCondTagSearch} oninput={handleAiCondTagSearch} />
-                            <template if:true={hasAiCondFilteredTags}>
-                              <div class="field-tag-list">
-                                <template for:each={aiCondFilteredTags} for:item="tag">
-                                  <button key={tag.value} class="field-tag-item"
-                                    data-tag={tag.value} data-id={cond.id} data-target="elseContent"
-                                    onclick={handleInsertAiCondTag}>{tag.label}</button>
-                                </template>
-                              </div>
-                            </template>
-                          </div>
-                        </template>
-                        <lightning-textarea
-                          label="" variant="label-hidden"
-                          value={cond.elseContent}
-                          placeholder="HTML or text to show when false… (leave blank to omit else branch)"
-                          data-id={cond.id}
-                          onchange={handleAiCondElseContentChange}
-                          class="cond-textarea"
-                        ></lightning-textarea>
-                      </div>
-                    </template>
-
-                  </div>
-                </template>
-
-                <button class="btn-add-cond" onclick={handleAiCondAdd}>+ Add Conditional</button>
-              </div>
-            </template>
-
-            <!-- Step 4: Brand -->
-            <template if:true={isAiStep4}>
-              <div class="ai-section">
-                <div class="ai-section-heading">
-                  <span class="ai-section-label">Brand</span>
-                </div>
-
-                <!-- Brand linked — read-only -->
-                <template if:true={hasBrandLinked}>
-                  <div class="ai-brand-linked-banner">
-                    <span class="ai-brand-linked-icon">&#x2714;</span>
-                    <span>Brand is set on this template. The header and footer HTML will be injected automatically — the AI will <strong>not</strong> generate them.</span>
-                  </div>
-                  <div class="ai-brand-readonly">
-                    <template if:true={brandDetails.primaryColor}>
-                      <div class="ai-brand-readonly-row">
-                        <span class="ai-brand-readonly-label">Primary Color</span>
-                        <span class="ai-brand-color-swatch" style={brandPrimarySwatchStyle}></span>
-                        <span class="ai-brand-readonly-val">{brandDetails.primaryColor}</span>
-                      </div>
-                    </template>
-                    <template if:true={brandDetails.secondaryColor}>
-                      <div class="ai-brand-readonly-row">
-                        <span class="ai-brand-readonly-label">Secondary Color</span>
-                        <span class="ai-brand-color-swatch" style={brandSecondarySwatchStyle}></span>
-                        <span class="ai-brand-readonly-val">{brandDetails.secondaryColor}</span>
-                      </div>
-                    </template>
-                    <template if:true={brandDetails.logoUrl}>
-                      <div class="ai-brand-readonly-row">
-                        <span class="ai-brand-readonly-label">Logo</span>
-                        <img src={brandDetails.logoUrl} alt="Brand logo" class="ai-brand-logo-preview" />
-                      </div>
-                    </template>
-                    <template if:true={brandDetails.headerHtml}>
-                      <div class="ai-brand-readonly-row ai-brand-readonly-row_block">
-                        <span class="ai-brand-readonly-label">Header HTML</span>
-                        <span class="ai-brand-readonly-note">Managed by brand system</span>
-                      </div>
-                    </template>
-                    <template if:true={brandDetails.footerHtml}>
-                      <div class="ai-brand-readonly-row ai-brand-readonly-row_block">
-                        <span class="ai-brand-readonly-label">Footer HTML</span>
-                        <span class="ai-brand-readonly-note">Managed by brand system</span>
-                      </div>
-                    </template>
-                  </div>
-                </template>
-
-                <!-- No brand — editable -->
+                <!-- Brand fields (only when no brand linked) -->
                 <template if:false={hasBrandLinked}>
-                  <p class="field-hint ai-brand-hint">No brand set on this template. Enter brand details to guide the AI.</p>
-                  <div class="ai-brand-fields">
-                    <div class="ai-brand-row">
-                      <div class="ai-brand-color-field">
-                        <label class="ai-brand-color-label">Primary Color</label>
-                        <div class="ai-brand-color-wrap">
-                          <input type="color" value={aiBrandConfig.primaryColor} data-field="primaryColor"
-                            onchange={handleAiBrandColorChange} class="ai-color-picker" />
-                          <input type="text" value={aiBrandConfig.primaryColor} data-field="primaryColor"
-                            oninput={handleAiBrandColorChange} placeholder="#1f5f5b" class="ai-color-text" />
+                  <div class="ai-subsection">
+                    <p class="ai-subsection-title">Brand Styling</p>
+                    <p class="field-hint">No brand set on this template. Enter brand details to guide the AI.</p>
+                    <div class="ai-brand-fields">
+                      <div class="ai-brand-row">
+                        <div class="ai-brand-color-field">
+                          <label class="ai-brand-color-label">Primary Color</label>
+                          <div class="ai-brand-color-wrap">
+                            <input type="color" value={aiBrandConfig.primaryColor} data-field="primaryColor"
+                              onchange={handleAiBrandColorChange} class="ai-color-picker" />
+                            <input type="text" value={aiBrandConfig.primaryColor} data-field="primaryColor"
+                              oninput={handleAiBrandColorChange} placeholder="#1f5f5b" class="ai-color-text" />
+                          </div>
+                        </div>
+                        <div class="ai-brand-color-field">
+                          <label class="ai-brand-color-label">Secondary Color</label>
+                          <div class="ai-brand-color-wrap">
+                            <input type="color" value={aiBrandConfig.secondaryColor} data-field="secondaryColor"
+                              onchange={handleAiBrandColorChange} class="ai-color-picker" />
+                            <input type="text" value={aiBrandConfig.secondaryColor} data-field="secondaryColor"
+                              oninput={handleAiBrandColorChange} placeholder="#2d7a73" class="ai-color-text" />
+                          </div>
                         </div>
                       </div>
-                      <div class="ai-brand-color-field">
-                        <label class="ai-brand-color-label">Secondary Color</label>
-                        <div class="ai-brand-color-wrap">
-                          <input type="color" value={aiBrandConfig.secondaryColor} data-field="secondaryColor"
-                            onchange={handleAiBrandColorChange} class="ai-color-picker" />
-                          <input type="text" value={aiBrandConfig.secondaryColor} data-field="secondaryColor"
-                            oninput={handleAiBrandColorChange} placeholder="#2d7a73" class="ai-color-text" />
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- Logo URL — pick from template images or enter URL -->
-                    <div class="form-row">
-                      <label class="ai-brand-color-label">Logo</label>
-                      <div class="ai-brand-logo-row">
-                        <input type="text" value={aiBrandConfig.logoUrl} data-field="logoUrl"
-                          oninput={handleAiBrandColorChange} placeholder="https://example.com/logo.png"
-                          class="ai-logo-url-input" />
-                        <template if:true={hasTemplateImages}>
-                          <button class="btn-link" onclick={handleToggleAiBrandLogoPicker}>
-                            <template if:false={showAiBrandLogoPicker}>&#x1F5BC;&nbsp;Pick from uploads</template>
-                            <template if:true={showAiBrandLogoPicker}>Hide</template>
-                          </button>
-                        </template>
-                      </div>
-                      <template if:true={showAiBrandLogoPicker}>
-                        <div class="ai-brand-logo-picker">
-                          <template for:each={templateImages} for:item="img">
-                            <button key={img.cvId} class="ai-brand-logo-item" data-cvid={img.cvId}
-                              onclick={handleAiBrandLogoSelect}>
-                              <span class="image-file-icon">⛶</span>
-                              <span>{img.name}</span>
+                      <div class="form-row">
+                        <label class="ai-brand-color-label">Logo</label>
+                        <div class="ai-brand-logo-row">
+                          <input type="text" value={aiBrandConfig.logoUrl} data-field="logoUrl"
+                            oninput={handleAiBrandColorChange} placeholder="https://example.com/logo.png"
+                            class="ai-logo-url-input" />
+                          <template if:true={hasTemplateImages}>
+                            <button class="btn-link" onclick={handleToggleAiBrandLogoPicker}>
+                              <template if:false={showAiBrandLogoPicker}>&#x1F5BC;&nbsp;Pick from uploads</template>
+                              <template if:true={showAiBrandLogoPicker}>Hide</template>
                             </button>
                           </template>
                         </div>
-                      </template>
+                        <template if:true={showAiBrandLogoPicker}>
+                          <div class="ai-brand-logo-picker">
+                            <template for:each={templateImages} for:item="img">
+                              <button key={img.cvId} class="ai-brand-logo-item" data-cvid={img.cvId}
+                                onclick={handleAiBrandLogoSelect}>
+                                <span class="image-file-icon">⛶</span>
+                                <span>{img.name}</span>
+                              </button>
+                            </template>
+                          </div>
+                        </template>
+                      </div>
+                      <lightning-textarea
+                        label="Header description"
+                        value={aiBrandConfig.headerDescription}
+                        placeholder="Describe the header style, e.g. 'Dark teal background with white logo on the left and company name on the right'"
+                        data-field="headerDescription"
+                        onchange={handleAiBrandChange}
+                      ></lightning-textarea>
+                      <lightning-textarea
+                        label="Footer description"
+                        value={aiBrandConfig.footerDescription}
+                        placeholder="Describe the footer style, e.g. 'Light gray background with contact info and unsubscribe link'"
+                        data-field="footerDescription"
+                        onchange={handleAiBrandChange}
+                      ></lightning-textarea>
                     </div>
-
-                    <lightning-textarea
-                      label="Header description"
-                      value={aiBrandConfig.headerDescription}
-                      placeholder="Describe the header style, e.g. 'Dark teal background with white logo on the left and company name on the right'"
-                      data-field="headerDescription"
-                      onchange={handleAiBrandChange}
-                    ></lightning-textarea>
-                    <lightning-textarea
-                      label="Footer description"
-                      value={aiBrandConfig.footerDescription}
-                      placeholder="Describe the footer style, e.g. 'Light gray background with contact info and unsubscribe link'"
-                      data-field="footerDescription"
-                      onchange={handleAiBrandChange}
-                    ></lightning-textarea>
                   </div>
                 </template>
-              </div>
-            </template>
 
-            <!-- Step 5: Prompt -->
-            <template if:true={isAiStep5}>
-              <div class="ai-section">
                 <div class="ai-section-heading ai-section-heading_prompt">
                   <span class="ai-section-label">Ready-to-copy prompt</span>
                   <button class={aiCopyBtnClass} onclick={handleCopyPrompt}>
@@ -1137,209 +821,18 @@
 
           </div>
 
-          <!-- Step navigation footer -->
           <div class="ai-modal-footer">
             <template if:true={isAiStep1}>
               <button class="btn-cancel" onclick={handleCloseAiModal}>Cancel</button>
-              <button class="btn-primary" onclick={handleAiNext}>Next: Select Data →</button>
+              <button class="btn-primary" onclick={handleAiNext}>Next: Review &amp; Copy →</button>
             </template>
             <template if:true={isAiStep2}>
-              <button class="btn-cancel" onclick={handleAiBack}>← Back</button>
-              <button class="btn-primary" onclick={handleAiNext}>Next: Conditionals →</button>
-            </template>
-            <template if:true={isAiStep3}>
-              <button class="btn-cancel" onclick={handleAiBack}>← Back</button>
-              <button class="btn-primary" onclick={handleAiNext}>Next: Brand →</button>
-            </template>
-            <template if:true={isAiStep4}>
-              <button class="btn-cancel" onclick={handleAiBack}>← Back</button>
-              <button class="btn-primary" onclick={handleAiNext}>Next: Review Prompt →</button>
-            </template>
-            <template if:true={isAiStep5}>
               <button class="btn-cancel" onclick={handleAiBack}>← Back</button>
               <button class={aiCopyBtnClass} onclick={handleCopyPrompt}>
                 <template if:false={promptCopied}>&#x2398;&nbsp;Copy Prompt</template>
                 <template if:true={promptCopied}>&#x2713;&nbsp;Copied!</template>
               </button>
             </template>
-          </div>
-        </div>
-      </div>
-    </template>
-
-    <!-- Query Reference Modal -->
-    <template if:true={showQueryRef}>
-      <div class="ai-modal-backdrop" onclick={handleQrefBackdropClick}>
-        <div class="ai-modal" onclick={handleQrefInnerClick}>
-          <div class="ai-modal-header">
-            <div>
-              <span class="ai-modal-eyebrow">REFERENCE</span>
-              <p class="ai-modal-title">Queries &amp; Merge Tags</p>
-            </div>
-            <button class="edit-panel-close ai-modal-close" onclick={handleCloseQueryRef}>&#x2715;</button>
-          </div>
-
-          <div class="ai-modal-body">
-            <p class="field-hint">Every query on this template, with the exact tags the
-              renderer expects. Pick grouping and totals below &mdash; the reference and the
-              ready-to-paste HTML update as you go.</p>
-
-            <template if:false={hasQrefConfigs}>
-              <p class="field-hint">No queries configured yet. Add them on the Queries tab.</p>
-            </template>
-
-            <!-- Global tags — available on every template, no query required.
-                 Deliberately NOT .qref-card: that class means "one configured query". -->
-            <div class="qref-global-card">
-              <div class="qref-card-head">
-                <span class="qref-card-name">Global Tags</span>
-                <span class="qref-card-badge">Always available</span>
-              </div>
-              <p class="field-hint">Resolved on every template with no query or parent field.
-                Click any tag to copy it.</p>
-              <template for:each={globalTagGroups} for:item="group">
-                <div key={group.key} class="global-tag-group">
-                  <p class="global-tag-group__label">{group.label}</p>
-                  <div class="merge-group__chips">
-                    <template for:each={group.tags} for:item="gt">
-                      <button key={gt.key} class="merge-chip" data-tag={gt.tag}
-                        onclick={handleCopyGlobalTag} title={gt.label}>{gt.tag}</button>
-                    </template>
-                  </div>
-                  <template for:each={group.tags} for:item="gt">
-                    <template if:true={gt.hasHint}>
-                      <p key={gt.key} class="global-tag-hint">
-                        <code>{gt.tag}</code> &mdash; {gt.hint}
-                      </p>
-                    </template>
-                  </template>
-                </div>
-              </template>
-            </div>
-
-            <template for:each={qrefConfigsView} for:item="qc">
-              <div key={qc.queryId} class="qref-card">
-                <div class="qref-card-head">
-                  <span class="qref-card-name">{qc.queryName}</span>
-                  <span class="qref-card-badge">{qc.badge}</span>
-                </div>
-                <pre class="qref-soql">{qc.soql}</pre>
-
-                <template if:true={qc.canBeTable}>
-                  <div class="column-config-section">
-                    <p class="column-config-label">Group Rows</p>
-                    <p class="field-hint">Group rows by one or more fields, outer to inner, and
-                      optionally print each level's value as a heading above its block.</p>
-                    <template for:each={qc.groupLevelRows} for:item="lvl">
-                      <div key={lvl.idx} class="group-config-row">
-                        <lightning-combobox
-                          label=""
-                          value={lvl.field}
-                          options={lvl.fieldOptions}
-                          data-qid={qc.queryId}
-                          data-idx={lvl.idx}
-                          onchange={handleQrefGroupFieldChange}
-                          variant="label-hidden"
-                          class="merge-group-select"
-                        ></lightning-combobox>
-                        <label class="merge-group-show-label">
-                          <input
-                            type="checkbox"
-                            checked={lvl.showName}
-                            disabled={lvl.noField}
-                            data-qid={qc.queryId}
-                            data-idx={lvl.idx}
-                            onchange={handleQrefGroupShowChange}
-                            class="merge-group-show-input"
-                          />
-                          <span>Show group name</span>
-                        </label>
-                        <label class="merge-group-show-label">
-                          <input
-                            type="checkbox"
-                            checked={lvl.subtotal}
-                            disabled={lvl.noField}
-                            data-qid={qc.queryId}
-                            data-idx={lvl.idx}
-                            onchange={handleQrefGroupSubtotalChange}
-                            class="merge-group-subtotal-input"
-                          />
-                          <span>Subtotal this level</span>
-                        </label>
-                        <button class="btn-icon" data-qid={qc.queryId} data-idx={lvl.idx}
-                          onclick={handleQrefGroupRemove} title="Remove level">&#x2715;</button>
-                      </div>
-                    </template>
-                    <template if:true={qc.canAddGroupLevel}>
-                      <button class="btn-link" data-qid={qc.queryId}
-                        onclick={handleQrefGroupAdd}>+ Add Group Level</button>
-                    </template>
-                    <p class="field-hint">Subtotals use the same per-column totals you pick
-                      below, computed over each level's own rows.</p>
-                  </div>
-
-                  <div class="column-config-section">
-                    <p class="column-config-label">Configure Columns</p>
-                    <p class="field-hint">Pick a total to add a footer row with that column's
-                      Sum, Average, Min, Max or Count.</p>
-                    <div class="column-config-list">
-                      <template for:each={qc.columns} for:item="col" for:index="idx">
-                        <div key={col.field} class="column-config-row">
-                          <label class="col-include-label">
-                            <input type="checkbox" checked={col.selected} data-qid={qc.queryId}
-                              data-field={col.field} onchange={handleQrefColToggle} />
-                          </label>
-                          <span class="col-field-name">{col.field}</span>
-                          <lightning-input
-                            label=""
-                            value={col.header}
-                            data-qid={qc.queryId}
-                            data-field={col.field}
-                            onchange={handleQrefColHeaderChange}
-                            variant="label-hidden"
-                            placeholder={col.field}
-                            class="col-header-input"
-                          ></lightning-input>
-                          <lightning-combobox
-                            label=""
-                            value={col.agg}
-                            options={aggOptions}
-                            data-qid={qc.queryId}
-                            data-field={col.field}
-                            onchange={handleQrefColAggChange}
-                            variant="label-hidden"
-                            class="col-agg-select"
-                          ></lightning-combobox>
-                          <div class="col-order-btns">
-                            <button class="col-order-btn" data-qid={qc.queryId} data-idx={idx}
-                              data-dir="up" onclick={handleQrefColMove}
-                              disabled={col.isFirst}>&#9650;</button>
-                            <button class="col-order-btn" data-qid={qc.queryId} data-idx={idx}
-                              data-dir="down" onclick={handleQrefColMove}
-                              disabled={col.isLast}>&#9660;</button>
-                          </div>
-                        </div>
-                      </template>
-                    </div>
-                  </div>
-                </template>
-
-                <template if:false={qc.canBeTable}>
-                  <p class="field-hint">{qc.singleHint}</p>
-                </template>
-              </div>
-            </template>
-
-            <div class="ai-section-heading ai-section-heading_prompt">
-              <span class="ai-section-label">Ready-to-copy reference</span>
-              <button class="ai-copy-btn" onclick={handleCopyQueries}>&#x2398;&nbsp;Copy</button>
-            </div>
-            <pre class="ai-prompt-text">{queryReferenceText}</pre>
-          </div>
-
-          <div class="ai-modal-footer">
-            <button class="btn-cancel" onclick={handleCloseQueryRef}>Close</button>
-            <button class="ai-copy-btn" onclick={handleCopyQueries}>&#x2398;&nbsp;Copy Reference</button>
           </div>
         </div>
       </div>
@@ -1358,6 +851,20 @@
           </div>
 
           <div class="ai-modal-body cond-modal-body">
+
+            <!-- Record picker -->
+            <template if:true={hasTemplateConditionals}>
+              <p class="insert-panel-subtitle">From defined conditionals</p>
+              <div class="record-picker-list">
+                <template for:each={templateConditionals} for:item="condRec">
+                  <button key={condRec.id} class="record-picker-item" data-apiname={condRec.apiName} onclick={handleInsertConditionalRecord}>
+                    <span class="record-picker-name">{condRec.apiName}</span>
+                    <span class="record-picker-tag">&#123;&#123;Conditional.{condRec.apiName}&#125;&#125;</span>
+                  </button>
+                </template>
+              </div>
+              <p class="insert-panel-divider">— or build inline —</p>
+            </template>
 
             <div class="form-row">
               <lightning-combobox

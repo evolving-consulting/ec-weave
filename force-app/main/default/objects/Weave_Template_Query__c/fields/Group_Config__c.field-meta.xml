@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Group_Config__c</fullName>
+    <description>JSON array of grouping definitions: [{field, level, showName, subtotal}]. Controls row grouping for this query's table rendering.</description>
+    <label>Group Config</label>
+    <length>32768</length>
+    <type>LongTextArea</type>
+    <visibleLines>4</visibleLines>
+</CustomField>

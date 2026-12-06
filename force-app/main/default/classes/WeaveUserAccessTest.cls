@@ -119,4 +119,76 @@ private class WeaveUserAccessTest {
             System.assert(blocked, 'Weave_User must not create template configuration');
         }
     }
+
+    @IsTest
+    static void weaveUser_cannotCreateCTA() {
+        User u = weaveUser();
+        Weave_Template_Config__c tmpl = new Weave_Template_Config__c(
+            Name = 'CTA Test', Status__c = 'Draft', Parent_Object_API_Name__c = 'Account');
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert tmpl;
+        }
+
+        System.runAs(u) {
+            Boolean blocked = false;
+            try {
+                insert as user new Weave_Template_CTA__c(
+                    Weave_Template_Config__c = tmpl.Id, API_Name__c = 'Nope',
+                    Label__c = 'No', URL__c = '#');
+            } catch (Exception e) {
+                blocked = true;
+            }
+            System.assert(blocked, 'Weave_User must not create CTA records');
+        }
+    }
+
+    @IsTest
+    static void weaveUser_cannotCreateConditional() {
+        User u = weaveUser();
+        Weave_Template_Config__c tmpl = new Weave_Template_Config__c(
+            Name = 'Cond Test', Status__c = 'Draft', Parent_Object_API_Name__c = 'Account');
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert tmpl;
+        }
+
+        System.runAs(u) {
+            Boolean blocked = false;
+            try {
+                insert as user new Weave_Template_Conditional__c(
+                    Weave_Template_Config__c = tmpl.Id, API_Name__c = 'Nope',
+                    Condition_Type__c = 'Truthy', Field_Path__c = 'Name',
+                    True_Content__c = 'Yes');
+            } catch (Exception e) {
+                blocked = true;
+            }
+            System.assert(blocked, 'Weave_User must not create Conditional records');
+        }
+    }
+
+    @IsTest
+    static void weaveUser_canReadCTAAndConditional() {
+        User u = weaveUser();
+        Weave_Template_Config__c tmpl = new Weave_Template_Config__c(
+            Name = 'Read Test', Status__c = 'Draft', Parent_Object_API_Name__c = 'Account');
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert tmpl;
+            insert new Weave_Template_CTA__c(
+                Weave_Template_Config__c = tmpl.Id, API_Name__c = 'ReadBtn',
+                Label__c = 'Read', URL__c = '#');
+            insert new Weave_Template_Conditional__c(
+                Weave_Template_Config__c = tmpl.Id, API_Name__c = 'ReadCond',
+                Condition_Type__c = 'Truthy', Field_Path__c = 'Name',
+                True_Content__c = 'Yes');
+        }
+
+        System.runAs(u) {
+            Test.startTest();
+            List<Weave_Template_CTA__c> ctas = [SELECT Id FROM Weave_Template_CTA__c WITH USER_MODE];
+            List<Weave_Template_Conditional__c> conds = [SELECT Id FROM Weave_Template_Conditional__c WITH USER_MODE];
+            Test.stopTest();
+
+            System.assertEquals(1, ctas.size(), 'Weave_User can read CTA records');
+            System.assertEquals(1, conds.size(), 'Weave_User can read Conditional records');
+        }
+    }
 }

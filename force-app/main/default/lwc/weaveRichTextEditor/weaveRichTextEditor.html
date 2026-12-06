@@ -7,33 +7,136 @@
             </label>
         </template>
         <div class="rte-toolbar" role="toolbar" aria-label="Formatting">
-            <button type="button" class="rte-tool" data-cmd="bold" title="Bold" aria-label="Bold" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><b>B</b></button>
-            <button type="button" class="rte-tool" data-cmd="italic" title="Italic" aria-label="Italic" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><i>I</i></button>
-            <button type="button" class="rte-tool" data-cmd="underline" title="Underline" aria-label="Underline" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><u>U</u></button>
-            <span class="rte-sep"></span>
-            <button type="button" class="rte-tool" data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8226;&#8801;</button>
-            <button type="button" class="rte-tool" data-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>1.&#8801;</button>
-            <span class="rte-sep"></span>
-            <button type="button" class="rte-tool" data-cmd="justifyLeft" title="Align left" aria-label="Align left" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8676;</button>
-            <button type="button" class="rte-tool" data-cmd="justifyCenter" title="Align center" aria-label="Align center" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8596;</button>
-            <button type="button" class="rte-tool" data-cmd="justifyRight" title="Align right" aria-label="Align right" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8677;</button>
-            <span class="rte-sep"></span>
-            <button type="button" class="rte-tool" data-cmd="createLink" title="Insert link" aria-label="Insert link" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#128279;</button>
-            <button type="button" class="rte-tool" data-cmd="removeFormat" title="Clear formatting" aria-label="Clear formatting" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>T&#824;</button>
-            <span class="rte-sep"></span>
-            <button type="button" class="rte-tool" data-cmd="undo" title="Undo" aria-label="Undo" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8630;</button>
-            <button type="button" class="rte-tool" data-cmd="redo" title="Redo" aria-label="Redo" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8631;</button>
+            <!-- Row 1: Font, style, color, lists -->
+            <div class="rte-toolbar-row">
+                <!-- Font family dropdown -->
+                <div class="rte-dropdown-wrap">
+                    <button type="button" class="rte-tool rte-tool_wide" title="Font family" aria-label="Font family" disabled={disabled} onmousedown={preventBlur} onclick={toggleFontDropdown}>{currentFontLabel} &#9662;</button>
+                    <template if:true={_showFontDropdown}>
+                        <div class="rte-dropdown" onmousedown={preventBlur}>
+                            <template for:each={fontOptions} for:item="font">
+                                <button key={font.value} type="button" class="rte-dropdown-item" data-value={font.value} onclick={handleFontSelect} style={font.previewStyle}>{font.label}</button>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+                <!-- Font size dropdown -->
+                <div class="rte-dropdown-wrap">
+                    <button type="button" class="rte-tool rte-tool_medium" title="Font size" aria-label="Font size" disabled={disabled} onmousedown={preventBlur} onclick={toggleSizeDropdown}>{currentSizeLabel} &#9662;</button>
+                    <template if:true={_showSizeDropdown}>
+                        <div class="rte-dropdown" onmousedown={preventBlur}>
+                            <template for:each={sizeOptions} for:item="sz">
+                                <button key={sz.value} type="button" class="rte-dropdown-item" data-value={sz.value} onclick={handleSizeSelect}>{sz.label}</button>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+                <span class="rte-sep"></span>
+                <button type="button" class="rte-tool" data-cmd="bold" title="Bold" aria-label="Bold" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><b>B</b></button>
+                <button type="button" class="rte-tool" data-cmd="italic" title="Italic" aria-label="Italic" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><i>I</i></button>
+                <button type="button" class="rte-tool" data-cmd="underline" title="Underline" aria-label="Underline" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><u>U</u></button>
+                <button type="button" class="rte-tool" data-cmd="strikeThrough" title="Strikethrough" aria-label="Strikethrough" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}><s>S</s></button>
+                <span class="rte-sep"></span>
+                <!-- Text color -->
+                <div class="rte-dropdown-wrap">
+                    <button type="button" class="rte-tool rte-color-btn" title="Text color" aria-label="Text color" disabled={disabled} onmousedown={preventBlur} onclick={toggleTextColorPanel}>A<span class="rte-color-indicator" style={textColorIndicatorStyle}></span></button>
+                    <template if:true={_showTextColorPanel}>
+                        <div class="rte-color-panel" onmousedown={preventBlur}>
+                            <template for:each={colorPalette} for:item="clr">
+                                <button key={clr.hex} type="button" class="rte-color-swatch" data-color={clr.hex} data-cmd="foreColor" style={clr.swatchStyle} onclick={handleColorSelect} title={clr.hex}></button>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+                <!-- Highlight color -->
+                <div class="rte-dropdown-wrap">
+                    <button type="button" class="rte-tool rte-color-btn" title="Highlight color" aria-label="Highlight color" disabled={disabled} onmousedown={preventBlur} onclick={toggleHighlightColorPanel}>
+                        <span class="rte-highlight-icon" style={highlightColorIndicatorStyle}>A</span>
+                    </button>
+                    <template if:true={_showHighlightColorPanel}>
+                        <div class="rte-color-panel" onmousedown={preventBlur}>
+                            <template for:each={colorPalette} for:item="clr">
+                                <button key={clr.hex} type="button" class="rte-color-swatch" data-color={clr.hex} data-cmd="hiliteColor" style={clr.swatchStyle} onclick={handleColorSelect} title={clr.hex}></button>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+                <span class="rte-sep"></span>
+                <button type="button" class="rte-tool" data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8226;&#8801;</button>
+                <button type="button" class="rte-tool" data-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>1.&#8801;</button>
+            </div>
+            <!-- Row 2: Headings, alignment, structure, links, undo -->
+            <div class="rte-toolbar-row">
+                <!-- Heading dropdown -->
+                <div class="rte-dropdown-wrap">
+                    <button type="button" class="rte-tool rte-tool_medium" title="Text style" aria-label="Text style" disabled={disabled} onmousedown={preventBlur} onclick={toggleHeadingDropdown}>{currentHeadingLabel} &#9662;</button>
+                    <template if:true={_showHeadingDropdown}>
+                        <div class="rte-dropdown" onmousedown={preventBlur}>
+                            <template for:each={headingOptions} for:item="hd">
+                                <button key={hd.value} type="button" class="rte-dropdown-item" data-value={hd.value} onclick={handleHeadingSelect} style={hd.previewStyle}>{hd.label}</button>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+                <span class="rte-sep"></span>
+                <button type="button" class="rte-tool" data-cmd="justifyLeft" title="Align left" aria-label="Align left" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8676;</button>
+                <button type="button" class="rte-tool" data-cmd="justifyCenter" title="Align center" aria-label="Align center" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8596;</button>
+                <button type="button" class="rte-tool" data-cmd="justifyRight" title="Align right" aria-label="Align right" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8677;</button>
+                <span class="rte-sep"></span>
+                <button type="button" class="rte-tool" data-cmd="indent" title="Indent" aria-label="Indent" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8680;</button>
+                <button type="button" class="rte-tool" data-cmd="outdent" title="Outdent" aria-label="Outdent" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8678;</button>
+                <span class="rte-sep"></span>
+                <!-- Insert table -->
+                <div class="rte-dropdown-wrap">
+                    <button type="button" class="rte-tool" title="Insert table" aria-label="Insert table" disabled={disabled} onmousedown={preventBlur} onclick={toggleTableGrid}>&#9638;</button>
+                    <template if:true={_showTableGrid}>
+                        <div class="rte-table-grid-wrap" onmousedown={preventBlur}>
+                            <div class="rte-table-grid">
+                                <template for:each={tableGridCells} for:item="cell">
+                                    <button key={cell.key} type="button" class={cell.className} data-row={cell.row} data-col={cell.col} onmouseenter={handleTableGridHover} onclick={handleTableGridSelect}></button>
+                                </template>
+                            </div>
+                            <div class="rte-table-grid-label">{tableGridLabel}</div>
+                        </div>
+                    </template>
+                </div>
+                <button type="button" class="rte-tool" data-cmd="insertHorizontalRule" title="Horizontal rule" aria-label="Horizontal rule" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8213;</button>
+                <span class="rte-sep"></span>
+                <button type="button" class="rte-tool" data-cmd="createLink" title="Insert link" aria-label="Insert link" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#128279;</button>
+                <button type="button" class="rte-tool" data-cmd="unlink" title="Remove link" aria-label="Remove link" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#128281;</button>
+                <button type="button" class="rte-tool" data-cmd="removeFormat" title="Clear formatting" aria-label="Clear formatting" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>T&#824;</button>
+                <span class="rte-sep"></span>
+                <button type="button" class="rte-tool" data-cmd="undo" title="Undo" aria-label="Undo" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8630;</button>
+                <button type="button" class="rte-tool" data-cmd="redo" title="Redo" aria-label="Redo" disabled={disabled} onmousedown={preventBlur} onclick={handleCommand}>&#8631;</button>
+            </div>
         </div>
-        <div class="rte-editor"
-            role="textbox"
-            aria-multiline="true"
-            aria-label={ariaLabel}
-            data-placeholder={placeholder}
-            contenteditable={editable}
-            lwc:dom="manual"
-            oninput={handleInput}
-            onkeyup={saveSelection}
-            onmouseup={saveSelection}
-            onblur={handleBlur}></div>
+        <!-- Table editing controls (shown when cursor is in a table) -->
+        <template if:true={_showTableControls}>
+            <div class="rte-table-controls" role="toolbar" aria-label="Table editing">
+                <span class="rte-table-controls-label">TABLE</span>
+                <button type="button" class="rte-tool-sm" title="Add row above" aria-label="Add row above" onmousedown={preventBlur} onclick={handleAddRowAbove}>&#8679; Row</button>
+                <button type="button" class="rte-tool-sm" title="Add row below" aria-label="Add row below" onmousedown={preventBlur} onclick={handleAddRowBelow}>&#8681; Row</button>
+                <button type="button" class="rte-tool-sm" title="Add column left" aria-label="Add column left" onmousedown={preventBlur} onclick={handleAddColLeft}>&#8678; Col</button>
+                <button type="button" class="rte-tool-sm" title="Add column right" aria-label="Add column right" onmousedown={preventBlur} onclick={handleAddColRight}>Col &#8680;</button>
+                <span class="rte-sep"></span>
+                <button type="button" class="rte-tool-sm rte-tool-sm_danger" title="Delete row" aria-label="Delete row" onmousedown={preventBlur} onclick={handleDeleteRow}>&#10005; Row</button>
+                <button type="button" class="rte-tool-sm rte-tool-sm_danger" title="Delete column" aria-label="Delete column" onmousedown={preventBlur} onclick={handleDeleteCol}>&#10005; Col</button>
+                <button type="button" class="rte-tool-sm rte-tool-sm_danger" title="Delete table" aria-label="Delete table" onmousedown={preventBlur} onclick={handleDeleteTable}>&#10005; Table</button>
+            </div>
+        </template>
+        <div class="rte-editor-wrap">
+            <div class="rte-editor"
+                role="textbox"
+                aria-multiline="true"
+                aria-label={ariaLabel}
+                data-placeholder={placeholder}
+                contenteditable={editable}
+                lwc:dom="manual"
+                oninput={handleInput}
+                onclick={handleEditorClick}
+                onkeyup={saveSelection}
+                onmouseup={handleEditorMouseUp}
+                onblur={handleBlur}></div>
+        </div>
     </div>
 </template>

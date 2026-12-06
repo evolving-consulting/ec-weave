@@ -318,100 +318,51 @@ describe('c-weave-canvas-designer table insert', () => {
     });
 });
 
-describe('c-weave-canvas-designer query reference modal', () => {
-    /** Opens the Queries & Tags modal and returns the reference <pre> text. */
-    async function openQueryRef(el) {
+describe('c-weave-canvas-designer AI prompt builder', () => {
+    async function openAiModal(el) {
         const btn = [...el.shadowRoot.querySelectorAll('button')].find((b) =>
-            b.textContent.includes('Queries & Tags')
+            b.textContent.includes('AI Prompt Builder')
         );
         btn.click();
         await Promise.resolve();
     }
 
-    function refText(el) {
-        return el.shadowRoot.querySelector('.ai-prompt-text').textContent;
-    }
-
-    it('lists each query with its SOQL and section tag', async () => {
+    it('opens a 2-step modal with Describe on step 1', async () => {
         const el = build();
-        await openQueryRef(el);
+        await openAiModal(el);
 
-        expect(el.shadowRoot.querySelectorAll('.qref-card')).toHaveLength(1);
-        expect(el.shadowRoot.querySelector('.qref-soql').textContent).toContain(
-            'SELECT Id, OrderNumber, Total__c FROM Order'
-        );
-
-        const text = refText(el);
-        expect(text).toContain('{{Section.Order}}');
-        expect(text).toContain('{{OrderNumber}}');
+        const steps = el.shadowRoot.querySelectorAll('.ai-step-name');
+        expect(steps).toHaveLength(2);
+        expect(steps[0].textContent).toBe('Describe');
+        expect(steps[1].textContent).toContain('Review');
     });
 
-    it('adds Agg tags to the reference when a column total is chosen', async () => {
+    it('shows query data in the reference panel on step 1', async () => {
         const el = build();
-        await openQueryRef(el);
+        await openAiModal(el);
 
-        const aggSelect = [...el.shadowRoot.querySelectorAll('.col-agg-select')].find(
-            (c) => c.dataset.field === 'Total__c'
-        );
-        fireChange(aggSelect, 'SUM');
-        await Promise.resolve();
-
-        expect(refText(el)).toContain('{{Agg.Order.SUM.Total__c}}');
+        const summaries = el.shadowRoot.querySelectorAll('.ai-data-summary');
+        const texts = [...summaries].map((s) => s.textContent);
+        expect(texts.join(' ')).toContain('Queries');
     });
 
-    it('documents the group heading row when a group field is chosen', async () => {
+    it('auto-includes query fields in the generated prompt on step 2', async () => {
         const el = build();
-        await openQueryRef(el);
-        await addGroupLevel(el);
+        await openAiModal(el);
 
-        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
-        await Promise.resolve();
-
-        const text = refText(el);
-        expect(text).toContain('data-weave-group="OrderNumber"');
-        expect(text).toContain('Grouping: by OrderNumber');
-    });
-
-    it('adds GroupAgg subtotal tags when subtotals and a total are both on', async () => {
-        const el = build();
-        await openQueryRef(el);
-        await addGroupLevel(el);
-
-        fireChange(el.shadowRoot.querySelector('.merge-group-select'), 'OrderNumber');
-        await Promise.resolve();
-
-        const aggSelect = [...el.shadowRoot.querySelectorAll('.col-agg-select')].find(
-            (c) => c.dataset.field === 'Total__c'
+        const next = [...el.shadowRoot.querySelectorAll('button')].find((b) =>
+            b.textContent.includes('Next')
         );
-        fireChange(aggSelect, 'SUM');
+        next.click();
         await Promise.resolve();
 
-        const subtotal = el.shadowRoot.querySelector('.merge-group-subtotal-input');
-        subtotal.checked = true;
-        subtotal.dispatchEvent(new CustomEvent('change'));
-        await Promise.resolve();
-
-        const text = refText(el);
-        expect(text).toContain('{{GroupAgg.Order.SUM.Total__c}}');
-        expect(text).toContain('data-weave-group-total');
-    });
-
-    it('drops a column from the reference when it is unticked', async () => {
-        const el = build();
-        await openQueryRef(el);
-
-        const toggle = [...el.shadowRoot.querySelectorAll('.col-include-label input')].find(
-            (i) => i.dataset.field === 'OrderNumber'
-        );
-        toggle.checked = false;
-        toggle.dispatchEvent(new CustomEvent('change'));
-        await Promise.resolve();
-
-        expect(refText(el)).not.toContain('{{OrderNumber}}');
+        const prompt = el.shadowRoot.querySelector('.ai-prompt-text').textContent;
+        expect(prompt).toContain('{{Section.Order}}');
+        expect(prompt).toContain('OrderNumber');
+        expect(prompt).toContain('GLOBAL TAGS');
     });
 
     describe('global tags', () => {
-        /** Opens the INSERT > Global Tag panel. */
         async function openGlobalPanel(el) {
             const btn = [...el.shadowRoot.querySelectorAll('button')].find((b) =>
                 b.textContent.includes('Global Tag')
@@ -483,42 +434,6 @@ describe('c-weave-canvas-designer query reference modal', () => {
             );
             expect(tags).toContain('{{Page.Break}}');
             expect(tags).not.toContain('{{Today}}');
-        });
-
-        it('lists global tags in the Queries & Tags reference', async () => {
-            const el = build();
-            await openQueryRef(el);
-
-            const card = el.shadowRoot.querySelector('.qref-global-card');
-            expect(card).not.toBeNull();
-            expect(card.textContent).toContain('{{Today}}');
-            expect(card.textContent).toContain('{{Page.Break}}');
-            // The per-query cards are counted separately elsewhere; this must not be one.
-            expect(el.shadowRoot.querySelectorAll('.qref-card')).toHaveLength(1);
-        });
-
-        it('names ticked global tags in the AI prompt', async () => {
-            const el = build();
-            const aiBtn = [...el.shadowRoot.querySelectorAll('button')].find((b) =>
-                b.textContent.includes('Generate with AI')
-            );
-            aiBtn.click();
-            await Promise.resolve();
-
-            // Step 2 holds the global tag checkboxes.
-            const next = [...el.shadowRoot.querySelectorAll('button')].find((b) =>
-                b.textContent.includes('Next')
-            );
-            next.click();
-            await Promise.resolve();
-
-            const box = [...el.shadowRoot.querySelectorAll('.ai-field-checkbox-label input')].find(
-                (i) => i.dataset.tag === '{{Today.Long}}'
-            );
-            expect(box).toBeDefined();
-            box.checked = true;
-            box.dispatchEvent(new CustomEvent('change'));
-            await Promise.resolve();
         });
     });
 });

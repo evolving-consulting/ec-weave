@@ -588,76 +588,6 @@
     background: var(--weave-accent-hover);
 }
 
-/* ── Copy Queries button ────────────────────────────────────────────────── */
-
-.btn-copy-queries {
-    background: transparent;
-    border: 1.5px solid var(--weave-ink);
-    color: var(--weave-ink);
-    border-radius: 999px;
-    padding: 7px var(--slds-g-spacing-4, 16px);
-    font-family: var(--weave-font-body);
-    font-size: var(--slds-g-font-scale-base, 13px);
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s, color 0.15s, border-color 0.15s;
-    white-space: nowrap;
-}
-
-.btn-copy-queries:hover {
-    background: var(--weave-ink);
-    color: #fff;
-}
-
-/* ── Query reference modal ──────────────────────────────────────────────── */
-
-.qref-card,
-.qref-global-card {
-    border: 1px solid var(--weave-line, #d9dedf);
-    border-radius: 14px;
-    background: var(--weave-card, #fbfcfc);
-    padding: 14px 16px;
-    margin-bottom: 14px;
-}
-
-.qref-card-head {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
-}
-
-.qref-card-name {
-    font-family: var(--weave-font-display);
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--weave-ink, #0f1d2e);
-}
-
-.qref-card-badge {
-    background: var(--weave-paper-2, #e6e9ea);
-    border-radius: 999px;
-    padding: 2px 10px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--weave-muted, #5b6270);
-}
-
-.qref-soql {
-    background: var(--weave-paper, #f2f4f4);
-    border: 1px solid var(--weave-line, #d9dedf);
-    border-radius: 10px;
-    padding: 8px 10px;
-    margin: 0 0 10px;
-    font-family: 'SFMono-Regular', Consolas, monospace;
-    font-size: 11px;
-    line-height: 1.5;
-    color: var(--weave-ink-2, #33445a);
-    white-space: pre-wrap;
-    word-break: break-word;
-}
-
 /* ── HTML Mode ──────────────────────────────────────────────────────────── */
 
 .html-editor-block {
@@ -1105,177 +1035,85 @@ lightning-input-rich-text {
     letter-spacing: 0.05em;
 }
 
-/* ── AI field checkboxes ─────────────────────────────────────────────────── */
+/* ── AI data reference panel ────────────────────────────────────────────── */
 
-.ai-fields-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 4px 16px;
-    max-height: var(--slds-g-sizing-13, 160px);
-    overflow-y: auto;
-    padding: var(--slds-g-spacing-1, 4px) 0;
+.ai-data-ref {
+    margin-top: 16px;
+    border-top: 1px solid var(--weave-line, #d9dedf);
+    padding-top: 14px;
 }
 
-.ai-field-checkbox-label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--slds-g-font-scale-neg-1, 12px);
+.ai-data-ref-heading {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--weave-accent);
+    margin: 0 0 4px;
+}
+
+.ai-data-section {
+    border: 1px solid var(--weave-line, #d9dedf);
+    border-radius: 8px;
+    margin-bottom: 6px;
+    background: var(--weave-card, #fbfcfc);
+}
+
+.ai-data-summary {
+    font-size: 12px;
+    font-weight: 600;
     color: var(--weave-ink);
+    padding: 8px 12px;
     cursor: pointer;
     user-select: none;
-    padding: 2px 0;
+    list-style: none;
 }
 
-.ai-field-checkbox-label input[type="checkbox"] {
-    cursor: pointer;
-    flex-shrink: 0;
+.ai-data-summary::-webkit-details-marker {
+    display: none;
 }
 
-/* ── AI query configs ────────────────────────────────────────────────────── */
-
-.ai-queries-section {
-    margin-top: var(--slds-g-spacing-2, 8px);
-}
-
-.ai-query-config {
-    margin-bottom: var(--slds-g-spacing-2, 8px);
-    padding: var(--slds-g-spacing-2, 8px);
-    border: var(--slds-g-sizing-border-1, 1px) solid #d9dedf;
-    border-radius: 6px;
-    background: #f2f4f4;
-}
-
-.ai-query-toggle {
-    font-weight: var(--slds-g-font-weight-6, 600);
-}
-
-.ai-query-name {
-    color: var(--weave-accent);
-    font-weight: var(--slds-g-font-weight-6, 600);
-}
-
-.ai-query-sub {
-    padding-left: 20px;
-    margin-top: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.ai-column-configs {
-    padding-left: var(--slds-g-spacing-4, 16px);
-    margin-top: 6px;
-}
-
-.ai-col-config-label {
-    font-size: 11px;
+.ai-data-summary::before {
+    content: '▸';
+    display: inline-block;
+    margin-right: 6px;
+    transition: transform 0.15s;
     color: var(--weave-muted);
-    margin: 0 0 6px;
 }
 
-.ai-col-row {
+details[open] > .ai-data-summary::before {
+    transform: rotate(90deg);
+}
+
+.ai-data-items {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: var(--slds-g-spacing-1, 4px);
-}
-
-.ai-col-field {
-    min-width: var(--slds-g-sizing-12, 80px);
-    font-size: 11px;
-    color: var(--weave-accent);
-    font-weight: var(--slds-g-font-weight-6, 600);
-}
-
-.ai-col-header-input {
-    flex: 1;
-}
-
-.ai-col-agg-select {
-    width: 100px;
-    flex: 0 0 auto;
-}
-
-.ai-group-select {
-    width: 180px;
-    flex: 0 0 auto;
-}
-
-.ai-col-order-btns {
-    display: flex;
-    gap: 2px;
-}
-
-/* ── AI CTA rows ─────────────────────────────────────────────────────────── */
-
-.ai-cta-row {
-    display: grid;
-    grid-template-columns: 1fr 2fr auto;
-    gap: 8px;
-    align-items: flex-end;
-    margin-bottom: var(--slds-g-spacing-2, 8px);
-}
-
-.btn-remove-cta {
-    background: none;
-    border: var(--slds-g-sizing-border-1, 1px) solid #fca5a5;
-    border-radius: var(--slds-g-radius-border-1, 4px);
-    color: #991b1b;
-    padding: 4px var(--slds-g-spacing-2, 8px) 8px;
-    cursor: pointer;
-    font-size: var(--slds-g-font-scale-neg-1, 12px);
-    line-height: var(--slds-g-font-line-height-1, 1);
-    align-self: flex-end;
-    margin-bottom: 2px;
-}
-
-.btn-remove-cta:hover {
-    background: #fef2f2;
-}
-
-/* ── AI image list ───────────────────────────────────────────────────────── */
-
-.ai-image-list {
-    display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     gap: 4px;
+    padding: 0 12px 10px;
 }
 
-.ai-image-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: var(--slds-g-font-scale-neg-1, 12px);
+.ai-data-item {
+    background: var(--weave-paper-2, #e6e9ea);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-family: 'SFMono-Regular', Consolas, monospace;
+    color: var(--weave-ink-2, #33445a);
+}
+
+.ai-data-list {
+    padding: 0 12px 10px;
+}
+
+.ai-data-line {
+    font-size: 12px;
     color: var(--weave-ink);
-    cursor: pointer;
-    user-select: none;
-    padding: var(--slds-g-spacing-1, 4px) 6px;
-    border-radius: var(--slds-g-radius-border-1, 4px);
+    margin: 0 0 4px;
+    line-height: 1.5;
 }
 
-.ai-image-item:hover {
-    background: var(--weave-accent-bg);
-}
-
-.ai-image-icon {
-    font-size: var(--slds-g-font-scale-2, 16px);
-}
-
-.ai-image-name {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.ai-image-url-pill {
-    font-size: var(--slds-g-font-scale-neg-2, 10px);
-    background: #d1fae5;
-    color: #065f46;
-    padding: 2px 6px;
-    border-radius: 10px;
-    font-weight: var(--slds-g-font-weight-6, 600);
+.ai-data-line strong {
+    color: var(--weave-accent);
 }
 
 /* ── AI prompt text ──────────────────────────────────────────────────────── */
@@ -1799,90 +1637,10 @@ lightning-input-rich-text {
     flex-shrink: 0;
 }
 
-/* AI Step 3 — Conditional block cards */
-.ai-cond-intro {
-    font-size: var(--slds-g-font-scale-neg-1, 12px);
-    color: var(--weave-muted);
-    margin: 0 0 var(--slds-g-spacing-4, 1rem);
-    line-height: 1.5;
-}
-
-.ai-cond-card {
-    background: #ffffff;
-    border: var(--slds-g-sizing-border-1, 1px) solid var(--weave-accent-border);
-    border-radius: var(--slds-g-radius-border-2, 8px);
-    padding: var(--slds-g-spacing-4, 1rem);
-    margin-bottom: var(--slds-g-spacing-3, 0.75rem);
-}
-
-.ai-cond-card-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: var(--slds-g-spacing-3, 0.75rem);
-}
-
-.ai-cond-card-num {
-    font-size: 11px;
-    font-weight: var(--slds-g-font-weight-7, 700);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--weave-accent);
-}
-
-.btn-remove-cond {
-    background: none;
-    border: none;
-    color: var(--weave-muted);
-    cursor: pointer;
-    font-size: var(--slds-g-font-scale-1, 14px);
-    padding: 2px 6px;
-    border-radius: var(--slds-g-radius-border-1, 4px);
-    line-height: var(--slds-g-font-line-height-1, 1);
-}
-
-.btn-remove-cond:hover {
-    color: #dc2626;
-    background: #fef2f2;
-}
-
-.cond-type-field-row {
-    display: flex;
-    gap: 12px;
-    margin-bottom: var(--slds-g-spacing-3, 0.75rem);
-}
-
-.cond-type-col {
-    flex: 0 0 220px;
-}
-
-.cond-field-col {
-    flex: 1;
-}
-
-.btn-add-cond {
-    display: block;
-    width: 100%;
-    margin-top: var(--slds-g-spacing-2, 0.5rem);
-    padding: var(--slds-g-spacing-2, 8px) 0;
-    background: none;
-    border: var(--slds-g-sizing-border-1, 1px) dashed var(--weave-accent-light);
-    border-radius: var(--slds-g-radius-border-2, 8px);
-    color: var(--weave-accent);
-    font-size: var(--slds-g-font-scale-base, 13px);
-    font-weight: var(--slds-g-font-weight-6, 600);
-    cursor: pointer;
-    text-align: center;
-}
-
-.btn-add-cond:hover {
-    background: var(--weave-accent-bg);
-}
 
 /* ── Atlaz alignment (see branding/ui-system) ─────────────────────────── */
 .btn-primary,
 .btn-use-image,
-.btn-add-cond,
 .btn-add-page,
 .ai-modal-footer .btn-primary {
   border-radius: 999px;
@@ -1898,7 +1656,6 @@ lightning-input-rich-text {
 
 .btn-primary:hover:not(:disabled),
 .btn-use-image:hover:not(:disabled),
-.btn-add-cond:hover:not(:disabled),
 .btn-add-page:hover:not(:disabled),
 .ai-modal-footer .btn-primary:hover:not(:disabled) {
   background: var(--weave-sea-hover);
@@ -1999,4 +1756,57 @@ lightning-input-rich-text {
 }
 .brand-preview-empty {
   margin-bottom: 12px;
+}
+
+/* ── Record picker (CTA / Conditional insert panels) ── */
+.insert-panel-subtitle {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--weave-accent, #2a48c4);
+  margin: 0 0 8px;
+}
+.record-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.record-picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--weave-card, #fbfcfc);
+  border: 1px solid var(--weave-line, #d9dedf);
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  font-family: var(--weave-font-body);
+  text-align: left;
+  width: 100%;
+}
+.record-picker-item:hover {
+  border-color: var(--weave-accent, #2a48c4);
+  background: var(--weave-accent-bg, #eef2fb);
+}
+.record-picker-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--weave-ink, #0f1d2e);
+}
+.record-picker-tag {
+  font-size: 11px;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  color: var(--weave-muted, #5b6270);
+  white-space: nowrap;
+}
+.insert-panel-divider {
+  font-size: 11px;
+  color: var(--weave-muted, #5b6270);
+  text-align: center;
+  margin: 12px 0;
+  position: relative;
 }

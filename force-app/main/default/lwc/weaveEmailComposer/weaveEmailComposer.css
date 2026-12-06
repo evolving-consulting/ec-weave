@@ -585,6 +585,85 @@
 
 /* ── Atlaz alignment (see branding/ui-system) ─────────────────────────── */
 
+/* ── Body editor mode tabs ─────────────────────────────────────────────── */
+
+.body-mode-tabs {
+    display: flex;
+    gap: 2px;
+    background: var(--weave-paper-2, #e6e9ea);
+    border-radius: 24px;
+    padding: 3px;
+    margin-bottom: 8px;
+    width: fit-content;
+}
+
+.body-mode-tab {
+    border: none;
+    background: transparent;
+    border-radius: 20px;
+    padding: 5px 16px;
+    font-size: 13px;
+    color: var(--weave-muted, #5b6270);
+    cursor: pointer;
+    font-family: var(--weave-font-body, 'Plus Jakarta Sans', system-ui, sans-serif);
+    font-weight: 500;
+}
+
+.body-mode-tab:hover {
+    color: var(--weave-ink, #0f1d2e);
+}
+
+.body-mode-tab_active {
+    background: var(--weave-ink, #0f1d2e);
+    color: #fff;
+    font-weight: 600;
+}
+
+.plain-text-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 6px;
+}
+
+.btn-copy-from-rich {
+    border: 1.5px solid var(--weave-line, #d9dedf);
+    background: transparent;
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--weave-ink, #0f1d2e);
+    cursor: pointer;
+    font-family: var(--weave-font-body, 'Plus Jakarta Sans', system-ui, sans-serif);
+}
+
+.btn-copy-from-rich:hover {
+    border-color: var(--weave-accent-light, #3b5ae6);
+    color: var(--weave-accent, #2a48c4);
+}
+
+.plain-text-editor {
+    width: 100%;
+    min-height: 220px;
+    max-height: 560px;
+    padding: 12px 14px;
+    background: #fff;
+    color: var(--weave-ink, #0f1d2e);
+    font-size: 13px;
+    font-family: 'Courier New', 'Courier', monospace;
+    line-height: 1.6;
+    border: 1px solid var(--weave-line, #d9dedf);
+    border-radius: 10px;
+    resize: vertical;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.plain-text-editor:focus {
+    box-shadow: 0 0 0 3px rgba(47, 111, 224, 0.25);
+    border-color: #2f6fe0;
+}
+
 .scheduler-warning {
     background: var(--weave-accent-bg, #eef2fb);
     border: 1px solid var(--weave-accent-border, #cfd9f5);
