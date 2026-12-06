@@ -2248,7 +2248,7 @@
 
 .col-config-list { display: flex; flex-direction: column; gap: 0; }
 .col-config-header, .col-config-row {
-    display: grid; grid-template-columns: 1.5fr 1.2fr 1fr 60px 60px;
+    display: grid; grid-template-columns: 1.5fr 1.2fr 1fr 60px 60px 70px;
     gap: 8px; align-items: center; padding: 6px 0;
 }
 .col-config-header {
@@ -2261,6 +2261,15 @@
 .col-config-cell_field { font-size: 13px; display: flex; align-items: center; gap: 6px; }
 .col-config-cell_field code { font-size: 12px; color: var(--weave-ink); }
 .col-config-cell_toggle { text-align: center; }
+.col-config-cell_order { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.btn-icon_sm {
+    width: 26px; height: 26px; padding: 0; border: 1.5px solid var(--weave-line);
+    border-radius: 50%; background: var(--weave-card); color: var(--weave-muted);
+    font-size: 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: border-color .15s, color .15s;
+}
+.btn-icon_sm:hover:not(:disabled) { border-color: var(--weave-accent); color: var(--weave-accent); }
+.btn-icon_sm:disabled { opacity: .3; cursor: not-allowed; }
 .col-type-badge {
     background: var(--weave-accent-bg); color: var(--weave-accent);
     font-size: 10px; font-weight: 600; padding: 1px 6px;

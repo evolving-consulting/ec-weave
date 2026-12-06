@@ -1042,9 +1042,11 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
           const fields = this._parseFieldsFromSoql(q.soqlQuery || '');
           columns = fields.map((f, i) => ({ field: f, header: f, visible: true, agg: 'None', showCurrency: false, fieldType: '', order: i + 1 }));
         }
-        columns = columns.map((c, i) => ({
+        columns = columns.map((c, i, arr) => ({
           ...c, index: i,
-          isCurrency: (c.fieldType || '').toUpperCase() === 'CURRENCY'
+          isCurrency: (c.fieldType || '').toUpperCase() === 'CURRENCY',
+          isFirst: i === 0,
+          isLast: i === arr.length - 1
         }));
       }
       let groups = [];
@@ -2094,6 +2096,29 @@ Generate BRAND_HEADER and BRAND_FOOTER now.`;
       columns = fields.map((f, i) => ({ field: f, header: f, visible: true, agg: 'None', showCurrency: false, fieldType: '', order: i + 1 }));
     }
     if (columns[colIdx]) columns[colIdx] = { ...columns[colIdx], [field]: value };
+    const updatedQueries = this.draftTemplate.queries.map(x =>
+      x.localKey === queryKey ? { ...x, columnConfig: JSON.stringify(columns) } : x
+    );
+    this.draftTemplate = { ...this.draftTemplate, queries: updatedQueries };
+    this.isDirty = true;
+  }
+
+  handleColumnReorder(event) {
+    const queryKey = event.currentTarget.dataset.querykey;
+    const colIdx = parseInt(event.currentTarget.dataset.colidx, 10);
+    const dir = event.currentTarget.dataset.dir;
+    const q = this.draftTemplate.queries.find(x => x.localKey === queryKey);
+    if (!q) return;
+    let columns = [];
+    try { columns = q.columnConfig ? JSON.parse(q.columnConfig) : []; } catch { columns = []; }
+    if (!columns.length) {
+      const fields = this._parseFieldsFromSoql(q.soqlQuery || '');
+      columns = fields.map((f, i) => ({ field: f, header: f, visible: true, agg: 'None', showCurrency: false, fieldType: '', order: i + 1 }));
+    }
+    const swapIdx = dir === 'up' ? colIdx - 1 : colIdx + 1;
+    if (swapIdx < 0 || swapIdx >= columns.length) return;
+    [columns[colIdx], columns[swapIdx]] = [columns[swapIdx], columns[colIdx]];
+    columns = columns.map((c, i) => ({ ...c, order: i + 1 }));
     const updatedQueries = this.draftTemplate.queries.map(x =>
       x.localKey === queryKey ? { ...x, columnConfig: JSON.stringify(columns) } : x
     );
